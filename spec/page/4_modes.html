@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H3 Royale - two modes</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#141518; --panel:#1d1f24; --line:#30333b; --text:#e4e6ea; --dim:#8d93a0; --accent:#ffb454; --b:#6cb6ff;
+          --good:#6bd08b; --bad:#ef6b6b; --shot:#3a3f4b; --bridge:#7a5a22; --held:#c9973a; --cw:240px; --deep:#0e0f12; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--text); font:14px/1.35 system-ui, "Segoe UI", sans-serif; overflow:hidden; }
+  button, input, select, textarea { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  button, select { padding:3px 9px; cursor:pointer; }
+  button:hover:not(:disabled), select:hover { border-color:var(--dim); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  input[type=text], input[type=search], input:not([type]) { padding:4px 8px; }
+  input[type=range] { padding:0; accent-color:var(--accent); }
+  input[type=checkbox] { accent-color:var(--accent); vertical-align:-2px; }
+  a { color:var(--accent); }
+  .dim { color:var(--dim); } .sm { font-size:12px; }
+  mark { background:#5a4413; color:#ffd58a; border-radius:3px; padding:0 3px; }
+  @keyframes pulse { 50% { opacity:.45; } }
+
+  #app { display:flex; height:100vh; }
+
+  /* ---------------- run list */
+  #side { width:260px; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--line); background:var(--bg); min-height:0; }
+  #side .shead { display:flex; align-items:center; gap:6px; padding:10px 10px 6px; }
+  #side .shead b { font-size:15px; font-weight:600; flex:1; }
+  #side .shead button { padding:1px 8px; }
+  #q { width:calc(100% - 20px); margin:0 10px; }
+  #qcount { padding:5px 12px 6px; font-size:12px; color:var(--dim); border-bottom:1px solid var(--line); }
+  #list { flex:1; overflow-y:auto; padding:4px 0 10px; }
+  #list .grp { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); padding:10px 12px 4px; }
+  #list .empty { padding:18px 14px; color:var(--dim); font-size:13px; line-height:1.5; }
+  .run { display:flex; gap:8px; padding:6px 10px; cursor:pointer; border-left:3px solid transparent; }
+  .run:hover { background:#1a1c20; }
+  .run.active { background:var(--panel); border-left-color:var(--accent); }
+  .run img, .run .ph { width:64px; height:36px; border-radius:3px; flex:none; object-fit:cover; background:var(--deep); border:1px solid var(--line); }
+  .run .ph { display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--dim); }
+  .run .rt { min-width:0; flex:1; }
+  .run .rn { display:flex; align-items:center; gap:4px; }
+  .run .nm { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:500; }
+  .run .nm.auto { color:#c4c8d0; font-style:italic; font-weight:400; }
+  .run .pen { visibility:hidden; padding:0 5px; font-size:11px; line-height:16px; border-color:transparent; background:none; color:var(--dim); }
+  .run:hover .pen { visibility:visible; }
+  .run .rm { font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .run .rn input { width:100%; padding:1px 5px; font-size:13px; }
+  .pill { font-size:10px; font-weight:700; letter-spacing:.04em; padding:1px 5px; border-radius:8px; background:var(--b); color:#0b1220; flex:none; }
+  .run.fresh { animation:freshpulse 1.6s ease-in-out 3; }
+  @keyframes freshpulse { 50% { background:#20314a; } }
+  .stt.running { color:var(--accent); } .stt.failed { color:var(--bad); }
+  #side.collapsed { width:34px; }
+  #side.collapsed > :not(.shead) { display:none; }
+  #side.collapsed .shead { flex-direction:column; padding:8px 4px; }
+  #side.collapsed .shead b { display:none; }
+  #side .newdot { display:none; }
+  #side.collapsed .newdot.on { display:block; width:8px; height:8px; border-radius:4px; background:var(--b); }
+
+  /* ---------------- grid view */
+  #main { flex:1; min-width:0; display:flex; flex-direction:column; }
+  #top { flex:none; display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--line); min-height:46px; }
+  #top .ttl { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:420px; cursor:text; }
+  #top .ttl.auto { font-style:italic; font-weight:500; color:#c4c8d0; }
+  #top .ttlin { font-size:15px; width:360px; }
+  #top .pen { padding:0 6px; font-size:12px; background:none; border-color:transparent; color:var(--dim); }
+  #top .meta { color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  #top .meta a { cursor:pointer; }
+  #top .grow { flex:1; }
+  #top .chip { font-size:11px; padding:1px 7px; border-radius:9px; border:1px solid var(--line); color:var(--dim); white-space:nowrap; }
+  #top .chip.running { color:var(--accent); border-color:#6a4f25; }
+  #top .chip.private { color:#d6b4ff; border-color:#4b3a63; }
+  #top button { white-space:nowrap; }
+  #top button.on { border-color:var(--accent); color:var(--accent); }
+  #top #gocmp { border-color:#6a4f25; color:var(--accent); }
+  #runprog { flex:none; display:none; align-items:center; gap:10px; padding:5px 14px; border-bottom:1px solid var(--line); font-size:12px; color:var(--dim); }
+  #runprog.on { display:flex; }
+  .track { width:360px; height:6px; background:var(--line); border-radius:3px; overflow:hidden; display:flex; }
+  .track i { display:block; height:100%; background:var(--good); transition:width .6s; }
+  .track i.r { background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
+  .track i.f { background:var(--bad); }
+
+  #gtools { flex:none; display:flex; align-items:center; gap:12px; padding:6px 14px; font-size:12.5px; color:var(--dim); flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  #gtools button { font-size:12.5px; padding:2px 8px; }
+  #gtools button.on { border-color:var(--accent); color:var(--accent); }
+  #gtools label { display:inline-flex; gap:5px; align-items:center; }
+  #gtools #tnames { width:190px; font-size:12.5px; padding:2px 7px; }
+  #gtools .leg { display:inline-flex; gap:10px; align-items:center; margin-left:auto; }
+  #gtools .leg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:3px; vertical-align:-1px; }
+  #gwrap { flex:1; min-height:0; overflow:auto; padding:6px 14px 10px; background:var(--deep); }
+  #mcap { font-size:12px; color:var(--dim); margin:0 0 6px; min-height:16px; }
+  #grid { display:grid; gap:8px; align-items:end; width:max-content; user-select:none; }
+  #grid .ch { font-size:12px; line-height:1.25; color:var(--text); width:var(--cw); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+  #grid .ch .s, #grid .rh .s { color:var(--dim); display:block; font-size:11px; }
+  #grid .rh { font-size:12px; color:var(--text); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; width:100px; overflow:hidden; text-overflow:ellipsis; }
+  #grid .corner0 { align-self:end; font-size:11px; color:var(--dim); text-align:right; padding-right:4px; width:100px; }
+  #grid.wrapped { display:flex; flex-wrap:wrap; width:auto; align-items:flex-start; }
+  #gtools select { max-width:150px; }
+  #axswap { padding:1px 7px; }
+  #axoffer { display:none; align-items:center; gap:10px; font-size:12.5px; color:var(--text); background:#1a1c21; border:1px solid #3a3f4a; border-radius:6px; padding:4px 10px; margin:0 0 6px; width:max-content; }
+  #axoffer.on { display:flex; }
+  #axoffer button { font-size:12px; padding:1px 9px; border-color:#6a4f25; color:var(--accent); }
+  #axoffer .x { border:0; background:none; color:var(--dim); padding:0 4px; }
+  .gempty { width:var(--cw); height:calc(var(--cw) * 9 / 16 + 28px); border:2px dashed #2a2d34; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#4a4f5a; font-size:11px; }
+  .multi { width:var(--cw); display:flex; flex-wrap:wrap; gap:4px; align-items:flex-end; }
+  .multi .cell .meta { font-size:11px; padding:2px 4px; height:22px; }
+
+  .cell { width:var(--cw); position:relative; cursor:pointer; border-radius:6px; border:2px solid var(--line); background:#121317; }
+  .cell .im { position:relative; aspect-ratio:16/9; border-radius:4px 4px 0 0; overflow:hidden; background:#000; }
+  .cell .media, .cell .media img, .cell .media video { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; }
+  .cell .stt { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:12px; color:var(--dim); padding:8px; text-align:center; }
+  .cell:not(.done) .stt { display:flex; }
+  .cell.waiting { border-style:dashed; }
+  .cell.waiting .im, .cell.rendering .im { background:repeating-linear-gradient(135deg, #15161a 0 8px, #18191e 8px 16px); }
+  .cell.rendering { border-color:#6a4f25; } .cell.rendering .stt { color:var(--accent); }
+  .cell.failed .im { background:#2a1515; } .cell.failed .stt { color:var(--bad); }
+  .cell .stt .err { font-size:11px; color:#e8a0a0; max-width:95%; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .strip { display:flex; gap:3px; width:70%; height:6px; }
+  .strip i { flex:1; border-radius:2px; background:var(--line); }
+  .strip i.rendering { background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
+  .strip i.done { background:var(--good); }
+  .cell .tg { position:absolute; top:5px; left:5px; font:800 11px/1 system-ui; padding:3px 5px; border-radius:3px; color:#111; display:none; z-index:2; }
+  .cell.isA .tg.a { display:block; background:var(--accent); }
+  .cell.isB .tg.b { display:block; background:var(--b); }
+  .cell.isA.isB .tg.b { left:26px; }
+  .cell.isA { box-shadow:0 0 0 2px var(--accent); } .cell.isB { box-shadow:0 0 0 2px var(--b); }
+  .cell .cn { position:absolute; top:0; right:0; width:0; height:0; border-style:solid; border-width:0 20px 20px 0; border-color:transparent; z-index:2; }
+  .cell .cn.up { border-right-color:var(--good); } .cell .cn.down { border-right-color:var(--bad); }
+  .cell .ov { position:absolute; inset:0; pointer-events:none; }
+  /* the rating card: one fixed-size card that hangs below the hovered cell, never on its picture */
+  #hcard { position:fixed; z-index:35; width:300px; display:none; flex-direction:column; gap:7px; padding:8px 10px 10px; background:#1b1d22; border:1px solid #444955; border-radius:0 0 8px 8px; font-size:12px; }
+  #hcard.above { border-radius:8px 8px 0 0; }
+  #hcard.on { display:flex; }
+  #hcard .hh { color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #hcard .hh b { color:var(--text); font-weight:600; }
+  #hcard .scz:empty { display:none; }
+  #hcard .scz button { min-width:22px; }
+  #hcard .note { width:100%; font-size:12.5px; padding:4px 8px; }
+  .cell .meta { display:flex; gap:6px; align-items:center; padding:3px 6px; font-size:12px; height:24px; color:var(--dim); }
+  .cell .meta .ml { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cell .meta .ml b { color:var(--text); font-weight:500; }
+  .cell .meta .mt { font-size:11px; } .cell .meta .mt.up { color:var(--good); } .cell .meta .mt.down { color:var(--bad); }
+  .scb { font:700 11px/1 system-ui; padding:2px 5px; border-radius:3px; color:#fff; text-shadow:0 1px 2px #000; }
+  .cell .meta .nd { width:7px; height:7px; border-radius:4px; background:var(--text); opacity:.8; flex:none; }
+  .cell.landed { animation:landed 2.2s ease-out 1; }
+  @keyframes landed { 0%, 40% { box-shadow:0 0 0 5px #fff; } 100% { box-shadow:0 0 0 2px transparent; } }
+  .cell.justin { animation:justin 1.4s ease-out 1; }
+  @keyframes justin { 0% { box-shadow:0 0 0 4px var(--good); } 100% { box-shadow:0 0 0 0 transparent; } }
+
+  .thz { display:flex; flex-wrap:wrap; gap:3px 10px; align-items:center; }
+  .th { display:inline-flex; gap:3px; align-items:center; color:var(--dim); }
+  .th button { padding:0 8px; font-size:13px; font-weight:700; line-height:18px; opacity:.6; }
+  .th button.on { opacity:1; }
+  .th button.up.on { border-color:var(--good); background:#1f3a29; color:#bdf0cb; }
+  .th button.down.on { border-color:var(--bad); background:#3d2020; color:#f6c0c0; }
+  .scz { display:flex; gap:2px; flex-wrap:wrap; }
+  .scz button { min-width:20px; padding:0 1px; font-size:11px; line-height:18px; opacity:.55; }
+  .scz button.on { opacity:1; color:#fff; font-weight:700; border-color:#fff; text-shadow:0 1px 2px #000c; }
+
+  .gplaces { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:12px; }
+  .gplaces figure { margin:0; display:flex; flex-direction:column; gap:4px; }
+  .gplaces img { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:6px; border:2px solid var(--line); cursor:pointer; display:block; }
+  .gplaces figure.used img { border-color:var(--accent); }
+  .gplaces figcaption { display:flex; gap:8px; align-items:center; font-size:12px; color:var(--dim); }
+  .gplaces figcaption button { margin-left:auto; font-size:12px; padding:0 8px; }
+  .gplaces figure.used figcaption button { border-color:var(--accent); color:var(--accent); }
+
+  .tbar { flex:none; display:flex; align-items:center; gap:6px; padding:5px 14px; border-top:1px solid var(--line); background:#111215; }
+  .tbar button { padding:1px 8px; font-size:12.5px; }
+  .tbar button.on { border-color:var(--accent); color:var(--accent); }
+  .tbar select { padding:1px 5px; font-size:12.5px; }
+  .readout { font:12px ui-monospace, Consolas, monospace; color:var(--dim); white-space:nowrap; }
+  .scrub { position:relative; flex:1; min-width:120px; height:16px; background:var(--shot); border-radius:3px; cursor:pointer; overflow:hidden; user-select:none; }
+  .scrub .seg { position:absolute; top:0; bottom:0; }
+  .scrub .seg.shot { background:var(--shot); } .scrub .seg.bridge { background:var(--bridge); } .scrub .seg.held { background:var(--held); }
+  .scrub .seg + .seg { box-shadow:inset 1px 0 #0008; }
+  .scrub .lb { position:absolute; top:1px; font-size:10.5px; color:#fffa; pointer-events:none; white-space:nowrap; }
+  .scrub .head { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
+  footer { flex:none; display:flex; gap:14px; padding:4px 14px; font-size:11.5px; color:var(--dim); border-top:1px solid var(--line); }
+  footer .keys { margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* ---------------- compare view: the whole window, laid out in rows; nothing is ever drawn over a picture */
+  #compare { position:fixed; inset:0; background:#000; z-index:40; display:none; flex-direction:column; }
+  body.cmp #compare { display:flex; }
+  #cprog { flex:none; height:3px; display:none; background:#222; }
+  #cprog.on { display:flex; }
+  #cprog i { display:block; height:100%; background:var(--good); } #cprog i.r { background:var(--accent); animation:pulse 1.2s infinite; } #cprog i.f { background:var(--bad); }
+  #ctop { flex:none; display:flex; align-items:center; gap:10px; padding:4px 10px; background:#111215; border-bottom:1px solid var(--line); font-size:12px; color:var(--dim); white-space:nowrap; min-height:36px; }
+  #ctop button { font-size:12px; padding:1px 8px; }
+  #ctop button.on { border-color:var(--accent); color:var(--accent); }
+  #ctop label { display:inline-flex; gap:4px; align-items:center; }
+  #ctop .ttl2 { color:var(--text); font-weight:600; max-width:240px; overflow:hidden; text-overflow:ellipsis; }
+  #ctop .grow { flex:1; }
+  #cstatus { color:var(--text); display:flex; gap:6px; align-items:center; max-width:460px; overflow:hidden; }
+  #cstatus button { padding:0 7px; }
+  #chint { display:flex; gap:8px; align-items:center; line-height:1.25; font-size:11.5px; }
+  #chint .dg { display:grid; gap:2px; }
+  #chint .dg i { width:7px; height:7px; border-radius:2px; background:#3b3f48; display:block; }
+  #chint .dg i.w { background:transparent; border:1px solid #3b3f48; }
+  #chint .dg i.A { background:var(--accent); } #chint .dg i.B { background:var(--b); }
+  #chint b.A { color:var(--accent); font-weight:600; } #chint b.B { color:var(--b); font-weight:600; }
+  #cbody { flex:1; min-height:0; display:flex; }
+  #cstage { flex:1; min-width:0; position:relative; display:flex; gap:8px; padding:6px 6px 4px; }
+  .cpane { flex:1; min-width:0; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #cstage.flip .cpane { position:absolute; inset:6px 6px 4px; }
+  #cstage.flip .cpane.hide { visibility:hidden; }
+  .cwrap { display:flex; flex-direction:column; max-width:100%; }
+  .frame { position:relative; background:#000; flex:none; }
+  .frame video { width:100%; height:100%; display:block; object-fit:contain; cursor:pointer; }
+  .frame .state { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--dim); background:#0b0c0e; text-align:center; padding:20px; }
+  .frame .state .big { font-size:20px; color:var(--text); }
+  .frame .state.err, .frame .state.err .big { color:var(--bad); }
+  .frame .state .strip { width:40%; height:12px; }
+  .ccap { flex:none; height:32px; display:flex; gap:6px; align-items:center; padding:0 5px; background:#15161a; border:1px solid var(--line); border-bottom:0; border-radius:6px 6px 0 0; font-size:12.5px; white-space:nowrap; min-width:0; }
+  .cpane.moves .ccap { border-color:#5a5f6b; }
+  .ccap .tag { font-weight:800; font-size:12px; width:20px; height:20px; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#111; flex:none; }
+  .cpane.A .tag, .crow.A .tag { background:var(--accent); } .cpane.B .tag, .crow.B .tag { background:var(--b); }
+  .ccap .lbl { overflow:hidden; text-overflow:ellipsis; min-width:40px; flex:0 1 auto; }
+  .ccap button { font-size:11.5px; padding:0 8px; line-height:20px; flex:none; }
+  .ccap .role.mv { color:var(--text); }
+  .ccap .role { font-size:11px; color:var(--dim); flex:none; }
+  .ccap .ear { font-size:11px; color:var(--dim); flex:none; }
+  .ccap .sp { flex:1 1 0; min-width:4px; }
+  .dots { position:relative; flex:none; }
+  .menu { position:absolute; top:24px; right:0; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:4px; display:none; flex-direction:column; min-width:200px; z-index:20; }
+  .menu.on { display:flex; }
+  .menu a, .menu button { text-align:left; border:0; background:none; padding:5px 9px; font-size:12.5px; color:var(--text); text-decoration:none; border-radius:4px; line-height:1.3; }
+  .menu a:hover, .menu button:hover:not(:disabled) { background:#2a2d34; }
+  .menu .why { font-size:11px; color:var(--dim); padding:3px 9px 4px; white-space:normal; }
+  #cmap { flex:none; display:none; max-height:34vh; overflow:auto; background:#101114; border-top:1px solid var(--line); padding:6px 12px 8px; }
+  #cmap.on { display:block; }
+  #cmap .mh { font-size:12px; color:var(--dim); margin-bottom:6px; }
+  #cmapgrid { display:grid; gap:5px; align-items:end; width:max-content; user-select:none; }
+  #cmapgrid.wrapped { display:flex; flex-wrap:wrap; width:auto; }
+  #cmapgrid .mc { width:112px; position:relative; aspect-ratio:16/9; border:2px solid var(--line); border-radius:4px; overflow:hidden; cursor:pointer; background:#15161a; }
+  #cmapgrid .mc img { width:100%; height:100%; object-fit:cover; display:block; }
+  #cmapgrid .mc .s { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:10.5px; color:var(--dim); }
+  #cmapgrid .mc.failed .s { color:var(--bad); } #cmapgrid .mc.rendering .s { color:var(--accent); }
+  #cmapgrid .mc.waiting { border-style:dashed; }
+  #cmapgrid .mc.isA { border-color:var(--accent); } #cmapgrid .mc.isB { border-color:var(--b); }
+  #cmapgrid .mc .t { position:absolute; top:3px; left:3px; font:800 10px/1 system-ui; padding:2px 4px; border-radius:3px; color:#111; }
+  #cmapgrid .mc .cn { position:absolute; top:0; right:0; border-style:solid; border-width:0 13px 13px 0; border-color:transparent; }
+  #cmapgrid .mc .cn.up { border-right-color:var(--good); } #cmapgrid .mc .cn.down { border-right-color:var(--bad); }
+  #cmapgrid .h { font-size:11px; color:var(--dim); width:112px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #cmapgrid .rh { font-size:11px; color:var(--dim); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; }
+  #cmapgrid .mm { display:flex; gap:2px; width:112px; }
+  #cmapgrid .mm .mc { flex:1; width:auto; }
+  #cmapgrid .me { width:112px; aspect-ratio:16/9; border:1px dashed #2a2d34; border-radius:4px; }
+  #cmapgrid .lbl2 { font-size:10.5px; color:var(--dim); width:112px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #cbottom { flex:none; background:#0b0c0e; border-top:1px solid var(--line); padding:5px 12px 6px; display:flex; flex-direction:column; gap:4px; }
+  .crow { display:flex; align-items:center; gap:10px; font-size:12.5px; min-height:26px; padding:3px 6px; border-radius:6px; }
+  .crow.st { opacity:.72; } .crow.st:hover, .crow.st:focus-within { opacity:1; }
+  .crow.mv { background:#16181d; border:1px solid #2c3038; padding:5px 6px; }
+  .crow .nv { padding:0 8px; font-size:12px; line-height:22px; flex:none; }
+  .crow .nextbox { display:flex; flex-direction:column; align-items:center; gap:1px; flex:none; min-width:150px; }
+  .crow .next { font-size:15px; font-weight:700; padding:4px 26px; border-color:var(--accent); color:var(--accent); background:#2a2214; }
+  .crow .next:hover:not(:disabled) { background:#3a2e18; }
+  .crow .dest { font-size:11px; color:var(--dim); white-space:nowrap; }
+  .crow .swap { font-size:11.5px; padding:0 8px; line-height:20px; flex:none; }
+  .crow .tag { font-weight:800; font-size:11px; width:18px; height:18px; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#111; flex:none; }
+  .crow .note { flex:1; min-width:120px; font-size:12px; padding:1px 7px; }
+  .crow .rt { color:var(--dim); font-size:12px; white-space:nowrap; }
+  .ctrans { display:flex; align-items:center; gap:6px; }
+  .ctrans button { padding:0 8px; font-size:12px; line-height:20px; }
+  .ctrans select { padding:0 4px; font-size:12px; }
+
+  /* settings and prompt: one overlay panel, both views */
+  #info { position:fixed; top:46px; right:0; bottom:0; width:340px; z-index:45; background:#141518f2; border-left:1px solid var(--line); overflow-y:auto; padding:10px 12px 14px; font-size:12.5px; display:none; }
+  #info.on { display:block; }
+  body.cmp #info { position:static; flex:none; width:340px; border-left:1px solid var(--line); }
+  #info .ih { display:flex; align-items:center; margin-bottom:4px; } #info .ih b { flex:1; font-size:13px; } #info .ih button { padding:0 7px; font-size:12px; }
+  #info h3 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); font-weight:600; margin:12px 0 5px; }
+  #info .side { border-left:3px solid var(--accent); padding-left:8px; margin-bottom:10px; }
+  #info .side.B { border-left-color:var(--b); }
+  #info .side .sh { font-weight:600; margin-bottom:3px; }
+  #info .ln { padding:1px 0; color:#c9cdd4; overflow-wrap:anywhere; }
+  #info .ln.same { color:var(--dim); }
+  #info pre { white-space:pre-wrap; background:var(--panel); border:1px solid var(--line); padding:7px 8px; border-radius:6px; margin:0; font:12px/1.45 ui-monospace, Consolas, monospace; color:var(--text); }
+  #info .nokeep { color:#d6b4ff; font-style:italic; padding:6px 0; line-height:1.5; }
+  #info .slot { color:var(--accent); }
+
+  #toast { position:fixed; right:18px; bottom:44px; display:flex; flex-direction:column; gap:6px; z-index:60; align-items:flex-end; }
+  #toast div { background:#24272e; border:1px solid var(--line); border-radius:7px; padding:7px 12px; font-size:13px; max-width:440px; display:flex; gap:10px; align-items:center; }
+  #toast div button { padding:1px 8px; font-size:12px; }
+  #modal { position:fixed; inset:0; background:#0009; display:none; align-items:flex-start; justify-content:center; z-index:70; }
+  #modal.on { display:flex; }
+  #modal .box { margin-top:10vh; width:min(720px, 92vw); max-height:75vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:14px 16px; }
+  #modal h2 { font-size:15px; margin:0 0 4px; font-weight:600; }
+  #modal .src { color:var(--dim); font-size:12px; margin-bottom:8px; }
+  #modal textarea { width:100%; height:120px; font:13px ui-monospace, Consolas, monospace; background:var(--bg); padding:8px; resize:vertical; }
+  #modal pre { white-space:pre-wrap; font:12px ui-monospace, Consolas, monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px; max-height:300px; overflow:auto; margin:8px 0 0; }
+  #modal .row { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  #modal .hint { color:var(--dim); font-size:12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="shead"><b>Runs</b><span class="newdot" title="A new run arrived"></span><button id="sidetog" title="Hide the run list">&lsaquo;</button></div>
+    <input id="q" type="search" placeholder="Search runs  ( / )" title="Searches names, prompts, storyboards, dates, arm settings, statuses and notes. Press / to jump here.">
+    <div id="qcount"></div>
+    <div id="list"></div>
+  </aside>
+
+  <div id="main">
+    <header id="top"></header>
+    <div id="runprog"><div class="track"></div><span></span></div>
+    <div id="gtools">
+      <label title="What the columns are: arms, seeds, or any setting that differs between this run's arms. Remembered for this run.">across <select id="axA"></select></label>
+      <button id="axswap" title="Swap across and down (G)">&#8646;</button>
+      <label title="What the rows are. Remembered for this run.">down <select id="axD"></select></label>
+      <button id="fitbtn" title="Make the cells as large as fit in the window">fit</button>
+      <label title="Cell size; moving it turns fit off">size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label>
+      <label title="Colour the frames by one thumb or by the score">colour by <select id="by"></select></label>
+      <label title="Up to four thumbs, named by you, separated by commas">thumbs <input id="tnames" type="text" placeholder="overall, hands, follows prompt"></label>
+      <label title="A 0-10 row on every take. Number keys set it on the side that moves."><input type="checkbox" id="scoreon"> 0-10 score</label>
+      <button id="clearpicks" title="Unpick A and B">Clear picks</button>
+      <span class="leg">
+        <span><i style="background:var(--accent)"></i>A</span><span><i style="background:var(--b)"></i>B</span>
+        <span><i style="background:transparent;border:1px dashed var(--dim)"></i>waiting</span>
+        <span><i style="background:var(--accent);opacity:.6"></i>rendering</span>
+        <span><i style="background:var(--bad)"></i>failed</span>
+      </span>
+    </div>
+    <div id="gwrap"><div id="axoffer"></div><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
+    <div class="tbar" id="gbar">
+      <button id="gplay" title="Play every take on screen together (space)">Play all</button>
+      <button data-act="fback" title="One frame back (,)">&#9664; frame</button>
+      <button data-act="ffwd" title="One frame forward (.)">frame &#9654;</button>
+      <select class="speed" title="Playback speed"><option value="1">1x</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select>
+      <button class="mutebtn" title="Mute / unmute. Only the take picked as A is ever heard here.">Mute</button>
+      <span class="readout" id="greadout"></span>
+      <div class="scrub" id="gscrub" title="Click or drag to move every take. The stand-in clips are 5 seconds; the bar is scaled to the take's real length."></div>
+    </div>
+    <footer>
+      <span>This layout bets that you do two different things and each wants the whole window: watch every take move at once, or judge one or two at full size and step through the rest.</span>
+      <span class="keys">click: pick (A, then B) &middot; shift-click: B &middot; double-click: open alone &middot; Enter: compare &middot; space: play all &middot; G flip &middot; / search</span>
+    </footer>
+  </div>
+</div>
+
+<div id="compare">
+  <div id="cprog"></div>
+  <div id="ctop">
+    <button id="cback" title="Back to the grid (Esc)">&#9664; grid (Esc)</button>
+    <span class="ttl2" id="cttl"></span>
+    <span id="chint" title="Where the takes on screen sit in the run"></span>
+    <span class="grow"></span>
+    <span id="cstatus"></span>
+    <button id="cmapbtn" title="Show the whole run as stills under the picture; click one to put it on the side that moves (M, hold to peek)">map (M)</button>
+    <button id="cinfobtn" title="Settings and prompt for the takes on screen, beside the picture (i)">info (i)</button>
+    <button id="cmode" title="Side by side, or stacked in one place so you flip between them (S)">flip in place (S)</button>
+    <button id="cother" title="Show the other side (F)" style="display:none">show B (F)</button>
+    <label title="On: left and right step through the arms on the seed of the side that stays"><input type="checkbox" id="csame"> same seed</label>
+  </div>
+  <div id="cbody"><div id="cstage"></div></div>
+  <div id="cmap"><div class="mh">Click a still: it goes on the side that moves. Shift-click: the side that stays. M or Esc closes.</div><div id="cmapgrid"></div></div>
+  <div id="cbottom">
+    <div id="crows"></div>
+    <div class="ctrans">
+      <button id="cplay" title="Play / pause (space)">Play</button>
+      <button data-act="fback" title="One frame back (,)">&#9664;</button>
+      <button data-act="ffwd" title="One frame forward (.)">&#9654;</button>
+      <button data-act="jback" title="Previous join ([)">&#9664; join</button>
+      <button data-act="jfwd" title="Next join (])">join &#9654;</button>
+      <select class="speed" title="Playback speed"><option value="1">1x</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select>
+      <button class="mutebtn" title="Mute / unmute">Mute</button>
+      <input class="vol" type="range" min="0" max="1" step="0.02" value="0.8" title="Volume" style="width:70px">
+      <span class="readout" id="creadout"></span>
+      <div class="scrub" id="cscrub" title="Click or drag to move. The stand-in clips are 5 seconds; the bar is scaled to the take's real length."></div>
+    </div>
+  </div>
+</div>
+
+<aside id="info"></aside>
+<div id="toast"></div>
+<div id="modal"><div class="box"></div></div>
+
+<script src="core.js"></script>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const PRIVATE_WHY = "This run kept no words, so it can't be reloaded, upscaled or re-run from here.";
+const MAXLIVE = 100000;   // no cap: every take on screen plays
+
+let man = null, runId = null, query = "", renaming = false, view = "grid";
+const fresh = new Set();
+let flipped = false, layout = null, axes = { across: "arm", down: "seed" };
+const st = { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A", same: false };
+const clock = { t: 0, playing: false, rate: 1, last: performance.now() };
+let muted = false, vol = 0.8, gridLive = false, hoverKey = null, focusKey = null;
+const live = new Map();              // grid: key -> <video>
+const visible = new Set();           // grid: keys of cells on screen
+const cpanes = {};                   // compare: side -> {el, key, status, video, frame}
+let lastListSig = "", lastListRows = {};
+
+// ------------------------------------------------------------ helpers
+function dayGap(t) { const d = new Date(t * 1000), n = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); return Math.round((day(n) - day(d)) / 864e5); }
+function groupOf(t) { const g = dayGap(t); return g <= 0 ? "Today" : g === 1 ? "Yesterday" : g < 7 ? "Earlier this week" : "Older"; }
+function seedsOf(r) { return Math.max(1, Math.round(r.takes / Math.max(1, r.arms))); }
+function getTake(key) { if (!man || !key) return null; const [n, r] = key.split("-").map(Number); const arm = man.arms[n]; const t = arm && arm.takes[r]; return t ? { key, arm, r, t } : null; }
+function armName(arm) { return arm.n === 0 ? "baseline" : arm.diff.join("; "); }
+function thumbs() { const v = RY.pref("thumbs." + runId); return Array.isArray(v) && v.length ? v.slice(0, 4) : ["overall"]; }
+function scoreOn() { return !!RY.pref("score." + runId); }
+function vote(key) { return RY.votes(runId)[key] || { up: {}, score: null, note: "" }; }
+function scoreColour(s) { return `hsl(${Math.round(s * 21)} 62% 44%)`; }
+function isPrivate() { return man && man.prompt === null; }
+function unlocked() { return st.A && st.B ? (st.lock === "A" ? "B" : "A") : "A"; }
+function locked() { return st.A && st.B ? st.lock : null; }
+const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function toast(msg, action) {
+  if (view === "compare") {
+    const c = $("#cstatus"); c.innerHTML = `<span>${msg}</span>`;
+    if (action) { const b = document.createElement("button"); b.textContent = action.label; b.onclick = () => { action.fn(); c.innerHTML = ""; }; c.appendChild(b); }
+    clearTimeout(c._t); c._t = setTimeout(() => { c.innerHTML = ""; }, action ? 9000 : 4000); return;
+  }
+  const d = document.createElement("div"); d.innerHTML = `<span>${msg}</span>`;
+  if (action) { const b = document.createElement("button"); b.textContent = action.label; b.onclick = () => { action.fn(); d.remove(); }; d.appendChild(b); }
+  $("#toast").appendChild(d); setTimeout(() => d.remove(), action ? 9000 : 3600);
+}
+function modal(html) { $("#modal .box").innerHTML = html; $("#modal").classList.add("on"); }
+function closeModal() { $("#modal").classList.remove("on"); }
+$("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") closeModal(); });
+
+// ------------------------------------------------------------ run list
+function listRunHTML(r) {
+  const title = RY.title(r), auto = !r.name;
+  const status = r.status === "running" ? `<span class="stt running" title="${r.done} of ${r.takes} takes done">${r.done}/${r.takes} done</span>`
+    : r.failed ? `<span class="stt failed">${r.failed} failed</span>` : r.mode === "places only" ? "places only" : "done";
+  return `${r.still ? `<img src="${esc(r.still)}" alt="">` : `<div class="ph">${r.mode === "places only" ? "places" : "no still"}</div>`}
+    <div class="rt"><div class="rn"><span class="nm${auto ? " auto" : ""}" title="${auto ? "No name yet, so its first words are shown. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span>
+      <button class="pen" title="Rename">&#9998;</button>${fresh.has(r.id) ? `<span class="pill">NEW</span>` : ""}</div>
+      <div class="rm">${esc(RY.when(r.started))}</div>
+      <div class="rm">${pl(r.arms, "arm")} x ${pl(seedsOf(r), "seed")} &middot; ${status}</div></div>`;
+}
+function renderList(force) {
+  if (renaming) return;
+  const all = RY.runs(), shown = query.trim() ? RY.search(query) : all;
+  $("#qcount").textContent = query.trim() ? `${shown.length} of ${all.length} runs match` : `${all.length} runs`;
+  $(".newdot").classList.toggle("on", fresh.size > 0);
+  const list = $("#list");
+  if (!shown.length) { list.innerHTML = `<div class="empty">No runs match &ldquo;${esc(query)}&rdquo;.<br>Search looks at names, prompts, storyboards, dates, arm settings, statuses and notes.</div>`; lastListSig = ""; return; }
+  const sig = shown.map((r) => groupOf(r.started) + ":" + r.id).join("|") + "#" + runId;
+  if (!force && sig === lastListSig) {
+    for (const r of shown) { const el = lastListRows[r.id]; const h = listRunHTML(r); if (el && el._h !== h) { el.innerHTML = h; el._h = h; el.classList.toggle("fresh", fresh.has(r.id)); } }
+    return;
+  }
+  list.innerHTML = ""; lastListRows = {}; let g = null;
+  for (const r of shown) {
+    const gg = groupOf(r.started);
+    if (gg !== g) { g = gg; const h = document.createElement("div"); h.className = "grp"; h.textContent = g; list.appendChild(h); }
+    const el = document.createElement("div"); el.className = "run" + (r.id === runId ? " active" : "") + (fresh.has(r.id) ? " fresh" : "");
+    el.dataset.id = r.id; el._h = listRunHTML(r); el.innerHTML = el._h; list.appendChild(el); lastListRows[r.id] = el;
+  }
+  lastListSig = sig;
+}
+$("#list").addEventListener("click", (e) => {
+  const row = e.target.closest(".run"); if (!row || e.target.tagName === "INPUT") return;
+  if (e.target.closest(".pen")) { startListRename(row); return; }
+  if (row.dataset.id !== runId) openRun(row.dataset.id);
+});
+$("#list").addEventListener("dblclick", (e) => { const row = e.target.closest(".run"); if (row && e.target.closest(".nm")) startListRename(row); });
+function startListRename(row) {
+  const id = row.dataset.id, r = RY.runs().find((x) => x.id === id); if (!r) return;
+  renaming = true;
+  const rn = row.querySelector(".rn"); rn.innerHTML = `<input value="${esc(r.name)}" placeholder="${esc(RY.title(r))}">`;
+  const inp = rn.querySelector("input"); inp.focus(); inp.select();
+  let done = false;
+  const finish = (save) => { if (done) return; done = true; renaming = false; if (save) RY.rename(id, inp.value.trim()); renderList(true); if (id === runId) renderHeader(); };
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") { e.stopPropagation(); finish(false); } });
+  inp.addEventListener("blur", () => finish(true));
+}
+$("#q").addEventListener("input", (e) => { query = e.target.value; renderList(true); });
+$("#sidetog").addEventListener("click", () => { const c = !$("#side").classList.contains("collapsed"); setSide(c); RY.pref("sideCollapsed", c); });
+function setSide(c) { $("#side").classList.toggle("collapsed", c); $("#sidetog").innerHTML = c ? "&rsaquo;" : "&lsaquo;"; $("#sidetog").title = c ? "Show the run list" : "Hide the run list"; if (man) setTimeout(() => renderGrid(), 0); }
+
+// ------------------------------------------------------------ header
+function renderHeader() {
+  if (!man || $("#top .ttlin")) return;
+  const r = RY.runs().find((x) => x.id === runId) || { name: man.name, what: "", id: runId };
+  const title = RY.title(r), auto = !man.name;
+  const nSeeds = Math.max(...man.arms.map((a) => a.takes.length));
+  let origin = "";
+  if (man.origin) {
+    const o = RY.runs().find((x) => x.id === man.origin.run);
+    origin = `&middot; <span title="This run started from one take of another run">${esc(man.origin.what)} of ${o ? `<a data-open="${o.id}">${esc(RY.title(o))}</a>` : "a deleted run"} arm ${man.origin.arm}</span>`;
+  }
+  const priv = isPrivate(), places = man.mode === "places only";
+  $("#top").innerHTML = `
+    <span class="ttl${auto ? " auto" : ""}" title="${auto ? "No name yet; these are its first words. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span>
+    <button class="pen" title="Rename this run">&#9998;</button>
+    <span class="meta">${esc(RY.when(man.started))} &middot; ${pl(man.arms.length, "arm")} x ${pl(nSeeds, "seed")}${man.mode !== "run" ? " &middot; " + esc(man.mode) : ""} ${origin}</span>
+    ${man.status === "running" ? `<span class="chip running">running</span>` : ""}${priv ? `<span class="chip private" title="The prompt and storyboard were not saved with this run">words not kept</span>` : ""}
+    <span class="grow"></span>
+    <span title="${places ? "This run made places only; there are no takes to compare" : "Open the picked takes full window (Enter)"}"><button id="gocmp" ${places ? "disabled" : ""}>Compare (Enter)</button></span>
+    <button id="infotog" class="${$("#info").classList.contains("on") ? "on" : ""}" title="Settings and prompt for the picked takes (i)">Settings and prompt</button>
+    <button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy ratings</button>
+    <span title="${priv ? PRIVATE_WHY : "Put this run's whole setup (model, LoRAs, arms, sizes, prompt, storyboard) back into the Royale workflow"}"><button id="towf" ${priv ? "disabled" : ""}>Load into workflow</button></span>
+    <button id="delrun" title="Delete this run and its takes">Delete run</button>`;
+  $("#top .ttl").addEventListener("dblclick", startHeaderRename);
+  $("#top .pen").addEventListener("click", startHeaderRename);
+  const oa = $("#top a[data-open]"); if (oa) oa.addEventListener("click", () => openRun(oa.dataset.open));
+  $("#gocmp").addEventListener("click", () => enterCompare());
+  $("#infotog").addEventListener("click", toggleInfo);
+  $("#copyrat").addEventListener("click", copyRatings);
+  $("#towf").addEventListener("click", () => toast("Stand-in: this run's setup would now be in the Royale workflow, ready to queue."));
+  $("#delrun").addEventListener("click", () => {
+    if (!confirm(`Delete "${title}" (${RY.when(man.started)})? Its takes go with it.`)) return;
+    const gone = runId; RY.remove(gone); fresh.delete(gone);
+    const rest = RY.runs(); toast(`Deleted "${esc(title)}".`);
+    if (rest.length) openRun(rest[0].id); else { man = null; runId = null; renderList(true); $("#grid").innerHTML = ""; $("#mcap").textContent = "No runs left."; }
+  });
+  renderProgress();
+}
+function startHeaderRename() {
+  const t = $("#top .ttl"); if (!t) return;
+  const inp = document.createElement("input"); inp.className = "ttlin"; inp.value = man.name; inp.placeholder = t.textContent;
+  t.replaceWith(inp); $("#top .pen").style.display = "none"; inp.focus(); inp.select();
+  let done = false;
+  const finish = (save) => { if (done) return; done = true; const v = inp.value.trim(); inp.remove(); if (save) RY.rename(runId, v); renderHeader(); renderList(true); };
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") { e.stopPropagation(); finish(false); } });
+  inp.addEventListener("blur", () => finish(true));
+}
+function renderProgress() {
+  const on = man && man.status === "running";
+  $("#runprog").classList.toggle("on", !!on); $("#cprog").classList.toggle("on", !!on);
+  if (!on) return;
+  const all = man.arms.flatMap((a) => a.takes), n = all.length;
+  const d = all.filter((t) => t.status === "done").length, r = all.filter((t) => t.status === "rendering").length, f = all.filter((t) => t.status === "failed").length;
+  const bars = `<i style="width:${d / n * 100}%"></i><i class="r" style="width:${r / n * 100}%"></i><i class="f" style="width:${f / n * 100}%"></i>`;
+  $("#runprog .track").innerHTML = bars; $("#cprog").innerHTML = bars;
+  $("#cprog").title = `${d} of ${n} takes done`;
+  $("#runprog span").textContent = `${d} of ${n} takes done${r ? ", 1 rendering" : ""}${f ? `, ${f} failed` : ""} - about ${RY.fmt((n - d - f) * 52)} left`;
+}
+
+// ------------------------------------------------------------ open a run
+function openRun(id) {
+  if (view === "compare") leaveCompare(true);
+  setPlaying(false); gridLive = false; dropAllLive();
+  runId = id; man = RY.open(id); fresh.delete(id);
+  const pf = RY.pref("flip." + id), pa = RY.pref("axes." + id);
+  const nSeeds = Math.max(...man.arms.map((a) => a.takes.length));
+  const dflt = (pf === null ? nSeeds > man.arms.length : !!pf) ? { across: "seed", down: "arm" } : { across: "arm", down: "seed" };
+  const ids = ["arm", "seed", ...runDims().map((d) => d.id)];
+  axes = pa && ids.includes(pa.across) && ids.includes(pa.down) && pa.across !== pa.down ? pa : dflt;
+  flipped = axes.across === "seed" && axes.down === "arm";
+  Object.assign(st, { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A" });
+  focusKey = null; clock.t = 0;
+  $("#tnames").value = thumbs().join(", ");
+  $("#scoreon").checked = scoreOn();
+  renderHeader(); renderList(true); renderTools(); renderGrid(); renderInfo();
+}
+
+// ------------------------------------------------------------ grid view
+function renderTools() {
+  const axo = [["arm", "arms"], ["seed", "seeds"], ...runDims().map((d) => [d.id, d.name])];
+  for (const [sel, v] of [["#axA", axes.across], ["#axD", axes.down]]) $(sel).innerHTML = axo.map(([id, l]) => `<option value="${esc(id)}"${id === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+  const fit = (RY.pref("cw") ?? "fit") === "fit";
+  $("#fitbtn").classList.toggle("on", fit);
+  const by = RY.pref("by." + runId) || "";
+  const opts = [["", "marks only"], ...thumbs().map((n) => ["t:" + n, "thumb: " + n])];
+  if (scoreOn()) opts.push(["score", "score 0-10"]);
+  $("#by").innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}"${v === by ? " selected" : ""}>${esc(l)}</option>`).join("");
+  if (![...$("#by").options].some((o) => o.selected)) $("#by").value = "";
+}
+const dispVal = (v) => v === true ? "on" : v === false ? "off" : v === "" ? "(empty)" : v == null ? "(not set)" : typeof v === "string" ? v.replace(/\.safetensors$/, "") : String(v);
+// every setting that differs between the run's arms, named plainly
+function runDims() {
+  if (man._dims) return man._dims;
+  const A = man.arms, base = A[0].settings, out = [];
+  const nameFrom = (val, fallback) => {
+    for (const a of A) for (const d of a.diff || []) { const m = d.match(/^(.+?) = (.+)$/); if (m && a.n > 0 && val(a) !== val(A[0]) && m[2] === dispVal(val(a))) return m[1]; }
+    return fallback;
+  };
+  const add = (id, name, val) => { const vs = new Set(A.map((a) => JSON.stringify(val(a)))); if (vs.size > 1) out.push({ id, name, val }); };
+  const skip = new Set(["seeds", "pins", "slots", "loras"]);
+  for (const k of Object.keys(base)) { if (skip.has(k)) continue; const val = (a) => a.settings[k]; add("s:" + k, nameFrom(val, k.replace(/_/g, " ")), val); }
+  const nl = Math.max(...A.map((a) => (a.settings.loras || []).length));
+  for (let i = 0; i < nl; i++) { const val = (a) => { const l = (a.settings.loras || [])[i]; return l && l.on ? l.strength : "off"; }; add("l:" + i, `lora ${i + 1}`, val); }
+  const sk = [...new Set(A.flatMap((a) => Object.keys(a.settings.slots || {})))].sort();
+  for (const k of sk) { const val = (a) => (a.settings.slots || {})[k] ?? null; add("w:" + k, `words {${k}}`, val); }
+  return (man._dims = out);
+}
+function axisName(id) { return id === "arm" ? "arm" : id === "seed" ? "seed" : (runDims().find((d) => d.id === id) || { name: id }).name; }
+function isDefaultAxes() { return (axes.across === "arm" && axes.down === "seed") || (axes.across === "seed" && axes.down === "arm"); }
+function axisVals(id) {
+  const nS = Math.max(...man.arms.map((a) => a.takes.length));
+  if (id === "arm") return man.arms.map((a) => ({ head: armName(a), sub: `arm ${a.n}`, match: (x) => x.arm.n === a.n }));
+  if (id === "seed") return Array.from({ length: nS }, (_, r) => { const t = man.arms.map((a) => a.takes[r]).find(Boolean); return { head: `seed ${r + 1}`, sub: t ? String(t.seed) : "", match: (x) => x.r === r }; });
+  const d = runDims().find((q) => q.id === id), raw = [...new Map(man.arms.map((a) => [JSON.stringify(d.val(a)), d.val(a)])).values()];
+  const num = raw.every((v) => typeof v === "number");
+  raw.sort((a, b) => num ? a - b : dispVal(a).localeCompare(dispVal(b), undefined, { numeric: true }));
+  return raw.map((v) => ({ head: dispVal(v), sub: d.name, match: (x) => JSON.stringify(d.val(x.arm)) === JSON.stringify(v) }));
+}
+function computeLayout() {
+  const pos = {}, list = [], cells = [];
+  if (isDefaultAxes()) {
+    const g = RY.grid(man, flipped), R = g.rows.length, C = g.cols.length;
+    const wrapped = (R === 1 && C > 6) || (C === 1 && R > 6);
+    for (let r = 0; r < R; r++) { cells[r] = []; for (let c = 0; c < C; c++) { const t = g.at(r, c); cells[r][c] = t ? [t.key] : []; if (t) { pos[t.key] = { r, c }; list.push(t.key); } } }
+    layout = { g, R, C, wrapped, list, pos, cells, general: false, perRow: layout && layout.wrapped ? layout.perRow : 1 };
+    return;
+  }
+  const cols = axisVals(axes.across), rows = axisVals(axes.down), R = rows.length, C = cols.length;
+  for (let r = 0; r < R; r++) cells[r] = cols.map(() => []);
+  for (const x of RY.takes(man)) {
+    const xx = getTake(x.key), c = cols.findIndex((v) => v.match(xx)), r = rows.findIndex((v) => v.match(xx));
+    if (c >= 0 && r >= 0) cells[r][c].push(x.key);
+  }
+  const others = runDims().filter((d) => d.id !== axes.across && d.id !== axes.down);
+  const labels = {};
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    const ks = cells[r][c]; ks.forEach((k) => { pos[k] = { r, c }; list.push(k); });
+    if (ks.length < 2) continue;
+    const seeds = new Set(ks.map((k) => getTake(k).r)).size > 1, arms = new Set(ks.map((k) => getTake(k).arm.n)).size > 1;
+    for (const k of ks) {
+      const x = getTake(k), bits = [];
+      if (arms) { const diff = others.filter((d) => new Set(ks.map((q) => JSON.stringify(d.val(getTake(q).arm)))).size > 1).map((d) => `${d.name} ${dispVal(d.val(x.arm))}`); bits.push(...(diff.length ? diff : [x.arm.n === 0 ? "baseline" : `arm ${x.arm.n}`])); }
+      if (seeds) bits.push(`seed ${x.r + 1}`);
+      labels[k] = bits.join(" · ");
+    }
+  }
+  layout = { g: { cols, rows }, R, C, wrapped: false, list, pos, cells, general: true, labels, others, perRow: 1 };
+}
+function cellSize() {
+  const p = RY.pref("cw") ?? "fit";
+  if (p !== "fit") return +p;
+  const W = $("#gwrap").clientWidth - 30, placesH = $("#gplaces").offsetHeight;
+  const H = $("#gwrap").clientHeight - 30 - placesH, META = 28, GAP = 8;
+  const { R, C, wrapped, list } = layout;
+  if (wrapped) {
+    for (let cw = 720; cw >= 110; cw -= 5) { const per = Math.max(1, Math.floor((W + GAP) / (cw + GAP))); const rows = Math.ceil(list.length / per); if (rows * (cw * 9 / 16 + META + GAP) <= H) return cw; }
+    return 110;
+  }
+  const cwW = (W - 108 - GAP * C) / C, cwH = ((H - 40 - GAP * R) / R - META) * 16 / 9;
+  return Math.max(110, Math.min(900, Math.floor(Math.min(cwW, cwH))));
+}
+function cellFrame(key) {
+  const by = $("#by").value; if (!by) return "";
+  const v = vote(key);
+  if (by === "score") return v.score != null ? scoreColour(v.score) : "";
+  const u = v.up && v.up[by.slice(2)];
+  return u > 0 ? "var(--good)" : u < 0 ? "var(--bad)" : "";
+}
+function thumbsHTML(key) {
+  const v = vote(key);
+  return thumbs().map((n) => { const u = v.up && v.up[n]; return `<span class="th">${esc(n)} <button class="up${u > 0 ? " on" : ""}" data-th="${esc(n)}" data-v="1" title="Thumb up on ${esc(n)}${n === thumbs()[0] ? " (+)" : ""}">+</button><button class="down${u < 0 ? " on" : ""}" data-th="${esc(n)}" data-v="-1" title="Thumb down on ${esc(n)}${n === thumbs()[0] ? " (-)" : ""}">&minus;</button></span>`; }).join("");
+}
+function scoreHTML(key) {
+  if (!scoreOn()) return "";
+  const v = vote(key);
+  return Array.from({ length: 11 }, (_, i) => `<button data-s="${i}" class="${v.score === i ? "on" : ""}" style="${v.score === i ? `background:${scoreColour(i)}` : ""}" title="score ${i}${i < 10 ? ` (key ${i})` : ""}">${i}</button>`).join("");
+}
+function makeCell(key, wrapped, label) {
+  const el = document.createElement("div"); el.dataset.key = key; el._wrapped = wrapped; el._label = label;
+  el.innerHTML = `<div class="im"><div class="media"></div><div class="stt"></div><div class="ov"></div></div><div class="meta"></div>`;
+  patchCell(el); return el;
+}
+function patchCell(el) {
+  const key = el.dataset.key, x = getTake(key); if (!x) return;
+  const t = x.t, v = vote(key), before = el._status;
+  el.className = `cell ${t.status}${st.A === key ? " isA" : ""}${st.B === key ? " isB" : ""}${clock.playing ? " playing-all" : ""}`;
+  el.style.borderColor = cellFrame(key);
+  const media = el.querySelector(".media");
+  if (t.status === "done") { if (!media.firstChild) media.innerHTML = `<img src="${esc(t.still)}" alt="" loading="lazy">`; }
+  else { if (live.has(key)) dropLive(key); media.innerHTML = ""; }
+  const sh = t.status === "rendering" ? `rendering<div class="strip">${(t.progress ? t.progress.pieces : []).map((p) => `<i class="${p.lo}" title="${esc(p.name)}: ${p.lo}"></i>`).join("")}</div>`
+    : t.status === "failed" ? `failed<div class="err">${esc(t.error)}</div>` : t.status === "waiting" ? "waiting" : "";
+  const stt = el.querySelector(".stt"); if (stt._h !== sh) { stt.innerHTML = sh; stt._h = sh; }
+  const first = v.up && v.up[thumbs()[0]];
+  el.querySelector(".ov").innerHTML = `<span class="tg a">A</span><span class="tg b">B</span>${first ? `<span class="cn ${first > 0 ? "up" : "down"}"></span>` : ""}`;
+  const label = el._label ? `<b>${esc(el._label)}</b>` : el._wrapped ? `<b>arm ${x.arm.n}</b> ${esc(armName(x.arm))}` : `<b>arm ${x.arm.n}</b> &middot; seed ${x.r + 1}`;
+  const time = t.status === "done" ? ` <span class="dim">&middot; ${RY.fmt(t.seconds)}</span>` : "";
+  el.querySelector(".meta").innerHTML = `<span class="ml" title="arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})">${label}${time}</span>${first ? `<span class="mt ${first > 0 ? "up" : "down"}">${first > 0 ? "+" : "&minus;"}</span>` : ""}${v.score != null && scoreOn() ? `<span class="scb" style="background:${scoreColour(v.score)}">${v.score}</span>` : ""}${v.note ? `<span class="nd" title="${esc(v.note)}"></span>` : ""}`;
+  if (card.key === key) renderCard();
+  el.title = t.status === "done" ? `arm ${x.arm.n} (${armName(x.arm)}), seed ${x.r + 1} [${t.seed}], made in ${RY.fmt(t.seconds)}. Click to pick, double-click to open alone.` : `arm ${x.arm.n}, seed ${x.r + 1}: ${t.status}`;
+  if (before && before !== "done" && t.status === "done") { el.classList.add("justin"); }
+  el._status = t.status;
+}
+function cellEl(key) { return $(`#grid .cell[data-key="${key}"]`); }
+function patchGrid() { for (const el of $$("#grid .cell")) patchCell(el); updateLive(); }
+
+const io = new IntersectionObserver((ents) => {
+  for (const e of ents) { const k = e.target.dataset.key; if (e.isIntersecting) visible.add(k); else visible.delete(k); }
+  updateLive();
+}, { root: $("#gwrap"), threshold: 0.3 });
+
+function renderGrid() {
+  if (!man) return;
+  hideCard(); dropAllLive(); io.disconnect(); visible.clear();
+  computeLayout();
+  const P = $("#gplaces");
+  if (man.places.length) {
+    P.innerHTML = `<div class="dim sm" style="margin-bottom:6px">This run only made places: empty rooms for a scene to happen in. Pick the one the scene should be built in.</div><div class="gplaces" style="width:min(100%, ${Math.round(($("#gwrap").clientHeight - 260) * 16 / 9)}px)">${man.places.map((p, i) => `<figure class="${p.used ? "used" : ""}"><img src="${esc(p.file)}" data-pi="${i}" alt="place ${i + 1}" title="Click to use this place">
+      <figcaption><b style="color:var(--text)">place ${i + 1}</b> seed ${p.seed} &middot; made in ${RY.fmt(p.seconds)}<button data-pi="${i}">${p.used ? "In use" : "Use this place"}</button></figcaption></figure>`).join("")}</div>`;
+  } else P.innerHTML = "";
+  const cw = cellSize();
+  document.documentElement.style.setProperty("--cw", cw + "px");
+  if ((RY.pref("cw") ?? "fit") === "fit") $("#cw").value = cw;
+  renderOffer();
+  const { g, R, C, wrapped } = layout, M = $("#grid");
+  M.className = wrapped ? "wrapped" : ""; M.innerHTML = "";
+  if (wrapped) {
+    M.style.gridTemplateColumns = "";
+    for (const key of layout.list) M.appendChild(makeCell(key, true));
+    const els = [...M.children], top0 = els[0] ? els[0].offsetTop : 0;
+    layout.perRow = Math.max(1, els.filter((e) => e.offsetTop === top0).length);
+    const rows = Math.ceil(layout.list.length / layout.perRow);
+    $("#mcap").textContent = `${R === 1 ? C : R} arms on one seed: wrapped into ${pl(rows, "row")} of ${layout.perRow} to fit, read left to right, top to bottom. Up and down move a whole row.`;
+  } else {
+    if (!layout.general) $("#mcap").textContent = flipped ? `Seeds across, arms down. ${pl(R, "arm")} x ${pl(C, "seed")}.` : `Arms across, seeds down. ${pl(C, "arm")} x ${pl(R, "seed")}.`;
+    else {
+      const nS = Math.max(...man.arms.map((a) => a.takes.length));
+      const left = layout.others.map((d) => d.name);
+      if (nS > 1 && axes.across !== "seed" && axes.down !== "seed") left.push("seed");
+      const multi = layout.cells.flat().filter((ks) => ks.length > 1).length, empty = layout.cells.flat().filter((ks) => !ks.length).length;
+      $("#mcap").textContent = `${axisName(axes.across)} across, ${axisName(axes.down)} down (${C} x ${R}). Also differing, not on the grid: ${left.length ? left.join(", ") + " (side by side inside a cell)" : "nothing"}.` +
+        (multi ? ` ${pl(multi, "cell")} ${multi === 1 ? "holds" : "hold"} more than one take.` : "") + (empty ? ` ${pl(empty, "combination")} not in this run.` : "");
+    }
+    M.style.gridTemplateColumns = `auto repeat(${C}, var(--cw))`;
+    const corner = document.createElement("div"); corner.className = "corner0"; corner.textContent = layout.general ? `${axisName(axes.down)} \\ ${axisName(axes.across)}` : flipped ? "arm \\ seed" : "seed \\ arm"; M.appendChild(corner);
+    for (const c of g.cols) { const h = document.createElement("div"); h.className = "ch"; h.title = c.head + " (" + c.sub + ")"; h.innerHTML = `<span class="s">${esc(c.sub)}</span>${esc(c.head)}`; M.appendChild(h); }
+    for (let r = 0; r < R; r++) {
+      const rh = document.createElement("div"); rh.className = "rh"; rh.title = g.rows[r].head + " (" + g.rows[r].sub + ")";
+      rh.innerHTML = `${esc(g.rows[r].head)}<span class="s">${esc(g.rows[r].sub)}</span>`; M.appendChild(rh);
+      for (let c = 0; c < C; c++) {
+        const ks = layout.cells[r][c];
+        if (!layout.general) { M.appendChild(ks.length ? makeCell(ks[0], false) : document.createElement("div")); continue; }
+        if (!ks.length) { const e = document.createElement("div"); e.className = "gempty"; e.textContent = "not in this run"; M.appendChild(e); continue; }
+        if (ks.length === 1) { M.appendChild(makeCell(ks[0], false)); continue; }
+        const box = document.createElement("div"); box.className = "multi";
+        const k = Math.min(ks.length, 3), cw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cw"));
+        box.title = `${ks.length} takes share ${g.cols[c].sub} ${g.cols[c].head} and ${g.rows[r].sub} ${g.rows[r].head}`;
+        for (const key of ks) { const el = makeCell(key, false, layout.labels[key]); el.style.setProperty("--cw", Math.floor((cw - 4 * (k - 1)) / k) + "px"); box.appendChild(el); }
+        M.appendChild(box);
+      }
+    }
+  }
+  for (const el of $$("#grid .cell")) io.observe(el);
+  renderScrubs();
+}
+function crossDims() { const d = runDims(); return d.length === 2 && axisVals(d[0].id).length > 1 && axisVals(d[1].id).length > 1 ? d : null; }
+function renderOffer() {
+  const o = $("#axoffer"), d = crossDims(), dismissed = RY.pref("axoffer." + runId);
+  const already = d && ((axes.across === d[1].id && axes.down === d[0].id) || (axes.across === d[0].id && axes.down === d[1].id));
+  if (!d || already || dismissed) { o.classList.remove("on"); o.innerHTML = ""; return; }
+  const a = axisVals(d[1].id).length, b = axisVals(d[0].id).length;
+  o.innerHTML = `<span>This run is a ${a} x ${b} cross.</span><button id="axgo" title="Put ${esc(d[1].name)} across and ${esc(d[0].name)} down; nothing else changes">Arrange it by ${esc(d[0].name)} and ${esc(d[1].name)}</button><button class="x" title="Don't offer this again for this run">&times;</button>`;
+  o.classList.add("on");
+  $("#axgo").onclick = () => setAxes({ across: d[1].id, down: d[0].id });
+  o.querySelector(".x").onclick = () => { RY.pref("axoffer." + runId, true); renderGrid(); };
+}
+function setAxes(a) {
+  axes = { across: a.across, down: a.down }; RY.pref("axes." + runId, axes);
+  flipped = axes.across === "seed" && axes.down === "arm";
+  renderTools(); renderGrid();
+  if (view === "compare") { renderMap(); renderHint(); renderRows(); }
+}
+function swapAxes() { setAxes({ across: axes.down, down: axes.across }); }
+$("#axA").onchange = (e) => { const v = e.target.value; setAxes(v === axes.down ? { across: v, down: axes.across } : { across: v, down: axes.down }); };
+$("#axD").onchange = (e) => { const v = e.target.value; setAxes(v === axes.across ? { across: axes.down, down: v } : { across: axes.across, down: v }); };
+$("#axswap").onclick = swapAxes;
+$("#gplaces").addEventListener("click", (e) => { const i = e.target.dataset && e.target.dataset.pi; if (i != null) usePlace(+i); });
+function usePlace(i) { man.places.forEach((p, j) => p.used = j === i ? !p.used : false); renderGrid(); toast(man.places[i].used ? `Place ${i + 1} picked (stand-in: it would be saved with the run).` : `Place ${i + 1} unpicked.`); }
+
+// picking
+$("#grid").addEventListener("mousedown", (e) => { if ((e.shiftKey || e.detail > 1) && !e.target.closest("input")) e.preventDefault(); });
+$("#grid").addEventListener("click", (e) => {
+  const c = e.target.closest(".cell"); if (!c) return;
+  const k = c.dataset.key;
+  const b = e.target.closest("button");
+  if (b) { if (b.dataset.th) setThumbKey(k, b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(k, +b.dataset.s); return; }
+  if (e.target.closest("input")) return;
+  if (e.detail === 2) return;
+  pick(k, e.shiftKey);
+});
+$("#grid").addEventListener("dblclick", (e) => {
+  const c = e.target.closest(".cell"); if (!c || e.target.closest("button, input")) return;
+  st.A = c.dataset.key; st.B = null; enterCompare();
+});
+// ---- the rating card
+const card = { el: null, key: null, showT: null, hideT: null, over: false };
+(function makeCard() {
+  const c = document.createElement("div"); c.id = "hcard";
+  c.innerHTML = `<div class="hh"></div><div class="thz"></div><div class="scz"></div><input class="note" type="text" placeholder="note on this take">`;
+  document.body.appendChild(c); card.el = c;
+  c.addEventListener("mouseenter", () => { card.over = true; clearTimeout(card.hideT); });
+  c.addEventListener("mouseleave", () => { card.over = false; hideCardSoon(); });
+  c.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || !card.key) return; if (b.dataset.th) setThumbKey(card.key, b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(card.key, +b.dataset.s); });
+  const n = c.querySelector(".note");
+  n.addEventListener("input", () => { const k = card.key; clearTimeout(n._t); n._t = setTimeout(() => { RY.vote(runId, k, { note: n.value }); const el = cellEl(k); if (el) patchCell(el); }, 250); });
+  n.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(n._t); RY.vote(runId, card.key, { note: n.value }); const el = cellEl(card.key); if (el) patchCell(el); n.blur(); } });
+  n.addEventListener("blur", () => { clearTimeout(n._t); if (card.key) { RY.vote(runId, card.key, { note: n.value }); const el = cellEl(card.key); if (el) patchCell(el); } hideCardSoon(); });
+})();
+function noteFocused() { return document.activeElement === card.el.querySelector(".note"); }
+function renderCard() {
+  const k = card.key, x = getTake(k); if (!x) return hideCard();
+  card.el.querySelector(".hh").innerHTML = `<b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; seed ${x.r + 1}`;
+  card.el.querySelector(".thz").innerHTML = thumbsHTML(k);
+  card.el.querySelector(".scz").innerHTML = scoreHTML(k);
+  const n = card.el.querySelector(".note"); if (!noteFocused()) n.value = vote(k).note || "";
+}
+function placeCard() {
+  const el = cellEl(card.key); if (!el) return hideCard();
+  const r = el.getBoundingClientRect(), w = $("#gwrap").getBoundingClientRect(), c = card.el, W = c.offsetWidth, H = c.offsetHeight;
+  let left = r.left; if (left + W > w.right - 4) left = r.right - W; left = Math.max(w.left + 2, left);
+  let top = r.bottom - 1, above = false;
+  if (top + H > w.bottom - 2) { top = r.top - H + 1; above = true; }
+  c.classList.toggle("above", above);
+  Object.assign(c.style, { left: Math.round(left) + "px", top: Math.round(top) + "px" });
+}
+function showCard(k) {
+  if (view !== "grid" || !getTake(k)) return;
+  if (card.key !== k && noteFocused()) card.el.querySelector(".note").blur();
+  card.key = k; renderCard(); card.el.classList.add("on"); placeCard();
+}
+function hideCard() { clearTimeout(card.showT); clearTimeout(card.hideT); card.el.classList.remove("on"); card.key = null; card.over = false; }
+function hideCardSoon() {
+  clearTimeout(card.hideT);
+  card.hideT = setTimeout(() => { if (!card.key || card.over || noteFocused() || hoverKey === card.key) return; hideCard(); }, 120);
+}
+function cardHover(k) {     // k: the cell under the mouse, or null
+  clearTimeout(card.showT);
+  if (k && getTake(k) && getTake(k).t.status === "done") {
+    clearTimeout(card.hideT);
+    if (card.key === k) return;
+    if (card.key && !noteFocused()) hideCard();
+    card.showT = setTimeout(() => { if (hoverKey === k) showCard(k); }, 150);
+  } else hideCardSoon();
+}
+document.addEventListener("mousedown", (e) => {
+  if (!card.key) return;
+  if (e.target.closest("#hcard")) return;
+  const c = e.target.closest("#grid .cell"); if (c && c.dataset.key === card.key) return;
+  if (noteFocused()) card.el.querySelector(".note").blur();
+  hideCard();
+});
+$("#gwrap").addEventListener("scroll", () => { if (card.key) hideCard(); });
+function setHover(k) {
+  if (k === hoverKey) return;
+  const prev = hoverKey; hoverKey = k;
+  if (prev && !clock.playing && live.has(prev)) { const v = live.get(prev); v.pause(); if (v.duration) v.currentTime = Math.min(clock.t, v.duration - 0.01); }
+  updateLive();
+  if (k && !clock.playing && live.has(k)) live.get(k).play().catch(() => {});
+}
+$("#grid").addEventListener("mouseover", (e) => { const c = e.target.closest(".cell"); const k = c ? c.dataset.key : null; setHover(k); cardHover(k); });
+$("#grid").addEventListener("mouseleave", () => { setHover(null); cardHover(null); });
+function pick(k, shift) {
+  if (shift) { if (!st.A) st.A = k; else if (k !== st.A) st.B = k; }
+  else if (k === st.A) { st.A = st.B; st.B = null; }
+  else if (k === st.B) st.B = null;
+  else if (!st.A) st.A = k;
+  else if (!st.B) st.B = k;
+  else st[unlocked()] = k;
+  focusKey = k;
+  picksChanged();
+}
+function picksChanged() {
+  if (!st.A && st.B) { st.A = st.B; st.B = null; }
+  for (const el of $$("#grid .cell")) patchCell(el);
+  applyAudio(); renderInfo(); renderScrubs();
+  if (view === "compare") { renderCompare(); renderMap(); }
+}
+$("#clearpicks").onclick = () => { st.A = st.B = null; focusKey = null; picksChanged(); };
+
+// ratings
+function setThumbKey(k, name, val) {
+  if (!k || getTake(k).t.status !== "done") return;
+  const up = Object.assign({}, vote(k).up); up[name] = up[name] === val ? 0 : val; if (!up[name]) delete up[name];
+  RY.vote(runId, k, { up }); afterVote(k);
+}
+function setScoreKey(k, n) {
+  if (!k || getTake(k).t.status !== "done") return;
+  if (!scoreOn()) { toast("Turn on the 0-10 score (in the grid's toolbar) to rate with the number keys."); return; }
+  RY.vote(runId, k, { score: vote(k).score === n ? null : n }); afterVote(k);
+}
+function afterVote(k) { const el = cellEl(k); if (el) patchCell(el); if (card.key === k) renderCard(); if (view === "compare") { renderRows(); renderMap(); } }
+
+// ------------------------------------------------------------ grid live players
+function wantLive() {
+  if (view !== "grid" || !man) return [];
+  const doneVis = layout ? layout.list.filter((k) => visible.has(k) && getTake(k).t.status === "done") : [];
+  if (gridLive) {
+    const w = doneVis.slice(0, MAXLIVE);
+    if (hoverKey && visible.has(hoverKey) && getTake(hoverKey).t.status === "done" && !w.includes(hoverKey)) { if (w.length >= MAXLIVE) w.pop(); w.push(hoverKey); }
+    return w;
+  }
+  return hoverKey && getTake(hoverKey) && getTake(hoverKey).t.status === "done" ? [hoverKey] : [];
+}
+function updateLive() {
+  const want = new Set(wantLive());
+  for (const k of [...live.keys()]) if (!want.has(k)) dropLive(k);
+  for (const k of want) if (!live.has(k)) makeLive(k);
+  applyAudio();
+}
+function makeLive(k) {
+  const el = cellEl(k), x = getTake(k); if (!el || !x) return;
+  const v = document.createElement("video");
+  v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto"; v.poster = x.t.still; v.playbackRate = clock.rate;
+  v.addEventListener("loadedmetadata", () => {
+    v.currentTime = Math.min(clock.t, (v.duration || 5) - 0.01);
+    if (clock.playing || hoverKey === k) v.play().catch(() => {});
+  });
+  v.src = x.t.video;
+  el.querySelector(".media").replaceChildren(v);
+  live.set(k, v);
+}
+function dropLive(k) {
+  const v = live.get(k); live.delete(k); if (!v) return;
+  try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+  const el = cellEl(k), x = getTake(k);
+  if (el && x && x.t.status === "done") el.querySelector(".media").innerHTML = `<img src="${esc(x.t.still)}" alt="">`;
+}
+function dropAllLive() { for (const k of [...live.keys()]) dropLive(k); }
+
+// ------------------------------------------------------------ the clock (shared by both views)
+function activeVideos() { return view === "compare" ? ["A", "B"].map((s) => cpanes[s] && cpanes[s].video).filter(Boolean) : [...live.values()]; }
+function lead() {
+  if (view === "compare") { const p = cpanes[st.mode === "flip" && st.A && st.B ? st.show : "A"]; return (p && p.video) || activeVideos()[0] || null; }
+  return live.get(st.A) || activeVideos()[0] || null;
+}
+function dur() { const l = lead(); return l && l.duration ? l.duration : 5; }
+function setPlaying(on) {
+  clock.playing = on;
+  if (on && view === "grid" && !gridLive) { gridLive = true; updateLive(); }
+  $("#gplay").textContent = on ? "Pause all" : "Play all"; $("#cplay").textContent = on ? "Pause" : "Play";
+  for (const v of activeVideos()) { if (on) v.play().catch(() => {}); else { v.pause(); if (v.duration) v.currentTime = Math.min(clock.t, v.duration - 0.01); } }
+  if (view === "grid") for (const el of $$("#grid .cell")) el.classList.toggle("playing-all", on);
+}
+function togglePlay() { setPlaying(!clock.playing); }
+function seekT(t) { const D = dur(); clock.t = Math.max(0, Math.min(D - 0.01, t)); for (const v of activeVideos()) if (v.duration) v.currentTime = Math.min(clock.t, v.duration - 0.01); }
+function pieceInfo() {
+  const x = getTake(st[view === "compare" && st.mode === "flip" && st.A && st.B ? st.show : "A"]) || (man && { arm: man.arms[0], t: man.arms[0].takes[0] });
+  if (!x) return null;
+  const P = x.t.pieces, total = P.reduce((m, p) => Math.max(m, p.start + p.frames), 0);
+  return { x, P, total };
+}
+function stepFrames(n) { const q = pieceInfo(); if (!q) return; setPlaying(false); seekT(clock.t + n * dur() / q.total); }
+function jump(dir) {
+  const q = pieceInfo(); if (!q) return; const D = dur(), f = clock.t / D, js = q.P.slice(1).map((p) => p.start / q.total);
+  const t = dir > 0 ? js.find((j) => j > f + 0.002) : [...js].reverse().find((j) => j < f - 0.002);
+  seekT((t === undefined ? (dir > 0 ? 0.9999 : 0) : t) * D);
+}
+function scrubHTML() {
+  const q = pieceInfo(); if (!q) return "";
+  const hold = q.x.arm.settings.hold || 0; let h = "";
+  for (const p of q.P) {
+    const l = p.start / q.total * 100, w = p.frames / q.total * 100;
+    h += `<div class="seg ${p.kind}" style="left:${l}%;width:${w}%" title="${esc(p.name)}: ${p.frames} frames"></div>`;
+    if (p.kind === "bridge" && hold) { const hw = Math.min(p.frames / 2, hold) / q.total * 100; h += `<div class="seg held" style="left:${l}%;width:${hw}%" title="frames this bridge holds from the shot before"></div><div class="seg held" style="left:${l + w - hw}%;width:${hw}%" title="frames this bridge holds from the shot after"></div>`; }
+    h += `<div class="lb" style="left:calc(${l}% + 5px)">${esc(p.name)}</div>`;
+  }
+  return h + `<div class="head"></div>`;
+}
+function renderScrubs() { const h = scrubHTML(); $("#gscrub").innerHTML = h; $("#cscrub").innerHTML = h; }
+for (const id of ["#gscrub", "#cscrub"]) {
+  const sc = $(id); let down = false;
+  const at = (e) => { const r = sc.getBoundingClientRect(); seekT((e.clientX - r.left) / r.width * dur()); };
+  sc.addEventListener("pointerdown", (e) => { down = true; sc.setPointerCapture(e.pointerId); setPlaying(false); at(e); });
+  sc.addEventListener("pointermove", (e) => { if (down) at(e); });
+  sc.addEventListener("pointerup", () => { down = false; });
+}
+(function loop(now) {
+  const dt = (now - clock.last) / 1000; clock.last = now;
+  const D = dur(), L = lead();
+  if (clock.playing) {
+    if (L && L.readyState >= 2 && !L.paused) clock.t = L.currentTime; else clock.t = (clock.t + dt * clock.rate) % D;
+    for (const v of activeVideos()) {
+      if (v === L || v.readyState < 1) continue;
+      let d = Math.abs(v.currentTime - clock.t); if (d > D / 2) d = D - d;
+      if (d > 0.12) v.currentTime = Math.min(clock.t, (v.duration || D) - 0.01);
+      if (v.paused) v.play().catch(() => {});
+    }
+  }
+  const q = pieceInfo();
+  if (q && man) {
+    const f = clock.t / D, fr = Math.min(q.total - 1, Math.floor(f * q.total));
+    const piece = [...q.P].reverse().find((p) => fr >= p.start) || q.P[0];
+    const base = `frame ${String(fr + 1).padStart(3)} / ${q.total} · ${(fr / 24).toFixed(2)} s · ${piece.name}`;
+    if (view === "grid") {
+      const vis = layout ? layout.list.filter((k) => visible.has(k) && getTake(k).t.status === "done").length : 0;
+      $("#greadout").textContent = !gridLive ? (vis ? `stills · Play sets ${vis > MAXLIVE ? `the first ${MAXLIVE} of ${vis} (player limit)` : `all ${vis}`} on screen moving` : "stills · nothing finished on screen to play") : `${base} · ${live.size} of ${vis} on screen live${vis > MAXLIVE ? ` (limit ${MAXLIVE} players; the rest stay still)` : ""}`;
+    } else $("#creadout").textContent = base;
+    for (const hd of $$(".scrub .head")) hd.style.left = (f * 100) + "%";
+  }
+  requestAnimationFrame(loop);
+})(performance.now());
+function applyAudio() {
+  for (const [k, v] of live) { v.muted = muted || k !== st.A || view !== "grid"; v.volume = vol; }
+  for (const s of ["A", "B"]) { const p = cpanes[s]; if (!p) continue; const heard = st.heard === s; if (p.video) { p.video.muted = muted || !heard; p.video.volume = vol; }  }
+  for (const b of $$(".mutebtn")) { b.textContent = muted ? "Unmute" : "Mute"; b.classList.toggle("on", muted); }
+}
+$("#gplay").onclick = togglePlay; $("#cplay").onclick = togglePlay;
+for (const b of $$("[data-act]")) b.onclick = () => ({ fback: () => stepFrames(-1), ffwd: () => stepFrames(1), jback: () => jump(-1), jfwd: () => jump(1) })[b.dataset.act]();
+for (const s of $$(".speed")) s.onchange = (e) => { clock.rate = +e.target.value; $$(".speed").forEach((x) => x.value = e.target.value); for (const v of activeVideos()) v.playbackRate = clock.rate; };
+for (const b of $$(".mutebtn")) b.onclick = () => { muted = !muted; applyAudio(); };
+$(".vol").oninput = (e) => { vol = +e.target.value; if (vol > 0 && muted) muted = false; applyAudio(); };
+
+// ------------------------------------------------------------ compare view
+function enterCompare() {
+  if (!man) return;
+  if (man.mode === "places only") { toast("This run made places only; pick one in the grid."); return; }
+  if (!st.A && st.B) { st.A = st.B; st.B = null; }
+  if (!st.A) { const d = RY.takes(man).find((t) => t.status === "done"); if (!d) { toast("Nothing has finished rendering yet."); return; } st.A = d.key; }
+  const was = clock.playing; setPlaying(false); dropAllLive(); hideCard();
+  view = "compare"; document.body.classList.add("cmp"); $("#cbody").appendChild($("#info"));
+  st.heard = "A"; st.show = st.mode === "flip" ? st.show : "A";
+  renderCompare(); renderMap(); renderInfo();
+  if (was) setPlaying(true);
+}
+function leaveCompare(silent) {
+  setPlaying(false);
+  for (const s of ["A", "B"]) { const p = cpanes[s]; if (p) { releaseVideo(p.video); p.el.remove(); } delete cpanes[s]; }
+  view = "grid"; document.body.classList.remove("cmp"); $("#cmap").classList.remove("on"); $("#cmapbtn").classList.remove("on"); document.body.insertBefore($("#info"), $("#toast")); $("#cstatus").innerHTML = "";
+  if (silent) return;
+  const landing = st[unlocked()];
+  focusKey = landing;
+  patchGrid(); renderInfo(); renderScrubs();
+  const el = cellEl(landing);
+  if (el) { el.scrollIntoView({ block: "center", inline: "center" }); el.classList.remove("landed"); void el.offsetWidth; el.classList.add("landed"); }
+}
+function releaseVideo(v) { if (!v) return; try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} }
+function renderCompare() {
+  const S = $("#cstage"), sides = ["A", "B"].filter((s) => st[s]);
+  if (st.mode === "flip" && sides.length < 2) st.show = "A";
+  const flip = st.mode === "flip" && sides.length === 2;
+  S.className = flip ? "flip" : "";
+  const r = RY.runs().find((x) => x.id === runId); $("#cttl").textContent = r ? RY.title(r) : "";
+  for (const s of ["A", "B"]) {
+    const key = st[s];
+    if (!key) { if (cpanes[s]) { releaseVideo(cpanes[s].video); cpanes[s].el.remove(); delete cpanes[s]; } continue; }
+    const x = getTake(key);
+    let p = cpanes[s];
+    if (!p) { p = cpanes[s] = { el: document.createElement("div") }; S.appendChild(p.el); }
+    p.el.className = "cpane " + s + (unlocked() === s ? " moves" : "");
+    if (p.key !== key || p.status !== x.t.status) buildCPane(s, x); else renderCap(s);
+    p.el.classList.toggle("hide", flip && st.show !== s);
+  }
+  if (cpanes.A && cpanes.B && cpanes.A.el.nextSibling !== cpanes.B.el) S.appendChild(cpanes.B.el);
+  if (!st[st.heard] || flip) st.heard = flip ? st.show : (st[st.heard] ? st.heard : "A");
+  const two = sides.length === 2;
+  $("#cmode").textContent = st.mode === "side" ? "flip in place (S)" : "side by side (S)";
+  $("#cmode").disabled = !two;
+  $("#cother").style.display = flip ? "" : "none"; $("#cother").textContent = `show ${st.show === "A" ? "B" : "A"} (F)`;
+  $("#csame").checked = st.same;
+  applyAudio(); renderRows(); renderHint(); renderScrubs(); fitFrames(); renderProgress();
+}
+function where(k) { if (!k) return "end of the run"; const x = getTake(k); return `arm ${x.arm.n} \u00b7 seed ${x.r + 1}`; }
+function vertWords(dir) { if (!layout) return ""; if (layout.general) return `${dir < 0 ? "previous" : "next"} ${axisName(axes.down)}`; if (layout.wrapped) return dir < 0 ? "the row of arms above" : "the row of arms below"; return flipped ? (dir < 0 ? "previous arm, same seed" : "next arm, same seed") : (dir < 0 ? "previous seed, same arm" : "next seed, same arm"); }
+function capHTML(s, x) {
+  const two = st.A && st.B, moves = unlocked() === s, t = x.t, priv = isPrivate();
+  const dis = priv ? `disabled title="${PRIVATE_WHY}"` : "";
+  const nav = !two ? "" : moves ? `<span class="role mv" title="prev / next under the picture step this side (left / right arrows)">moves</span>` : `<span class="role" title="This side stays put while the other one steps (L swaps)">stays</span>`;
+  return `<span class="tag">${s}</span>
+    <span class="lbl" title="arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})"><b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; <span class="dim">seed ${x.r + 1} (${t.seed})</span></span>
+    ${nav}<span class="sp"></span>
+    ${two && st.mode === "side" ? `<span class="ear">${st.heard === s ? "heard" : "click picture to hear"}</span>` : ""}
+    <span class="dots"><button class="mbtn" title="Download, copy path, upscale, royale from this take">...</button>
+      <span class="menu">${t.status === "done" ? `<a href="${esc(t.video)}" download="${esc(t.file)}">Download</a>
+        <button data-a="path">Copy path</button>
+        <button data-a="up" ${dis}>Upscale</button>
+        <button data-a="royale" ${dis}>Royale from this take</button>${priv ? `<span class="why">${PRIVATE_WHY}</span>` : ""}` : `<span class="why">Nothing to download yet: this take is ${t.status}.</span>`}
+        <button data-a="drop">Take off the screen</button></span></span>`;
+}
+function renderCap(s) {
+  const p = cpanes[s]; if (!p || !st[s]) return;
+  const x = getTake(st[s]), cap = p.el.querySelector(".ccap"); cap.innerHTML = capHTML(s, x);
+  p.el.classList.toggle("moves", unlocked() === s);
+  const menu = cap.querySelector(".menu"), dots = cap.querySelector(".dots");
+  cap.querySelector(".mbtn").onclick = (e) => { e.stopPropagation(); const on = !menu.classList.contains("on"); closeMenus(); menu.classList.toggle("on", on); };
+  dots.onmouseleave = () => menu.classList.remove("on");
+  menu.onclick = (e) => {
+    const a = e.target.closest("[data-a]"); if (!a || a.disabled) return; menu.classList.remove("on");
+    if (a.dataset.a === "path") copyText(`royale/${runId}/${x.t.file}`, `Copied the path: royale/${runId}/${x.t.file}`);
+    if (a.dataset.a === "up") toast(`Stand-in: arm ${x.arm.n}, seed ${x.r + 1} would be queued for upscaling.`);
+    if (a.dataset.a === "royale") royaleFrom(x);
+    if (a.dataset.a === "drop") { if (s === "A") { st.A = st.B; st.B = null; } else st.B = null; st.show = "A"; if (!st.A) leaveCompare(); else picksChanged(); }
+  };
+}
+function closeMenus() { $$(".menu.on").forEach((m) => m.classList.remove("on")); }
+document.addEventListener("click", (e) => { if (!e.target.closest(".dots")) closeMenus(); });
+function buildCPane(s, x) {
+  const p = cpanes[s], t = x.t; releaseVideo(p.video); p.video = null;
+  p.key = x.key; p.status = t.status;
+  let inner;
+  if (t.status === "done") inner = `<video src="${esc(t.video)}" poster="${esc(t.still)}" preload="auto" loop playsinline></video>`;
+  else if (t.status === "failed") inner = `<div class="state err"><div class="big">This take failed</div><div>${esc(t.error)}</div><div class="sm dim">Re-run it from the workflow, or try a smaller upscale.</div></div>`;
+  else if (t.status === "rendering") inner = `<div class="state"><div class="big">Rendering</div><div class="strip">${t.progress.pieces.map((q) => `<i class="${q.lo}" title="${esc(q.name)}: ${q.lo}"></i>`).join("")}</div><div class="sm">${t.progress.pieces.map((q) => `${esc(q.name)} ${q.lo}`).join(" &middot; ")}</div><div class="sm">It takes its place here by itself when it finishes.</div></div>`;
+  else inner = `<div class="state"><div class="big">Waiting</div><div class="sm">Not started yet. Takes render seed by seed across the arms.</div></div>`;
+  p.el.innerHTML = `<div class="cwrap"><div class="ccap"></div><div class="frame">${inner}</div></div>`;
+  p.wrap = p.el.querySelector(".cwrap"); p.frame = p.el.querySelector(".frame"); p.video = p.el.querySelector("video");
+  if (p.video) {
+    const v = p.video; v.playbackRate = clock.rate;
+    v.addEventListener("loadedmetadata", () => { v.currentTime = Math.min(clock.t, v.duration - 0.01) || 0.001; if (clock.playing) v.play().catch(() => {}); });
+    v.addEventListener("click", () => { if (st.mode === "side" && st.A && st.B) { st.heard = s; applyAudio(); renderCap("A"); renderCap("B"); } else togglePlay(); });
+  }
+  renderCap(s); fitFrames();
+}
+function fitFrames() {
+  const fits = [];
+  for (const s of ["A", "B"]) {
+    const p = cpanes[s]; if (!p || !p.frame) continue;
+    const capH = p.el.querySelector(".ccap").offsetHeight;
+    const W = p.el.clientWidth, H = p.el.clientHeight - capH;
+    fits.push({ p, h: Math.max(60, Math.floor(Math.min(H, W * 9 / 16))) });
+  }
+  const h = Math.min(...fits.map((f) => f.h)), w = Math.floor(h * 16 / 9);
+  for (const f of fits) { f.p.wrap.style.width = w + "px"; Object.assign(f.p.frame.style, { width: w + "px", height: h + "px" }); }
+}
+function renderRows() {
+  const box = $("#crows"), mvSide = unlocked();
+  const order = ["A", "B"].filter((s) => st[s]).sort((a, b) => (a === mvSide) - (b === mvSide));   // the moving side last
+  for (const s of ["A", "B"]) {
+    let row = box.querySelector(".crow." + s);
+    if (!st[s]) { if (row) row.remove(); continue; }
+    const x = getTake(st[s]), t = x.t, v = vote(x.key), moving = s === mvSide, role = moving ? "mv" : "st";
+    if (!row || row._key !== x.key || row._status !== t.status || row._role !== role) {
+      if (!row) { row = document.createElement("div"); box.appendChild(row); }
+      row.className = `crow ${s} ${role}`; row._key = x.key; row._status = t.status; row._role = role;
+      const T = (d) => `${d}`;
+      row.innerHTML = moving
+        ? `<button class="nv prev" data-dx="-1" data-dy="0">&#9664; prev</button><button class="nv up" data-dx="0" data-dy="-1">&#9650;</button><button class="nv down" data-dx="0" data-dy="1">&#9660;</button>
+           <span class="tag">${s}</span><span class="thz"></span><span class="scz"></span><input class="note" type="text" placeholder="note on this take (Enter saves and goes to the next)"><span class="rt"></span>
+           <span class="nextbox"><button class="nv next" data-dx="1" data-dy="0">next &#9654;</button><span class="dest"></span></span>`
+        : `<span class="tag">${s}</span><span class="thz"></span><span class="scz"></span><input class="note" type="text" placeholder="note on this take"><span class="rt"></span>
+           ${st.A && st.B ? `<button class="swap" title="Make prev / next step this side instead (L)">step this side instead</button>` : ""}`;
+      const n = row.querySelector(".note"), key = x.key;
+      n.oninput = () => { clearTimeout(n._t); n._t = setTimeout(() => { RY.vote(runId, key, { note: n.value }); const el = cellEl(key); if (el) patchCell(el); }, 250); };
+      if (moving) n.onkeydown = (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault(); clearTimeout(n._t); RY.vote(runId, key, { note: n.value }); const el = cellEl(key); if (el) patchCell(el);
+        n.blur(); step(1, 0);
+      };
+      row.onclick = (e) => {
+        const b = e.target.closest("button"); if (!b || b.disabled) return;
+        if (b.dataset.dx !== undefined) return step(+b.dataset.dx, +b.dataset.dy);
+        if (b.classList.contains("swap")) { st.lock = s === "A" ? "B" : "A"; return renderCompare(); }
+        if (b.dataset.th) setThumbKey(st[s], b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(st[s], +b.dataset.s);
+      };
+    }
+    const done = t.status === "done";
+    row.querySelector(".thz").innerHTML = done ? thumbsHTML(x.key) : `<span class="dim">${t.status}</span>`;
+    row.querySelector(".scz").innerHTML = done ? scoreHTML(x.key) : "";
+    const n = row.querySelector(".note"); if (document.activeElement !== n) n.value = v.note || ""; n.style.visibility = done || t.status === "failed" ? "" : "hidden";
+    row.querySelector(".rt").textContent = done ? `made in ${RY.fmt(t.seconds)}` : "";
+    if (moving) {
+      const nx = stepTarget(1, 0), pv = stepTarget(-1, 0), up = stepTarget(0, -1), dn = stepTarget(0, 1);
+      const nb = row.querySelector(".next"), pb = row.querySelector(".prev"), ub = row.querySelector(".up"), db = row.querySelector(".down");
+      const sameTxt = st.same && locked() ? " on the other side's seed" : "";
+      nb.disabled = !nx; nb.title = nx ? `Go to the next take${sameTxt}: ${where(nx)} (right arrow, or Enter in the note box)` : "This is the last take in the run";
+      pb.disabled = !pv; pb.title = pv ? `Go to the previous take${sameTxt}: ${where(pv)} (left arrow)` : "This is the first take in the run";
+      ub.disabled = !up; ub.title = up ? `${vertWords(-1)}: ${where(up)} (up arrow)` : `No ${vertWords(-1)} (up arrow)`;
+      db.disabled = !dn; db.title = dn ? `${vertWords(1)}: ${where(dn)} (down arrow)` : `No ${vertWords(1)} (down arrow)`;
+      row.querySelector(".dest").textContent = nx ? "to " + where(nx) : "end of the run";
+    }
+  }
+  for (const s of order) box.appendChild(box.querySelector(".crow." + s));
+}
+function renderHint() {
+  if (!layout || !man) return;
+  const N = man.arms.length, nS = Math.max(...man.arms.map((a) => a.takes.length));
+  const txt = ["A", "B"].filter((s) => st[s]).map((s) => { const x = getTake(st[s]); return `<b class="${s}">${s}</b> arm ${x.arm.n} (of 0-${N - 1}) &middot; seed ${x.r + 1} of ${nS} &middot; ${unlocked() === s ? "moves" : "stays"}`; }).join("<br>");
+  let cols, cells;
+  if (layout.wrapped) { cols = layout.perRow; cells = layout.list; }
+  else { cols = layout.C; cells = layout.cells.flat(); }
+  const dots = cells.map((c) => { const ks = Array.isArray(c) ? c : [c]; if (!ks.length) return `<i class="w"></i>`; const cls = ks.includes(st.A) ? "A" : ks.includes(st.B) ? "B" : ks.some((k) => getTake(k).t.status === "done") ? "" : "w"; return `<i class="${cls}" title="${ks.map((k) => `arm ${getTake(k).arm.n}, seed ${getTake(k).r + 1}`).join("; ")}"></i>`; }).join("");
+  $("#chint").innerHTML = `<div class="dg" style="grid-template-columns:repeat(${cols}, 7px)">${dots}</div><div>${txt}</div>`;
+}
+function renderMap() {
+  if (view !== "compare" || !layout) return;
+  const G = $("#cmapgrid"), { g, R, C, wrapped } = layout;
+  const cell = (k) => {
+    const x = getTake(k), t = x.t, v = vote(k), first = v.up && v.up[thumbs()[0]];
+    return `<div class="mc ${t.status}${k === st.A ? " isA" : ""}${k === st.B ? " isB" : ""}" data-key="${k}" title="arm ${x.arm.n} (${esc(armName(x.arm))}), seed ${x.r + 1}">
+      ${t.status === "done" ? `<img src="${esc(t.still)}" alt="">` : `<span class="s">${t.status}</span>`}
+      ${k === st.A ? `<span class="t" style="background:var(--accent)">A</span>` : k === st.B ? `<span class="t" style="background:var(--b)">B</span>` : ""}
+      ${first ? `<span class="cn ${first > 0 ? "up" : "down"}"></span>` : ""}</div>`;
+  };
+  if (wrapped) { G.className = "wrapped"; G.style.gridTemplateColumns = ""; G.innerHTML = layout.list.map((k) => `<div>${cell(k)}<div class="lbl2">arm ${getTake(k).arm.n} ${esc(armName(getTake(k).arm))}</div></div>`).join(""); }
+  else {
+    G.className = ""; G.style.gridTemplateColumns = `auto repeat(${C}, 112px)`;
+    G.innerHTML = `<div></div>` + g.cols.map((c) => `<div class="h" title="${esc(c.head)}">${esc(c.sub)} &middot; ${esc(c.head)}</div>`).join("") +
+      g.rows.map((r, ri) => `<div class="rh">${layout.general ? esc(r.sub) + " " : ""}${esc(r.head)}</div>` + layout.cells[ri].map((ks) => !ks.length ? (layout.general ? `<div class="me" title="not in this run"></div>` : `<div></div>`) : ks.length === 1 ? cell(ks[0]) : `<div class="mm">${ks.map(cell).join("")}</div>`).join("")).join("");
+  }
+}
+$("#cmapgrid").addEventListener("mousedown", (e) => { if (e.shiftKey) e.preventDefault(); });
+$("#cmapgrid").addEventListener("click", (e) => {
+  const c = e.target.closest(".mc"); if (!c) return; const k = c.dataset.key;
+  if (e.shiftKey && st.A && st.B) { const lk = st.lock; if (k !== st[unlocked()]) st[lk] = k; }
+  else if (e.shiftKey && !st.B) { if (k !== st.A) st.B = k; }
+  else { const side = unlocked(), other = locked(); if (other && st[other] === k) { st[other] = st[side]; } st[side] = k; }
+  focusKey = st[unlocked()];
+  setMap(false); picksChanged();
+});
+function setMap(on) { $("#cmap").classList.toggle("on", on); setTimeout(fitFrames, 0); $("#cmapbtn").classList.toggle("on", on); if (on) renderMap(); }
+$("#cmapbtn").onclick = () => setMap(!$("#cmap").classList.contains("on"));
+$("#cinfobtn").onclick = toggleInfo;
+$("#cmode").onclick = toggleMode; $("#cother").onclick = showOther;
+$("#csame").onchange = (e) => { st.same = e.target.checked; renderRows(); };
+$("#cback").onclick = () => leaveCompare();
+function toggleMode() { if (!(st.A && st.B) || view !== "compare") return; st.mode = st.mode === "side" ? "flip" : "side"; st.show = st.lock === "A" ? "B" : "A"; renderCompare(); }
+function showOther() { if (st.mode !== "flip" || !(st.A && st.B) || view !== "compare") return; st.show = st.show === "A" ? "B" : "A"; renderCompare(); }
+function swapLock() { if (!(st.A && st.B)) return; st.lock = st.lock === "A" ? "B" : "A"; if (view === "compare") renderCompare(); }
+new ResizeObserver(() => { if (view === "compare") fitFrames(); }).observe($("#cstage"));
+
+// ------------------------------------------------------------ stepping (both views)
+function stepTarget(dx, dy) {
+  if (!man || man.mode === "places only" || !layout) return null;
+  const side = unlocked(), cur = st[side]; if (!cur || !layout.pos[cur] && !layout.list.includes(cur)) return null;
+  const lockKey = locked() ? st[locked()] : null, ok = (k) => k && k !== lockKey;
+  if (st.same && dx) {
+    const r = lockKey ? getTake(lockKey).r : getTake(cur).r; let n = getTake(cur).arm.n;
+    for (;;) { n += dx; if (n < 0 || n >= man.arms.length) return null; const k = man.arms[n].takes[r] ? `${n}-${r}` : null; if (ok(k)) return k; }
+  }
+  if (dx || layout.wrapped) {
+    const L = layout.list, d = dx || dy * layout.perRow; let j = L.indexOf(cur);
+    for (;;) { j += d; if (j < 0 || j >= L.length) return null; if (ok(L[j])) return L[j]; }
+  }
+  const p = layout.pos[cur]; let r = p.r, c = p.c;
+  const at = layout.cells[r][c].indexOf(cur);
+  for (;;) { c += dx; r += dy; if (r < 0 || r >= layout.R || c < 0 || c >= layout.C) return null; const ks = layout.cells[r][c]; const k = ok(ks[Math.min(at, ks.length - 1)]) ? ks[Math.min(at, ks.length - 1)] : ks.find(ok); if (k) return k; }
+}
+function step(dx, dy) {
+  if (!man || man.mode === "places only" || !layout) return;
+  if (!st[unlocked()]) { const first = layout.list[0]; if (first) { st.A = first; picksChanged(); } return; }
+  const next = stepTarget(dx, dy); if (!next) return;
+  st[unlocked()] = next; focusKey = next; picksChanged();
+  if (view === "grid") { const el = cellEl(next); if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+}
+
+// ------------------------------------------------------------ grid controls
+
+$("#fitbtn").onclick = () => { RY.pref("cw", "fit"); renderTools(); renderGrid(); };
+$("#cw").oninput = (e) => { RY.pref("cw", +e.target.value); document.documentElement.style.setProperty("--cw", e.target.value + "px"); $("#fitbtn").classList.remove("on"); clearTimeout($("#cw")._t); $("#cw")._t = setTimeout(renderGrid, 150); };
+$("#by").onchange = (e) => { RY.pref("by." + runId, e.target.value); patchGrid(); };
+$("#tnames").onchange = (e) => { const n = e.target.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 4); RY.pref("thumbs." + runId, n.length ? n : ["overall"]); e.target.value = thumbs().join(", "); renderTools(); patchGrid(); };
+$("#scoreon").onchange = (e) => { RY.pref("score." + runId, e.target.checked); renderTools(); patchGrid(); };
+
+// ------------------------------------------------------------ settings and prompt
+function toggleInfo() { const on = !$("#info").classList.contains("on"); $("#info").classList.toggle("on", on); if (view === "compare") setTimeout(fitFrames, 0); $("#cinfobtn").classList.toggle("on", on); const t = $("#infotog"); if (t) t.classList.toggle("on", on); renderInfo(); }
+function renderInfo() {
+  const I = $("#info"); if (!man || !I.classList.contains("on")) return;
+  const base = RY.settingsLines(man.arms[0]);
+  const side = (s) => {
+    const x = getTake(st[s]); if (!x) return "";
+    const lines = RY.settingsLines(x.arm);
+    return `<div class="side ${s}"><div class="sh">${s} &middot; arm ${x.arm.n}${x.arm.control ? " (control)" : ""} &middot; seed ${x.r + 1}</div>
+      <div>${x.arm.n === 0 ? `<span class="dim">the baseline</span>` : `differs: ${x.arm.diff.map((d) => `<mark>${esc(d)}</mark>`).join(" ")}`}</div>
+      ${lines.map((l, i) => `<div class="ln${l === base[i] ? " same" : ""}">${l === base[i] ? esc(l) : `<mark>${esc(l)}</mark>`}</div>`).join("")}
+      <div class="ln same">${x.t.status === "done" ? `made in ${RY.fmt(x.t.seconds)}` : x.t.status}${x.t.cached ? `, ${x.t.cached} of ${x.t.pieces.length} pieces from the cache` : ""}</div></div>`;
+  };
+  const sameArm = st.A && st.B && getTake(st.A).arm === getTake(st.B).arm;
+  let words;
+  if (man.prompt === null) words = `<div class="nokeep">words not kept<br><span class="dim" style="font-style:normal">This run was made with the prompt and storyboard left out of its record, so they can't be shown, reloaded or re-run here.</span></div>`;
+  else {
+    const slots = {}; for (const s of ["A", "B"]) { const x = getTake(st[s]); if (x) Object.assign(slots, x.arm.settings.slots || {}); }
+    const pr = esc(man.prompt).replace(/\{([a-z])(?::([^{}]*))?\}/g, (m, k) => `<span class="slot" title="slot ${k}${slots[k] !== undefined ? `: this arm uses &quot;${esc(slots[k])}&quot;` : ""}">${m}</span>`);
+    words = `<pre>${pr}</pre>` + (man.storyboard ? `<h3>Storyboard</h3><pre>${esc(man.storyboard)}</pre>` : "");
+  }
+  I.innerHTML = `<div class="ih"><b>Settings and prompt</b><button id="infox" title="Close (i)">&times;</button></div>
+    <h3>Picked takes</h3>${!st.A ? `<div class="ln same">${man.mode === "places only" ? `This run made places only; ${man.places.length} candidates.` : "Nothing picked yet. Click a take in the grid."}</div>` : ""}
+    ${side("A")}${sameArm ? `<div class="ln same">B is the same arm on another seed.</div>` : side("B")}
+    <h3>Prompt</h3>${words}
+    ${man.notes ? `<h3>Run note</h3><div class="ln">${esc(man.notes)}</div>` : ""}
+    ${man.origin ? `<h3>Came from</h3><div class="ln">${esc(man.origin.what)} of arm ${man.origin.arm} (${esc(man.origin.label)}), seed ${man.origin.seed}</div>` : ""}
+    <h3>Every arm</h3>${man.arms.length > 12 ? `<div class="ln same">${man.arms.length} arms; the grid's column heads and cell labels name each one.</div>` : man.arms.map((a) => `<div class="ln${a.n === 0 ? " same" : ""}">${a.n}: ${esc(armName(a))}</div>`).join("")}`;
+  $("#infox").onclick = toggleInfo;
+}
+
+// ------------------------------------------------------------ copy ratings, royale
+function copyText(text, okMsg) {
+  const fallback = () => modal(`<h2>Copy this</h2><div class="src">The clipboard wasn't reachable from this page, so here is the text to copy by hand.</div><pre>${esc(text)}</pre><div class="row"><button onclick="closeModal()">Close</button></div>`);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(okMsg), fallback); else fallback();
+}
+function copyRatings() {
+  const V = RY.votes(runId), names = thumbs(), out = [];
+  for (const x of RY.takes(man)) {
+    const v = V[x.key]; if (!v) continue;
+    const ups = names.filter((n) => v.up && v.up[n]).map((n) => `${n} ${v.up[n] > 0 ? "up" : "down"}`);
+    if (!ups.length && v.score == null && !v.note) continue;
+    out.push(`arm ${x.armN} (${armName(x.arm)}), seed ${x.r + 1} [${x.seed}]: ${[...ups, v.score != null ? "score " + v.score : "", v.note ? `note "${v.note}"` : ""].filter(Boolean).join(", ")}`);
+  }
+  if (!out.length) { toast("Nothing rated in this run yet."); return; }
+  const r = RY.runs().find((x) => x.id === runId);
+  copyText(`${RY.title(r)} (${RY.when(man.started)})\nthumbs: ${names.join(", ")}${scoreOn() ? "; score 0-10 on" : ""}\n` + out.join("\n"), `Copied ${pl(out.length, "rated take")}.`);
+}
+function royaleFrom(x) {
+  modal(`<h2>Royale from this take</h2><div class="src">arm ${x.arm.n} (${esc(armName(x.arm))}), seed ${x.r + 1} of &ldquo;${esc(RY.title(RY.runs().find((r) => r.id === runId)))}&rdquo; becomes arm 0 of the new run, straight from the cache.</div>
+    <textarea id="rfarms" placeholder="one arm per line, only what differs from this take, for example&#10;hold = 22&#10;lora 2 strength = 0.4 | 0.6&#10;upscale = on"></textarea>
+    <div class="row"><button id="rfplan">Plan</button><button id="rfrun">Run</button><button id="rfx">Cancel</button><span class="hint">Plan lists the arms and the time without rendering.</span></div><pre id="rfout" style="display:none"></pre>`);
+  const plan = () => { const L = $("#rfarms").value.split("\n").map((s) => s.trim()).filter(Boolean); const arms = L.flatMap((l) => { const m = l.match(/^(.*?)=(.*)$/); return m ? m[2].split("|").map((v) => `${m[1].trim()} = ${v.trim()}`) : [l]; });
+    $("#rfout").style.display = ""; $("#rfout").textContent = arms.length ? `arm 0: this take (from the cache)\n${arms.map((a, i) => `arm ${i + 1}: ${a}`).join("\n")}\n\n${arms.length} new takes, about ${RY.fmt(arms.length * 55)}` : "No arms yet: write one change per line."; return arms.length; };
+  $("#rfplan").onclick = plan;
+  $("#rfrun").onclick = () => { if (plan()) { closeModal(); toast("Stand-in: the new royale would be queued and show up in the run list on its own."); } };
+  $("#rfx").onclick = closeModal;
+  setTimeout(() => $("#rfarms").focus(), 0);
+}
+
+// ------------------------------------------------------------ keys
+let mDown = 0, mOpenedByPress = false;
+document.addEventListener("keydown", (e) => {
+  const el = e.target, typing = el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["range", "checkbox"].includes(el.type));
+  if (e.key === "Escape") {
+    if ($("#modal").classList.contains("on")) return closeModal();
+    if ($$(".menu.on").length) return closeMenus();
+    if (typing) return el.blur();
+    if (view === "compare" && $("#cmap").classList.contains("on")) return setMap(false);
+    if (view === "compare") return leaveCompare();
+    if (el !== document.body) el.blur();
+    return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || $("#modal").classList.contains("on")) return;
+  const k = e.key, handled = () => e.preventDefault();
+  if (k === "/") { handled(); if (view === "compare") leaveCompare(); if ($("#side").classList.contains("collapsed")) setSide(false); $("#q").focus(); $("#q").select(); }
+  else if (k === "Enter") { if (view === "grid") { handled(); enterCompare(); } }
+  else if (k === " ") { handled(); togglePlay(); }
+  else if (k === "ArrowLeft") { handled(); step(-1, 0); }
+  else if (k === "ArrowRight") { handled(); step(1, 0); }
+  else if (k === "ArrowUp") { handled(); step(0, -1); }
+  else if (k === "ArrowDown") { handled(); step(0, 1); }
+  else if (k === "s" || k === "S") { handled(); toggleMode(); }
+  else if (k === "f" || k === "F") { handled(); showOther(); }
+  else if (k === "l" || k === "L") { handled(); swapLock(); }
+  else if (k === "g" || k === "G") { handled(); swapAxes(); }
+  else if (k === "i" || k === "I") { handled(); toggleInfo(); }
+  else if ((k === "m" || k === "M") && view === "compare") { handled(); if (e.repeat) return; mDown = performance.now(); const open = !$("#cmap").classList.contains("on"); mOpenedByPress = open; setMap(open); }
+  else if (k === ",") { handled(); stepFrames(-1); }
+  else if (k === ".") { handled(); stepFrames(1); }
+  else if (k === "[") { handled(); jump(-1); }
+  else if (k === "]") { handled(); jump(1); }
+  else if (/^[0-9]$/.test(k)) { handled(); setScoreKey(st[unlocked()], +k); }
+  else if (k === "+" || k === "=") { handled(); setThumbKey(st[unlocked()], thumbs()[0], 1); }
+  else if (k === "-" || k === "_") { handled(); setThumbKey(st[unlocked()], thumbs()[0], -1); }
+});
+document.addEventListener("keyup", (e) => {   // holding M peeks at the map; a quick press leaves it open
+  if ((e.key === "m" || e.key === "M") && view === "compare" && mOpenedByPress && performance.now() - mDown > 400) setMap(false);
+});
+
+// ------------------------------------------------------------ live updates
+RY.onRun((m) => {
+  if (!man || m.id !== runId) return;
+  patchGrid(); renderProgress();
+  if (view === "compare") {
+    for (const s of ["A", "B"]) { const p = cpanes[s]; if (p && st[s] && getTake(st[s]).t.status !== p.status) { renderCompare(); break; } }
+    renderHint(); if ($("#cmap").classList.contains("on")) renderMap();
+  }
+  if ($("#top .chip.running") && man.status !== "running") renderHeader();
+});
+RY.onRuns((rs, nr) => {
+  if (nr) { fresh.add(nr.id); toast(`New run: <b>${esc(RY.title(nr))}</b> &middot; ${esc(RY.when(nr.started))}`, { label: "Open", fn: () => openRun(nr.id) }); }
+  renderList(!!nr);
+  if (man && !$("#top .ttlin")) { const r = rs.find((x) => x.id === runId); const t = $("#top .ttl"); if (r && t && t.textContent !== RY.title(r)) renderHeader(); }
+});
+let rzT = null;
+addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { if (man && (RY.pref("cw") ?? "fit") === "fit" || (layout && layout.wrapped)) renderGrid(); }, 150); if (view === "compare") fitFrames(); });
+
+// ------------------------------------------------------------ start
+(function start() {
+  if (RY.pref("sideCollapsed")) { $("#side").classList.add("collapsed"); $("#sidetog").innerHTML = "&rsaquo;"; }
+  const runs = RY.runs(); if (runs.length) openRun(runs[0].id);
+})();
+</script>
+</body>
+</html>

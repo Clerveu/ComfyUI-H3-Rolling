@@ -1,0 +1,213 @@
+# H3 Royale v2: the spec
+
+What every later window builds against. The reference mock-ups are beside this file: `node/a_dense.html` (the node) and `page/4_modes.html` (the results page); open `index.html`. Where this file and a mock-up disagree, this file wins and the mock-up gets fixed.
+
+## 0. Status
+Signed 12-04-2026. Sections 1, 2, 3 and 5 were decided with the person who uses it; sections 4 and 6 are plumbing.
+
+**v2 starts clean.** No compatibility with anything before it: no translator for old jobs or workflows, no old manifests on the new page, no old cache keys kept valid. Code that would run for a week and never again is not written. The piece and mask caches are emptied when v2 lands. Old run folders stay on disk untouched and are simply not listed.
+
+## 1. The node
+
+**Layout: A, everything showing.** No folds, no tabs. Things stay where they are: a layout is read as shapes before it is read as labels.
+```
+two fixed columns         each section has a side and stays on it; a column only gets longer
+left: "Every render"      name, model, model kind, LoRAs, seed / Size and length / Sampling / Upscale / Reference pictures / For review
+right                     What to compare (arms, seeds_per_arm, mode) / Pins / Audio / Source video / Long scenes / The place
+order rule                what every render uses comes first; what authors this one clip comes after
+arrows                    the node's own chevrons and steppers, never the browser's
+```
+**The Words node.** The prompt and the storyboard are not boxes on the main node. They live in a second node, "H3 Royale Words", with two outputs wired into the main node's `prompt` and `storyboard` inputs.
+```
+resize                    the node's corner grows both boxes, wider and taller
+the bar between them      drags to give one box more of the height
+placement                 in the shipped workflow it sits where nothing is under it
+main node                 prompt and storyboard are text inputs that take a wire; any node that outputs text works
+saved jobs                job.json keeps the text itself, so Load into workflow / Upscale / Royale from a take don't depend on the Words node being there
+place_prompt              stays a small box on the main node
+```
+**Arms.** The box opens on the table (one row per arm: setting from a dropdown, values typed, live count of arms and takes). A switch shows the same list as text. The choice saves with the workflow.
+
+**LoRA rows.** Any number of rows. A row is on/off, file, strength. Picture / sound / words / blocks are behind the arrow at the row's end, sound included.
+
+**Pins.** A row reads `picture N` at `first frame | last frame | frame N`.
+```
+one picture per frame     a spot another pin holds is greyed out in the other rows' dropdowns and names who has it
+new row                   gets the next free spot: first frame, last frame, then a free frame number
+two rows typed onto one frame number     both rows red, one line saying why; the run does not start
+the same picture at several frames       allowed; the node sorts pins by frame
+```
+**The Timeline node stays**, as a second node for a long video inside someone's own graph (it hands out frames and audio). Same engine. Its inputs are generated from the same list as the Royale node's, minus arms, so the two can't drift. Nobody should have to work around it.
+
+## 2. The results page
+
+**Layout: 4, two full windows.** A run has two views and each gets the whole window; never both at once.
+```
+the grid                  default. Fills everything right of the run list. Cells sized to fit; a size slider overrides
+play                      every take on screen plays in sync. No cap on how many (optimise if it is ever a problem)
+stills                    every finished take shows a still until it plays or is hovered
+pick                      click = A, second click = B
+a cell's rating card      one fixed size with the same contents at every cell size (all thumbs, 0-10, note). Hangs below its cell, never on the cell's picture, which stays clickable. Shows while the mouse is on the cell or the card, or its note box has focus. Never sticks
+no size-dependent UI      a control never appears or disappears because of how wide something is
+compare                   Enter with one or two picked, or double-click one. The players take the entire browser window
+```
+**Nothing is ever drawn over the video.** Captions sit in a strip above each picture; the position hint is in the top bar; the map and the info panel dock beside the picture and shrink it while open. A menu may cover the picture only while it is open and closes on any click elsewhere.
+
+**The rating row is the workflow.** Under the picture, for the side that moves, left to right in the order the work happens:
+```
+[prev]  [up] [down]   thumbs (+ / -)   0-10   note ...............   [ next ]
+                                                                     to arm 3 . seed 1
+next                      the biggest button in the row, straight after the note. Walks the run in reading order and stops at the end ("end of the run")
+Enter in the note         saves the note and does what next does
+the side that stays       its own row above, dimmer, no prev / next, a "step this side instead" button
+hotkeys                   may exist; nothing depends on one and none is advertised beyond a button's tooltip
+```
+**The map** opens as a dock under the picture: the run as stills, A and B marked; click one to send it to the side that moves.
+
+**The run list** is a column on the left, open when the page loads, foldable. Rows: a still, the name (first words when unnamed), a readable date, arms x seeds, status. It updates by itself; a new run is marked and announced, never switched to. Search on `/` or by clicking the box: name, the whole prompt and storyboard, date words, arm labels, notes. Rename in place. Delete with a confirm.
+
+**Carried over from today's page, each with a home in the mock-up:** the whole-run progress bar and per-take piece strip, places strip and the places-only run, origin link, Load into workflow, Upscale, Royale from this take, Download, Copy path, Copy ratings, named thumbs (up to four), the 0-10 row, notes, speed, frame step, join jump, volume, the scrub bar with shots / bridges / held frames, same-seed stepping, side by side / flip in place, the words-not-kept run.
+
+**The grid is arranged by any two settings.** Two dropdowns, across and down, with a swap between them: arms, seeds, or any setting that differs in the run. A cell holds every take with that pair of values, side by side when there are several; a combination the run lacks is a dashed empty cell. The default is arms and seeds, flipped when there are more seeds than arms. For a run that is a full cross of two settings the page offers to arrange it that way; it never does it by itself. Compare-view stepping and the map follow the arrangement. Remembered per run.
+
+## 3. Arm grammar v2
+
+The rule: **an arm setting is called what its widget is called, with spaces for underscores.** Anything else that works is in the "also" column and in the cheat sheet. Anything not listed stops working.
+
+**Lines** (unchanged)
+```
+steps = 8                                one arm
+steps = 8; bridge hold = 22              one arm, two changes
+steps = 6 | 10 | 16                      three arms
+cross: steps = 6 | 10; mp = 0.5 | 0.8    every combination
+control                                  the baseline again, cache off
+# a note
+```
+
+**Names**
+```
+setting                  also            gone
+model
+steps
+sampler                                  sampler name
+scheduler
+shift                                    video shift
+audio shift
+eta                                                              NEW
+s noise                                                          NEW
+attention                                attention backend
+sparse attention                                                 NEW
+megapixels               mp
+aspect ratio             aspect
+size                                     resolution
+seconds                  shot seconds    shot
+bridge seconds                           bridge
+bridge hold              hold
+upscale pass             upscale
+upscaler                                                         NEW   3d | 2d | tiled
+upscale megapixels       upscale mp
+upscale steps
+upscale denoise
+picture size             pictures        ref image size
+refmod pictures                          refmod stack pictures, stack pictures
+refmod N / refmod N look / refmod N voice
+encoder                                  text encoder
+keystone
+same seed
+seeds
+audio                                                            NEW   generate | copy | reference | source | silent
+pin hold                                                         NEW   how hard a pinned picture holds (0.999)
+pin hold sound                                                   NEW
+a ... z                                                          a slot's words
+```
+
+**LoRAs** (rows of any number in place of four slots)
+```
+lora 2 = on                    row 2 at its own strength
+lora 2 = off
+lora 2 = 0.6                   on, at 0.6
+lora 2 = 0                     off  (CHANGED: was "loaded at strength 0"; the same picture, without the load)
+lora grain = 0.6               by any unique part of the file name                                   NEW
+lora 2 strength = 0.2 | 0.5
+lora 2 file = detailer
+lora 2 picture = 0.5           how much reaches the picture                                          NEW
+lora 2 sound = 0               how much reaches the sound       also: lora 2 audio
+lora 2 words = 0.5             how much reaches the text side                                        NEW
+lora 2 blocks = 0-24           which of the 50 blocks; all = every block                             NEW
+loras sound = 0                every row                        also: lora audio, lora sound         gone: loras audio
+```
+
+**Words** (two new kinds beside slots)
+```
+a = handheld | (empty)                   a slot, as today
+swap: tripod shot -> handheld | drone    the same prompt with one phrase replaced                    NEW
+prompt = <a whole second prompt>         two full prompts as two arms (in the arm table: its own big box)   NEW
+```
+
+**Pins and source** (set on the node; an arm can switch them)
+```
+pin 1 = off                              leave pin 1 out for this arm                                NEW
+pin 1 = last frame                       move it: first frame | last frame | frame 48                NEW
+source = off                             this arm ignores the source video                           NEW
+```
+
+**Three that change what you type**
+```
+lora 2 = 0               now means off
+take 2 (storyboard)      rolls on its own spacing (seed + 7919), so it no longer lands on the royale's seed 2
+soundtrack               gone; it's  audio = generate | silent  (plus copy, reference, source)
+```
+
+**Ranges**: a widget and its arm accept the same range. `lora N sound` is 0 to 2 in both.
+
+**Word arms** follow `seeds_per_arm` like every other arm. The automatic 3 seeds is gone; the plan prints one line when a word arm runs on one seed: "one seed compares luck as much as words".
+
+## 4. Manifest v2 (`royale.json`)
+
+The page reads v2 manifests only.
+```
+v                2
+name             "Shift sweep, kitchen"       from the node's name box; the page can rename
+privacy          "everything" | "no words"
+finished         epoch seconds, or null while running
+notes            a line about the whole run, typed on the page
+arms[].takes[]:
+  still          "arm00_seed1.jpg"            made on the server when the take finishes
+  proxy          "arm00_seed1.proxy.mp4"      said outright instead of guessed from the name
+  pieces[]       + "sent": what this piece was sent (words, pictures, what was locked)   only when words are kept
+settings:
+  loras          [{file, on, strength, picture, sound, words, blocks}]   any length
+  audio, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, family, encoder
+  lab            whatever lab.json overrode, written down
+```
+Run list (`/h3royale/runs`): kept in an index the server updates when a run changes, not rebuilt from every manifest per call. Each row: `id, name, started, finished, status, arms, seeds, takes, done, failed, mode, still, what, notes`. `?q=` searches name, what, notes, arm labels and take notes. `?since=` returns only what changed, for the live list.
+
+## 5. The privacy switch
+
+What it is for: keeping every technical detail of a run without keeping a log of what was typed. One line in the config file. Two positions.
+```
+keep words = yes      everything as today
+keep words = no       kept:  every setting, the videos, stills, timings, the run's name, ratings and notes, and the saved job WITH ITS WORDS BLANKED
+                      not kept:  prompt, storyboard, the words in the arms box, place words, the plan text
+                      slot arms are listed as  a = (words 1), a = (words 2)
+                      the console prints arm numbers and settings, never text
+```
+With words off:
+```
+Load into workflow        works. Every setting comes back; the prompt and storyboard boxes come back empty
+Upscale / Royale from a take     greyed out, with the reason: they would need the words to render again
+"settings and prompt"     shows the settings; where the prompt would be it says words not kept
+```
+A job with blanked words is never queued as it is: the server refuses with plain words (an empty prompt would render nonsense).
+Delete a run: a button on the page, with a confirm; removes the folder. Delete all runs: beside it, with a confirm that makes you type the number of runs.
+
+## 6. The config file
+
+`h3_royale.json` in Comfy's user folder. Made with defaults the first time.
+```
+keep_words        true
+cache_dir         ""          empty = Comfy's temp folder / h3_royale
+cache_gb          8           pieces; oldest out first
+mask_cache_gb     4
+places_keep_days  30
+```

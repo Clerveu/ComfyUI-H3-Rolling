@@ -1,0 +1,2832 @@
+{
+ "v": 2,
+ "id": "20261203_092435",
+ "name": "Steps x megapixels",
+ "started": 1796311475.692,
+ "finished": 1796313635.692,
+ "status": "done",
+ "fps": 24,
+ "seed": 420,
+ "mode": "run",
+ "origin": null,
+ "privacy": "everything kept",
+ "prompt": "A night market in the rain, neon signs reflected in puddles, a slow dolly forward between the stalls.",
+ "storyboard": "",
+ "arms_box": "steps = 6; mp = 0.4\nsteps = 6; mp = 0.5\nsteps = 6; mp = 0.6\nsteps = 6; mp = 0.8\nsteps = 6; mp = 1\nsteps = 6; mp = 1.2\nsteps = 8; mp = 0.4\nsteps = 8; mp = 0.5\nsteps = 8; mp = 0.6\nsteps = 8; mp = 0.8\nsteps = 8; mp = 1\nsteps = 8; mp = 1.2\nsteps = 10; mp = 0.4\nsteps = 10; mp = 0.5\nsteps = 10; mp = 0.6\nsteps = 10; mp = 0.8\nsteps = 10; mp = 1\nsteps = 10; mp = 1.2\nsteps = 12; mp = 0.4\nsteps = 12; mp = 0.5\nsteps = 12; mp = 0.6\nsteps = 12; mp = 0.8\nsteps = 12; mp = 1\nsteps = 12; mp = 1.2\nsteps = 16; mp = 0.4\nsteps = 16; mp = 0.5\nsteps = 16; mp = 0.6\nsteps = 16; mp = 0.8\nsteps = 16; mp = 1\nsteps = 16; mp = 1.2\nsteps = 20; mp = 0.4\nsteps = 20; mp = 0.5\nsteps = 20; mp = 0.6\nsteps = 20; mp = 0.8\nsteps = 20; mp = 1",
+ "baseline": {
+  "model": "h3_ref2va_fp8.safetensors",
+  "encoder": "h3_text_nvfp4.safetensors",
+  "loras": [
+   {
+    "file": "h3_turbo_v2.safetensors",
+    "strength": 1,
+    "on": true,
+    "audio": 1
+   },
+   {
+    "file": "film_grain.safetensors",
+    "strength": 0.6,
+    "on": false,
+    "audio": 0
+   }
+  ],
+  "steps": 8,
+  "sampler": "er_sde",
+  "scheduler": "beta",
+  "shift": 6,
+  "audio_shift": 3,
+  "aspect": "16:9 (Widescreen)",
+  "mp": 0.4,
+  "width": 864,
+  "height": 480,
+  "shot_seconds": 5,
+  "bridge_seconds": 3,
+  "hold": 5,
+  "upscale": false,
+  "upscale_mp": 1.5,
+  "upscale_steps": 2,
+  "upscale_denoise": 0.4,
+  "ref_image_size": "max",
+  "keystone": false,
+  "same_seed": false,
+  "attention": "default",
+  "audio": "generate",
+  "pins": [],
+  "slots": {},
+  "seeds": 1
+ },
+ "arms": [
+  {
+   "n": 0,
+   "label": "baseline",
+   "diff": [],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm00_seed1.mp4",
+     "still": "clips/c1.jpg",
+     "video": "clips/c1.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 58,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 1,
+   "label": "steps = 6; mp = 0.4",
+   "diff": [
+    "steps = 6",
+    "mp = 0.4"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 6,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm01_seed1.mp4",
+     "still": "clips/c4.jpg",
+     "video": "clips/c4.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 60,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 2,
+   "label": "steps = 6; mp = 0.5",
+   "diff": [
+    "steps = 6",
+    "mp = 0.5"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 6,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.5,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm02_seed1.mp4",
+     "still": "clips/c7.jpg",
+     "video": "clips/c7.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 67,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 3,
+   "label": "steps = 6; mp = 0.6",
+   "diff": [
+    "steps = 6",
+    "mp = 0.6"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 6,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.6,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm03_seed1.mp4",
+     "still": "clips/c2.jpg",
+     "video": "clips/c2.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 74,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 4,
+   "label": "steps = 6; mp = 0.8",
+   "diff": [
+    "steps = 6",
+    "mp = 0.8"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 6,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.8,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm04_seed1.mp4",
+     "still": "clips/c5.jpg",
+     "video": "clips/c5.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 58,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 5,
+   "label": "steps = 6; mp = 1",
+   "diff": [
+    "steps = 6",
+    "mp = 1"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 6,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm05_seed1.mp4",
+     "still": "clips/c0.jpg",
+     "video": "clips/c0.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 65,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 6,
+   "label": "steps = 6; mp = 1.2",
+   "diff": [
+    "steps = 6",
+    "mp = 1.2"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 6,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1.2,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm06_seed1.mp4",
+     "still": "clips/c3.jpg",
+     "video": "clips/c3.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 72,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 7,
+   "label": "steps = 8; mp = 0.4",
+   "diff": [
+    "steps = 8",
+    "mp = 0.4"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm07_seed1.mp4",
+     "still": "clips/c6.jpg",
+     "video": "clips/c6.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 61,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 8,
+   "label": "steps = 8; mp = 0.5",
+   "diff": [
+    "steps = 8",
+    "mp = 0.5"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.5,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm08_seed1.mp4",
+     "still": "clips/c1.jpg",
+     "video": "clips/c1.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 68,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 9,
+   "label": "steps = 8; mp = 0.6",
+   "diff": [
+    "steps = 8",
+    "mp = 0.6"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.6,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm09_seed1.mp4",
+     "still": "clips/c4.jpg",
+     "video": "clips/c4.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 75,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 10,
+   "label": "steps = 8; mp = 0.8",
+   "diff": [
+    "steps = 8",
+    "mp = 0.8"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.8,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm10_seed1.mp4",
+     "still": "clips/c7.jpg",
+     "video": "clips/c7.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 59,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 11,
+   "label": "steps = 8; mp = 1",
+   "diff": [
+    "steps = 8",
+    "mp = 1"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm11_seed1.mp4",
+     "still": "clips/c2.jpg",
+     "video": "clips/c2.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 66,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 12,
+   "label": "steps = 8; mp = 1.2",
+   "diff": [
+    "steps = 8",
+    "mp = 1.2"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1.2,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm12_seed1.mp4",
+     "still": "clips/c5.jpg",
+     "video": "clips/c5.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 73,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 13,
+   "label": "steps = 10; mp = 0.4",
+   "diff": [
+    "steps = 10",
+    "mp = 0.4"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 10,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm13_seed1.mp4",
+     "still": "clips/c0.jpg",
+     "video": "clips/c0.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 85,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 14,
+   "label": "steps = 10; mp = 0.5",
+   "diff": [
+    "steps = 10",
+    "mp = 0.5"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 10,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.5,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm14_seed1.mp4",
+     "still": "clips/c3.jpg",
+     "video": "clips/c3.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 69,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 15,
+   "label": "steps = 10; mp = 0.6",
+   "diff": [
+    "steps = 10",
+    "mp = 0.6"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 10,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.6,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm15_seed1.mp4",
+     "still": "clips/c6.jpg",
+     "video": "clips/c6.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 76,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 16,
+   "label": "steps = 10; mp = 0.8",
+   "diff": [
+    "steps = 10",
+    "mp = 0.8"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 10,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.8,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm16_seed1.mp4",
+     "still": "clips/c1.jpg",
+     "video": "clips/c1.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 83,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 17,
+   "label": "steps = 10; mp = 1",
+   "diff": [
+    "steps = 10",
+    "mp = 1"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 10,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm17_seed1.mp4",
+     "still": "clips/c4.jpg",
+     "video": "clips/c4.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 67,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 18,
+   "label": "steps = 10; mp = 1.2",
+   "diff": [
+    "steps = 10",
+    "mp = 1.2"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 10,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1.2,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm18_seed1.mp4",
+     "still": "clips/c7.jpg",
+     "video": "clips/c7.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 74,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 19,
+   "label": "steps = 12; mp = 0.4",
+   "diff": [
+    "steps = 12",
+    "mp = 0.4"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 12,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm19_seed1.mp4",
+     "still": "clips/c2.jpg",
+     "video": "clips/c2.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 86,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 20,
+   "label": "steps = 12; mp = 0.5",
+   "diff": [
+    "steps = 12",
+    "mp = 0.5"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 12,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.5,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm20_seed1.mp4",
+     "still": "clips/c5.jpg",
+     "video": "clips/c5.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 70,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 21,
+   "label": "steps = 12; mp = 0.6",
+   "diff": [
+    "steps = 12",
+    "mp = 0.6"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 12,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.6,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm21_seed1.mp4",
+     "still": "clips/c0.jpg",
+     "video": "clips/c0.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 77,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 22,
+   "label": "steps = 12; mp = 0.8",
+   "diff": [
+    "steps = 12",
+    "mp = 0.8"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 12,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.8,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm22_seed1.mp4",
+     "still": "clips/c3.jpg",
+     "video": "clips/c3.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 84,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 23,
+   "label": "steps = 12; mp = 1",
+   "diff": [
+    "steps = 12",
+    "mp = 1"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 12,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm23_seed1.mp4",
+     "still": "clips/c6.jpg",
+     "video": "clips/c6.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 68,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 24,
+   "label": "steps = 12; mp = 1.2",
+   "diff": [
+    "steps = 12",
+    "mp = 1.2"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 12,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1.2,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm24_seed1.mp4",
+     "still": "clips/c1.jpg",
+     "video": "clips/c1.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 75,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 25,
+   "label": "steps = 16; mp = 0.4",
+   "diff": [
+    "steps = 16",
+    "mp = 0.4"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 16,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm25_seed1.mp4",
+     "still": "clips/c4.jpg",
+     "video": "clips/c4.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 92,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 26,
+   "label": "steps = 16; mp = 0.5",
+   "diff": [
+    "steps = 16",
+    "mp = 0.5"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 16,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.5,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm26_seed1.mp4",
+     "still": "clips/c7.jpg",
+     "video": "clips/c7.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 99,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 27,
+   "label": "steps = 16; mp = 0.6",
+   "diff": [
+    "steps = 16",
+    "mp = 0.6"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 16,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.6,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm27_seed1.mp4",
+     "still": "clips/c2.jpg",
+     "video": "clips/c2.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 83,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 28,
+   "label": "steps = 16; mp = 0.8",
+   "diff": [
+    "steps = 16",
+    "mp = 0.8"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 16,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.8,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm28_seed1.mp4",
+     "still": "clips/c5.jpg",
+     "video": "clips/c5.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 90,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 29,
+   "label": "steps = 16; mp = 1",
+   "diff": [
+    "steps = 16",
+    "mp = 1"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 16,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm29_seed1.mp4",
+     "still": "clips/c0.jpg",
+     "video": "clips/c0.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 97,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 30,
+   "label": "steps = 16; mp = 1.2",
+   "diff": [
+    "steps = 16",
+    "mp = 1.2"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 16,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1.2,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm30_seed1.mp4",
+     "still": "clips/c3.jpg",
+     "video": "clips/c3.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 81,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 31,
+   "label": "steps = 20; mp = 0.4",
+   "diff": [
+    "steps = 20",
+    "mp = 0.4"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 20,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm31_seed1.mp4",
+     "still": "clips/c6.jpg",
+     "video": "clips/c6.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 98,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 32,
+   "label": "steps = 20; mp = 0.5",
+   "diff": [
+    "steps = 20",
+    "mp = 0.5"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 20,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.5,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm32_seed1.mp4",
+     "still": "clips/c1.jpg",
+     "video": "clips/c1.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 105,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 33,
+   "label": "steps = 20; mp = 0.6",
+   "diff": [
+    "steps = 20",
+    "mp = 0.6"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 20,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.6,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm33_seed1.mp4",
+     "still": "clips/c4.jpg",
+     "video": "clips/c4.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 89,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 34,
+   "label": "steps = 20; mp = 0.8",
+   "diff": [
+    "steps = 20",
+    "mp = 0.8"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 20,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.8,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm34_seed1.mp4",
+     "still": "clips/c7.jpg",
+     "video": "clips/c7.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 96,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  },
+  {
+   "n": 35,
+   "label": "steps = 20; mp = 1",
+   "diff": [
+    "steps = 20",
+    "mp = 1"
+   ],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 20,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 1,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 420,
+     "status": "done",
+     "file": "arm35_seed1.mp4",
+     "still": "clips/c2.jpg",
+     "video": "clips/c2.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ],
+     "seconds": 103,
+     "rendered": 1,
+     "upscaled": 0,
+     "cached": 0
+    }
+   ],
+   "n_pieces": 1
+  }
+ ],
+ "places": [],
+ "place": null,
+ "notes": ""
+}

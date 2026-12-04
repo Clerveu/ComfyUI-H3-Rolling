@@ -1,0 +1,158 @@
+{
+ "v": 2,
+ "id": "20261202_062435",
+ "name": "Places for the den",
+ "started": 1796214275.692,
+ "finished": 1796214335.692,
+ "status": "done",
+ "fps": 24,
+ "seed": 808,
+ "mode": "places only",
+ "origin": null,
+ "privacy": "everything kept",
+ "prompt": "<Subject 1> is the woman in <Picture 1>. {beat}",
+ "storyboard": "> 5s\nShe walks down the pier toward the camera, coat pulled tight.\n~ 3s\nShe slows and looks out at the water.\n> 5s\nShe sits on a bollard and opens a thermos.",
+ "arms_box": "",
+ "baseline": {
+  "model": "h3_ref2va_fp8.safetensors",
+  "encoder": "h3_text_nvfp4.safetensors",
+  "loras": [
+   {
+    "file": "h3_turbo_v2.safetensors",
+    "strength": 1,
+    "on": true,
+    "audio": 1
+   },
+   {
+    "file": "film_grain.safetensors",
+    "strength": 0.6,
+    "on": false,
+    "audio": 0
+   }
+  ],
+  "steps": 8,
+  "sampler": "er_sde",
+  "scheduler": "beta",
+  "shift": 6,
+  "audio_shift": 3,
+  "aspect": "16:9 (Widescreen)",
+  "mp": 0.4,
+  "width": 864,
+  "height": 480,
+  "shot_seconds": 5,
+  "bridge_seconds": 3,
+  "hold": 5,
+  "upscale": false,
+  "upscale_mp": 1.5,
+  "upscale_steps": 2,
+  "upscale_denoise": 0.4,
+  "ref_image_size": "max",
+  "keystone": false,
+  "same_seed": false,
+  "attention": "default",
+  "audio": "generate",
+  "pins": [],
+  "slots": {},
+  "seeds": 1
+ },
+ "arms": [
+  {
+   "n": 0,
+   "label": "baseline",
+   "diff": [],
+   "control": false,
+   "settings": {
+    "model": "h3_ref2va_fp8.safetensors",
+    "encoder": "h3_text_nvfp4.safetensors",
+    "loras": [
+     {
+      "file": "h3_turbo_v2.safetensors",
+      "strength": 1,
+      "on": true,
+      "audio": 1
+     },
+     {
+      "file": "film_grain.safetensors",
+      "strength": 0.6,
+      "on": false,
+      "audio": 0
+     }
+    ],
+    "steps": 8,
+    "sampler": "er_sde",
+    "scheduler": "beta",
+    "shift": 6,
+    "audio_shift": 3,
+    "aspect": "16:9 (Widescreen)",
+    "mp": 0.4,
+    "width": 864,
+    "height": 480,
+    "shot_seconds": 5,
+    "bridge_seconds": 3,
+    "hold": 5,
+    "upscale": false,
+    "upscale_mp": 1.5,
+    "upscale_steps": 2,
+    "upscale_denoise": 0.4,
+    "ref_image_size": "max",
+    "keystone": false,
+    "same_seed": false,
+    "attention": "default",
+    "audio": "generate",
+    "pins": [],
+    "slots": {},
+    "seeds": 1
+   },
+   "takes": [
+    {
+     "seed": 808,
+     "status": "waiting",
+     "file": "arm00_seed1.mp4",
+     "still": "clips/c5.jpg",
+     "video": "clips/c5.mp4",
+     "frames": 124,
+     "width": 864,
+     "height": 480,
+     "pieces": [
+      {
+       "name": "shot 1",
+       "kind": "shot",
+       "start": 0,
+       "frames": 124,
+       "hold": null
+      }
+     ]
+    }
+   ],
+   "n_pieces": 1
+  }
+ ],
+ "places": [
+  {
+   "seed": 808,
+   "file": "clips/c2.jpg",
+   "used": false,
+   "seconds": 41
+  },
+  {
+   "seed": 809,
+   "file": "clips/c3.jpg",
+   "used": false,
+   "seconds": 41
+  },
+  {
+   "seed": 810,
+   "file": "clips/c4.jpg",
+   "used": false,
+   "seconds": 41
+  },
+  {
+   "seed": 811,
+   "file": "clips/c5.jpg",
+   "used": false,
+   "seconds": 41
+  }
+ ],
+ "place": null,
+ "notes": ""
+}
