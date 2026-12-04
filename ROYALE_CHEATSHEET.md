@@ -1,0 +1,164 @@
+# H3 Rolling Royale: cheat sheet
+
+One scene rendered several ways on the same seed. Results page: **/h3royale** on your Comfy's address.
+
+Every line below is something you can type. The left side is the example, the right side is what it does.
+
+The node's own settings are the **baseline** (arm 0). Each line in **arms** is one more arm and says only what's different.
+
+**How lines work**
+```
+steps = 8                                one arm
+steps = 8; hold = 22                     one arm, two changes
+steps = 6 | 10 | 16                      three arms
+cross: steps = 6 | 10; mp = 0.5 | 0.8    four arms, every combination
+control                                  baseline again, cache off
+# a note                                 ignored
+```
+
+**Model and LoRAs** (any unique part of a file name)
+```
+model = singularity
+lora 2 = on
+lora 2 = off
+lora 2 = 0.6                             on, at 0.6
+lora 1 strength = 0.2 | 0.5 | 0.8        strength only
+lora 3 file = detailer
+lora 2 audio = 0                         (needs the H3 Modality LoRA Loader pack) that LoRA shapes the picture and stays off the sound: each seed keeps its own voice
+lora 2 audio = 0 | 0.3 | 1               1 = left alone (a turbo or a sound LoRA wants 1)
+lora audio = 0                           every slot at once
+    lora_2_audio on the node              the same dial for the baseline, under lora_2_on: set it once, every arm inherits it
+    any slot below 1                      adds about 2 seconds a take, whatever its length
+```
+
+**RefMods** (needs a Fantastic H3 RefMod Stack wired into `mods`; by place in the stack, or by name)
+```
+refmod 1 look = 0.6 | 1.0
+refmod 1 voice = 1 | 2 | 3               above 1 = copies
+refmod 1 = 0.8                           look and voice
+refmod anna = off
+refmod pictures = every 4th | all        how many of a RefMod's pictures the reader is shown
+```
+
+**Sampling**
+```
+sampler = euler | er_sde
+    euler        adds no noise. Clean and steady; more steps refine the same take. What the LoRA authors use.
+    er_sde       adds fresh noise every step. More texture and variety; needs more steps to settle it.
+    seeds_2      two passes per step, so twice the time.
+
+scheduler = simple | beta
+    simple       steps spaced evenly. What the LoRA authors use.
+    beta         more steps at the very start and very end, fewer in the middle.
+
+shift = 6 | 9 | 12
+    higher       more of the steps go to layout and motion.    12: about 18 steps, no turbo
+    lower        more of the steps go to fine detail.          6: 8 to 12 steps, with turbo
+    12 = H3's own
+
+audio shift = 3 | 6
+    the same idea, for the sound. 3 = H3's own. Not tested here yet.
+
+steps = 6 | 10 | 16
+    with turbo   8 to 12 (authors turn the turbo down to 0.5 - 0.85)
+    no turbo     about 18
+
+attention = kitchen | default
+    kitchen      faster, a slightly different take on the same seed
+encoder = nvfp4 | int8
+    the reader: reads the prompt, looks at the references, works out who is who
+    nvfp4        4-bit, the usual one        int8    8-bit, less squeezed, slower to load
+```
+
+**Size and length**
+```
+mp = 0.5 | 0.8
+aspect = 9:16
+size = 1024x576                          exact, instead of mp + aspect
+shot seconds = 5 | 10
+bridge seconds = 3
+hold = 5 | 22
+```
+
+**Upscale**
+```
+upscale = on
+upscale mp = 1.0 | 1.5
+upscale steps = 2 | 4
+upscale denoise = 0.3 | 0.5
+```
+
+**Other**
+```
+pictures = match | max
+keystone = on
+same seed = on                           every shot and bridge renders on the take's seed (off: each piece counts up from it)
+seeds = 3                                this arm's own number of seeds
+```
+
+**Words (slots)**
+```
+in the prompt:    {a: handheld, slight sway}
+in arms:          a = locked-off tripod | (empty)
+```
+A slot arm runs on 3 seeds unless its line says `seeds = 1`.
+
+**Pictures and references**
+```
+picture_1 to 9    picture_1 = <Picture 1>, up to nine; ref_audio = <Audio 1>. Any node that outputs an image works
+RefMod Stack      wired into mods; its tags come after the pictures
+mode = plan only  lists every arm and the exact tags, renders nothing
+```
+
+**The place: H3 draws it** (the `place` switch, bottom of the node)
+```
+place = on                               before any take, H3 draws the place by itself and every take of every arm gets that picture
+place_prompt                             the room, the light, where the camera sits, and "No people are visible in the scene."
+<Subject 2> is the den in {place}, a dim basement den with a brown leather couch.     in the prompt: {place} turns into that picture's tag
+<Subject 2>: fully_preserved - the couch, the carpet, the television and the camera angle.     in retention
+place_seed = -1                          the run's seed. Any other number = that seed
+mode = places only                       draws 4 candidates (place_seed and the next 3), shows them on the page, stops
+    then     type the seed you like into place_seed, set mode = run, queue again. It comes from the cache
+    what it is     one 3 s clip from place_prompt, with the scene's pictures and RefMods attached and the baseline's settings. Its middle frame is the picture
+    good for     a scene where people move and change: it holds the room and says nothing about them
+```
+
+**The place: from a photo, or from shot 1** (in the prompt)
+```
+{still 2} is a bedroom, used as the environment.     place from picture_2: the photo goes to shot 1 only, every piece after gets a frame of shot 1 in its place
+{still 2}: reference - the bedroom                   same tag in retention. The number is the place picture's slot
+{still} shows the place and how the camera frames <Subject 1> in it.     place only in words: a frame of shot 1 goes to every later piece. On a line of its own
+    the frame     comes from the middle of shot 1, so it also shows where the subject was and what they had on then
+```
+
+**Keystone**
+```
+keystone = on                            shot 1's first frame locked into the hidden start of every later shot, so every shot opens the way shot 1 did
+    good for     one act in one spot, held for a long video
+    turn it off  when people move or change clothes and stay changed: every shot gets pulled toward how shot 1 opened
+```
+
+**On the node**
+```
+seeds_per_arm = 2     every arm on seed and seed + 1000
+place, place_prompt, place_seed, same_seed     at the very bottom
+a LoRA slot switched off     not in the baseline; an arm can turn it on
+text boxes            drag the bottom right corner
+```
+
+**Page keys**
+```
+Space     play / pause          , .    one frame        [ ]    jump to a join
+Enter     A/B (two takes picked)       S    side by side / flip        F    flip
+R         one take full size           up / down    next / previous take    M    mute
+```
+
+**In A/B**
+```
+lock on a side      that side stays; the other one changes        L swaps the lock
+< >  or  up / down  next / previous take on the other side
+same seed (on)      < > only visit that seed's takes; past the last one, on to the next seed and its baseline
+same seed (off)     < > visit every take
+click a side        hear that side
+under each side     its thumbs, 0-10 and note
+```

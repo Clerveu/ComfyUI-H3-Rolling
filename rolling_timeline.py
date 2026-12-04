@@ -1,0 +1,1086 @@
+"""H3 Rolling Timeline: a long H3 video from an ordered list of pieces.
+
+A piece is a SHOT (rendered on its own from the pictures and its prompt) or a BRIDGE (a normal clip pinned
+at its start to the last 5 frames of the shot before it and at its end to the first 5 frames of the shot
+after it). Shots come from the pictures. Bridges come from two shots. Nothing is rendered from a bridge,
+so nothing is ever more than one generation from a fresh render.
+
+Every piece can have its own length, its own prompt (or a beat that goes into the shared prompt) and its
+own choice of the loaded media. Anything a piece doesn't say comes from the run's defaults.
+
+The timeline is plain data (see parse_timeline). simple_timeline() writes one from a few numbers; a UI
+can write one later without this file changing.
+"""
+import json
+import math
+import os
+import re
+import time
+
+import numpy as np
+import torch
+
+from . import rolling_refmods
+from .rolling_core import FPS, FrameSink, _lab, _mark, _stream_path, _T, align, video_latent_t
+
+PIN = 5       # frames a bridge shares with the shot on each side (one 1-frame latent + one 4-frame latent)
+MIN_LEN = 22  # shortest piece: 17 + 5
+
+
+# ---------------------------------------------------------------- the timeline as data
+
+def simple_timeline(shots, shot_frames=None, bridge_frames=None):
+    """One prompt, N shots: shot, bridge, shot ... shot, every piece on the defaults."""
+    pieces = []
+    for k in range(max(1, int(shots))):
+        if k:
+            pieces.append({"kind": "bridge"})
+        pieces.append({"kind": "shot"})
+    out = {"pieces": pieces}
+    d = {}
+    if shot_frames:
+        d["shot_frames"] = int(shot_frames)
+    if bridge_frames:
+        d["bridge_frames"] = int(bridge_frames)
+    if d:
+        out["defaults"] = d
+    return out
+
+
+def parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames):
+    """Timeline (dict, list of pieces, or JSON text of either) -> list of pieces with everything filled in:
+    {"kind", "frames", "text", "media", "seed"}.
+
+    {"defaults": {"shot_frames": 22, "bridge_frames": 124, "prompt": "...{beat}...", "beat": "...", "media": "all"},
+     "pieces": [{"kind": "shot"}, {"kind": "bridge", "seconds": 4, "beat": "she walks to the couch"},
+                {"kind": "shot", "prompt": "a whole prompt", "media": ["picture_1", "video"]}]}
+
+    Per piece, all optional: pin (a bridge only: mask or keyframe), frames or seconds, beat (goes where {beat} is in the shared prompt) or prompt
+    (a whole prompt of its own, may also use {beat}), media ("all" or a list of picture_N / video / audio),
+    seed. The arguments are the run's defaults; a "defaults" block in the timeline overrides them.
+    """
+    if isinstance(timeline, str):
+        try:
+            timeline = json.loads(timeline)
+        except ValueError as e:
+            raise ValueError(f"the timeline isn't valid JSON: {e}")
+    if isinstance(timeline, list):
+        timeline = {"pieces": timeline}
+    d = timeline.get("defaults") or {}
+    prompt = d.get("prompt", prompt)
+    beat = d.get("beat", beat)
+    lens = {"shot": d.get("shot_frames", shot_frames), "bridge": d.get("bridge_frames", bridge_frames)}
+    media = d.get("media", "all")
+    raw = timeline.get("pieces") or []
+    if not raw:
+        raise ValueError("the timeline has no pieces")
+    out, notes = [], []
+    for i, p in enumerate(raw):
+        kind = p.get("kind")
+        if kind not in ("shot", "bridge"):
+            raise ValueError(f"piece {i + 1}: kind must be \"shot\" or \"bridge\", got {kind!r}")
+        want = "shot" if i % 2 == 0 else "bridge"
+        if kind != want:
+            raise ValueError(f"piece {i + 1} is a {kind} where a {want} belongs: pieces go shot, bridge, shot ... "
+                             "and start and end on a shot")
+        if "frames" in p:
+            asked = int(p["frames"])
+        elif "seconds" in p:
+            asked = round(float(p["seconds"]) * FPS)
+        else:
+            asked = int(lens[kind])
+        frames = align(max(asked, MIN_LEN))
+        if frames != asked and ("frames" in p or "seconds" in p):  # only a length the piece itself asked for
+            notes.append(f"piece {i + 1} ({kind}): {asked} frames -> {frames} (lengths are 17k+5, at least {MIN_LEN})")
+        text = p.get("prompt", prompt)
+        b = p.get("beat", beat)
+        if "{beat}" in text:
+            if not (b or "").strip():
+                raise ValueError(f"piece {i + 1}: the prompt has {{beat}} in it and this piece has no beat")
+            text = text.replace("{beat}", b.strip())
+        if p.get("pin") not in (None, "mask", "keyframe"):
+            raise ValueError(f"piece {i + 1}: pin must be \"mask\" or \"keyframe\", got {p.get('pin')!r}")
+        out.append({"kind": kind, "frames": frames, "text": text.strip(), "media": p.get("media", media),
+                    "seed": p.get("seed"), "pin": p.get("pin"), "final": bool(p.get("final")),
+                    "hold_set": p.get("hold") if kind == "bridge" else None})
+    if len(out) % 2 == 0:
+        raise ValueError(f"{len(out)} pieces: they go shot, bridge, shot ... and must end on a shot, so the count is odd")
+    return out, notes
+
+
+def with_still(text, tag):
+    """{still} is the tag of the frame taken from the first shot. Lines that mention it only exist once
+    that frame exists: for the first shot itself (tag None) they are dropped."""
+    if "{still}" not in text:
+        return text
+    if tag is None:
+        return "\n".join(ln for ln in text.splitlines() if "{still}" not in ln)
+    return text.replace("{still}", tag)
+
+
+def pick_media(media, n_pics, has_video, has_audio, where):
+    """A piece's media choice -> (indexes into the loaded pictures, use video, use audio)."""
+    if media in (None, "all"):
+        return list(range(n_pics)), has_video, has_audio
+    if isinstance(media, str):
+        media = [media]
+    idx, vid, aud = [], False, False
+    for m in media:
+        m = str(m).strip().lower()
+        mm = re.fullmatch(r"picture[_ ]?(\d+)", m)
+        if mm:
+            n = int(mm.group(1))
+            if not 1 <= n <= n_pics:
+                raise ValueError(f"{where}: media asks for picture_{n} and {n_pics} picture(s) are loaded")
+            idx.append(n - 1)
+        elif m == "video":
+            if not has_video:
+                raise ValueError(f"{where}: media asks for the video and none is loaded")
+            vid = True
+        elif m == "audio":
+            if not has_audio:
+                raise ValueError(f"{where}: media asks for the audio and none is loaded")
+            aud = True
+        else:
+            raise ValueError(f"{where}: media entry {m!r} isn't picture_N, video or audio")
+    return sorted(set(idx)), vid, aud
+
+
+def renumber_pictures(text, idx, n_pics, where):
+    """Prompts name pictures by their loaded number. H3 numbers them by position among the ones it is
+    handed, so a piece that gets pictures 1 and 3 has to call the second one <Picture 2>."""
+    if idx == list(range(n_pics)):
+        return text
+    pos = {old + 1: new + 1 for new, old in enumerate(idx)}
+
+    def sub(m):
+        n = int(m.group(1))
+        if n > n_pics:
+            return m.group(0)
+        if n not in pos:
+            raise ValueError(f"{where}: the prompt mentions <Picture {n}> and this piece's media leaves that picture out")
+        return f"<Picture {pos[n]}>"
+
+    return re.sub(r"<Picture (\d+)>", sub, text)
+
+
+def layout(pieces):
+    """Start frame of every piece, and the total. A bridge starts hold + drop frames before its left shot
+    ends (it holds `hold` frames and re-makes the shot's last `drop`) and ends `hold` frames into its right
+    shot. Every bridge carries its own hold and drop."""
+    starts, pos = [], 0
+    for i, p in enumerate(pieces):
+        if i % 2:  # a bridge, placed against the shot before it
+            pos = starts[-1] + pieces[i - 1]["frames"] - p.get("hold", PIN) - p.get("drop", 0)
+        elif i:    # a shot, placed against the bridge before it
+            pos = starts[-1] + pieces[i - 1]["frames"] - pieces[i - 1].get("hold", PIN)
+        starts.append(pos)
+    return starts, starts[-1] + pieces[-1]["frames"]
+
+
+def frame_label(n, pieces, starts):
+    """(text, color) for the top-left label of global frame n. Shot frames win where pieces overlap."""
+    for i in range(0, len(pieces), 2):
+        s, ln = starts[i], pieces[i]["frames"]
+        last = i == len(pieces) - 1
+        h_in = pieces[i - 1].get("hold", PIN) if i else 0
+        hold, drop = (0, 0) if last else (pieces[i + 1].get("hold", PIN), pieces[i + 1].get("drop", 0))
+        if s <= n < s + ln - drop:  # its last `drop` frames are shown as the bridge's
+            k, f = pieces[i].get("no", i // 2 + 1), n - s + 1
+            if i and f <= h_in:
+                return f"SHOT {k}  f {f}/{ln} = BRIDGE {k - 1} end pin", (255, 255, 0)
+            if not last and f > ln - drop - hold:
+                return f"SHOT {k}  f {f}/{ln} = BRIDGE {k} start pin", (255, 255, 0)
+            return f"SHOT {k}  f {f}/{ln}", (255, 255, 255)
+    for i in range(1, len(pieces), 2):
+        s, ln = starts[i], pieces[i]["frames"]
+        if s <= n < s + ln:
+            return f"BRIDGE {pieces[i].get('no', (i + 1) // 2)}  f {n - s + 1}/{ln}  FREE", (255, 165, 0)
+    return "", (255, 255, 255)
+
+
+def _font(size):
+    from PIL import ImageFont
+    for name in ("consolab.ttf", "DejaVuSansMono-Bold.ttf", "cour.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def draw_label(arr, n, pieces, starts):
+    """Burn the piece/frame label (top-left) and the global frame + time (bottom-left) into one uint8 frame."""
+    from PIL import Image, ImageDraw
+    img = Image.fromarray(arr)
+    d = ImageDraw.Draw(img)
+    h = arr.shape[0]
+    text, color = frame_label(n, pieces, starts)
+    t = n / FPS
+    rows = [(text, color, _font(max(10, h // 26)), 16),
+            (f"frame {n}  {int(t // 60)}:{t % 60:05.2f}", (255, 255, 255), _font(max(9, h // 32)), None)]
+    for txt, col, font, y in rows:
+        if not txt:
+            continue
+        box = d.textbbox((0, 0), txt, font=font)
+        tw, th = box[2] - box[0], box[3] - box[1]
+        if y is None:
+            y = h - th - 16 - 8
+        d.rectangle([8, y - 8, 16 + tw + 8, y + th + 8], fill=(0, 0, 0))
+        d.text((16 - box[0], y - box[1]), txt, font=font, fill=col)
+    return np.asarray(img).copy()
+
+
+# ---------------------------------------------------------------- the piece cache
+# Every rendered piece is saved under a fingerprint of everything that went into it. A shot depends only
+# on its own prompt, length, media, seed and the run's settings; a bridge on those plus its two shots. So
+# changing one shot re-renders that shot and the two bridges touching it, and nothing else.
+
+CACHE_VERSION = 1
+
+
+def _fp(*parts):
+    import hashlib
+    return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _tensor_id(t):
+    import hashlib
+    h = hashlib.sha1(str(tuple(t.shape)).encode())
+    h.update(t.detach().cpu().contiguous().numpy().tobytes())
+    return h.hexdigest()
+
+
+def _feed(h, obj, depth=0):
+    """Hash what identifies an object across restarts: values and the heads of tensors, type names for the rest."""
+    if depth > 6:
+        return
+    if isinstance(obj, torch.Tensor):
+        h.update(str(tuple(obj.shape)).encode())
+        h.update(obj.detach().flatten()[:16].float().cpu().numpy().tobytes())
+    elif isinstance(obj, (str, int, float, bool)) or obj is None:
+        h.update(repr(obj).encode())
+    elif isinstance(obj, dict):
+        for k in sorted(obj, key=str):
+            h.update(str(k).encode())
+            _feed(h, obj[k], depth + 1)
+    elif isinstance(obj, (list, tuple)):
+        for x in obj:
+            _feed(h, x, depth + 1)
+    elif callable(obj):
+        h.update(getattr(obj, "__qualname__", type(obj).__name__).encode())
+    else:
+        h.update(type(obj).__name__.encode())
+        for attr in ("weights", "strength"):
+            if hasattr(obj, attr):
+                _feed(h, getattr(obj, attr), depth + 1)
+
+
+def model_id(model):
+    """A fingerprint of the model as patched: base weights (sampled), LoRA patches, and its options."""
+    import hashlib
+    h = hashlib.sha1(type(model.model).__name__.encode())
+    sd = model.model.diffusion_model.state_dict()
+    keys = sorted(sd)
+    h.update(str(len(keys)).encode())
+    for k in keys[::max(1, len(keys) // 12)]:
+        h.update(k.encode())
+        _feed(h, sd[k])
+    patches = getattr(model, "patches", {}) or {}
+    pk = sorted(patches, key=str)
+    h.update(str(len(pk)).encode())
+    for k in pk[::max(1, len(pk) // 12)]:
+        h.update(str(k).encode())
+        _feed(h, patches[k])
+    _feed(h, getattr(model, "model_options", {}))
+    _feed(h, sorted(str(k) for k in (getattr(model, "object_patches", {}) or {})))
+    return h.hexdigest()
+
+
+def sampler_id(sampler, sampler_name):
+    import hashlib
+    if sampler is None:
+        return sampler_name
+    h = hashlib.sha1()
+    _feed(h, [getattr(sampler, "sampler_function", None), getattr(sampler, "extra_options", None),
+              getattr(sampler, "inpaint_options", None)])
+    return h.hexdigest()
+
+
+def _cache_dir():
+    d = os.path.join(os.path.dirname(__file__), "piece_cache")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def cache_has(fp):
+    return fp is not None and os.path.exists(os.path.join(_cache_dir(), fp + ".pt"))
+
+
+def cache_get(fp):
+    p = os.path.join(_cache_dir(), fp + ".pt")
+    try:
+        d = torch.load(p, map_location="cpu", weights_only=True)
+    except Exception:
+        return None
+    os.utime(p)  # newest-used survives pruning
+    return d["v"], d["a"]
+
+
+def cache_put(fp, v, a, budget=8 * 2**30):
+    d = _cache_dir()
+    tmp = os.path.join(d, fp + ".tmp")
+    torch.save({"v": v.detach().cpu(), "a": a.detach().cpu()}, tmp)
+    os.replace(tmp, os.path.join(d, fp + ".pt"))
+    files = sorted((os.path.join(d, f) for f in os.listdir(d) if f.endswith(".pt")), key=os.path.getmtime)
+    total = sum(os.path.getsize(f) for f in files)
+    while files and total > budget:
+        f = files.pop(0)
+        total -= os.path.getsize(f)
+        os.remove(f)
+
+
+# ---------------------------------------------------------------- the run
+
+def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frames, bridge_frames, width, height,
+                 steps, sampler_name, scheduler, seed, ref_image_size, pin_mode="mask", soundtrack="generated",
+                 upscale_pass=False, upscale_megapixels=1.5, upscale_steps=2, upscale_denoise=0.4,
+                 frame_labels=False, pictures=(), ref_video=None, ref_audio=None, sampler=None, sigmas=None,
+                 solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
+                 keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
+                 same_seed=False):
+    # same_seed: every piece that has no seed of its own renders on the run's seed (no counting up per piece).
+    # progress: a function handed a dict as the take moves along: once {"event": "pieces", "pieces": [...],
+    # "upscale": bool} before anything renders, then {"piece": i, "stage": "lo" | "hi", "state": "rendering" |
+    # "done" | "cached", "seconds": the sampling steps alone} per piece. If it raises, a line is printed and the
+    # render goes on.
+    # stack_pictures: how many pictures of a RefMod made from several the text encoder is shown ("every 4th" is
+    # the pack's own default, "all" is every one). The model itself always gets all of them.
+    # cond_tag: anything else about the conditioning that makes a piece a different piece (a text encoder other
+    # than the usual one, stack_pictures other than the default). It goes into every piece's cache fingerprint;
+    # None leaves fingerprints as they have always been.
+    # mods: a RefMod bundle (rolling_refmods). None = Comfy's own Reference to Video encodes every piece, as
+    # always. A bundle, even an empty one, = the Fantastic pack's RefMod Text Encode does, so an arm with its
+    # RefMods switched off is encoded the same way as the arms it is compared with.
+    # keystone: shot 1's first frame is written into frame 0 of every later shot and locked (roycho87's Geiru
+    # Keystone, here on fresh shots). That frame sits in the shot's run-up, so it is never shown. It gives a
+    # shot rendered on its own the place and framing of shot 1 without another reference picture.
+    # piece_cache: None = lab.json's setting (on), False = render everything fresh and save nothing.
+    # stream_to: write the finished video straight to this mp4 (the node then returns the small proxy).
+    # report: a dict that is filled with what was made (frames, size, file, pieces, what came from the cache).
+    import sys
+
+    import comfy.model_management
+    import comfy.nested_tensor
+    import comfy.sample
+    import comfy.samplers
+    import comfy.utils
+    import folder_paths
+    import latent_preview
+    import node_helpers
+    import nodes
+    from comfy.ldm.minimax.model import FRAME_RESCALE
+    from comfy_extras.nodes_audio import vae_decode_audio
+    from comfy_extras.nodes_custom_sampler import Guider_Basic
+    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
+
+    NT = comfy.nested_tensor.NestedTensor
+    tag = "[H3 Rolling Timeline]"
+    lab = _lab()
+    pin_mode = lab.get("pin_mode", pin_mode)
+    keystone = bool(lab.get("keystone", keystone))
+    pieces, notes = parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames)
+    notes = list(extra_notes) + notes
+    P = len(pieces)
+    N = (P + 1) // 2
+    hold, drop = int(lab.get("hold_frames", hold[0])), int(lab.get("drop_tail", hold[1]))
+    if pin_mode != "mask":
+        hold, drop = PIN, 0
+    # Every bridge has its own hold and drop: the run's setting, unless the bridge says otherwise.
+    for i in range(1, P, 2):
+        p = pieces[i]
+        h, d = (hold, drop) if p["hold_set"] is None else (int(p["hold_set"][0]), int(p["hold_set"][1]))
+        if (p["pin"] or pin_mode) != "mask":
+            h, d = PIN, 0
+        if (h - 5) % 17 or h < 5 or d % 17 or d < 0:
+            raise ValueError(f"bridge {(i + 1) // 2}: hold {h} / drop {d}: hold is 5, 22, 39 ... and drop is a multiple of 17")
+        p["hold"], p["drop"] = h, d
+    for i, p in enumerate(pieces):
+        if i % 2:
+            need, why = 2 * p["hold"] + p["drop"] + 5, f"holds {p['hold']} frames at each end" + (
+                f" and re-makes {p['drop']}" if p["drop"] else "")
+        else:
+            h_in = pieces[i - 1]["hold"] if i else 0
+            h_out, d_out = (pieces[i + 1]["hold"], pieces[i + 1]["drop"]) if i < P - 1 else (0, 0)
+            need, why = h_in + h_out + d_out, "gives its bridges " + " + ".join(str(x) for x in (h_in, h_out, d_out) if x) + " frames"
+        if p["frames"] < need:
+            nm = f"shot {i // 2 + 1}" if i % 2 == 0 else f"bridge {(i + 1) // 2}"
+            raise ValueError(f"{nm} is {p['frames']} frames ({p['frames'] / FPS:.1f}s) and {why}: it needs at least "
+                             f"{align(need)} frames ({align(need) / FPS:.1f}s). Make it longer, or use hold 5 on that bridge.")
+    starts, F = layout(pieces)
+    w, h = max(32, int(width) // 32 * 32), max(32, int(height) // 32 * 32)
+    na = round(PIN * FRAME_RESCALE)
+    _T[0] = 0.0
+    _mark("start")
+
+    # Run-up. H3 doesn't always start a clip in motion: the first few frames of a shot can hesitate (a held
+    # frame at 0->1, sometimes again at 5->6), which nobody sees at the head of a standalone clip but which
+    # is exactly what a bridge is asked to arrive on. With a run-up, each shot after the first renders that
+    # many extra frames at its start, the bridge arrives on the frames right after them (the shot in full
+    # motion, same as the frames a bridge leaves from), and the run-up is never shown.
+    # A piece's "frames" stays the length that is shown; "render" is what H3 makes.
+    runup = int(lab.get("runup", 17))
+    if runup % 17:
+        raise ValueError(f"runup {runup}: it has to be a multiple of 17 frames (H3's block size) so the pins line up")
+    for i, p in enumerate(pieces):
+        p["lead"] = runup if (i % 2 == 0 and i > 0) else 0
+        p["gi"] = i  # its place in the whole timeline: seeds and names go by this even in a solo run
+        p["no"] = i // 2 + 1 if i % 2 == 0 else (i + 1) // 2
+        p["name"] = f"shot {p['no']}" if i % 2 == 0 else f"bridge {p['no']}"
+        p["render"] = p["frames"] + p["lead"]
+        # The reference video is read as a source as long as the whole timeline, looping if it is shorter:
+        # each piece gets the frames that fall where it sits (its run-up included). A looping motion
+        # reference (a run cycle) then drives every piece at one pace and in step with its neighbours.
+        p["vstart"] = (starts[i] - p["lead"]) % ref_video.shape[0] if ref_video is not None else 0
+
+    def name(i):
+        return pieces[i]["name"]
+
+    def pin_of(i):
+        """How the bridge at (or just before) piece i holds its ends.
+        mask: both ends are the shots' real latents, written in and locked (exact frames, plain cuts).
+        keyframe: both ends as guide clips only; the bridge draws its own copy and the joins are crossfades."""
+        j = i if i % 2 else i - 1
+        return (pieces[j]["pin"] if j > 0 and pieces[j]["pin"] else pin_mode)
+
+    pics = [p for p in pictures if p is not None]
+    for i, p in enumerate(pieces):
+        p["pics"], p["video"], p["audio"] = pick_media(p["media"], len(pics), ref_video is not None,
+                                                       ref_audio is not None, name(i))
+        if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
+            p["text"] = renumber_pictures(p["text"], p["pics"], len(pics), name(i))
+        p["still"] = i > 0 and "{still}" in p["text"]
+        if len(p["pics"]) + p["still"] > 9:
+            raise ValueError(f"{name(i)}: H3 takes 9 pictures and this piece has {len(p['pics'])} plus the still")
+
+    # Solo: only one piece of the timeline is rendered (a bridge brings its two shots). The piece keeps its
+    # place in the whole timeline (seed, run-up, slice of the reference video), so what it renders is exactly
+    # what the full run would, and the full run then finds it in the piece cache.
+    solo_line = ""
+    if solo is not None and 0 <= solo < P:
+        a, b = (solo, solo) if solo % 2 == 0 else (solo - 1, solo + 1)
+        solo_line = f"solo: only {name(solo)} of the {P} pieces" + (" (with its two shots)" if solo % 2 else "")
+        if any(p["still"] for p in pieces[a:b + 1]):
+            solo_line += "; {still} isn't available in a solo run and was left out"
+        pieces = pieces[a:b + 1]
+        for p in pieces:
+            p["still"] = False
+        P = len(pieces)
+        N = (P + 1) // 2
+        starts, F = layout(pieces)
+    use_still = any(p["still"] for p in pieces)
+    refmod_encoder = rolling_refmods.encoder() if mods is not None else None
+    if mods:
+        notes.append("RefMods, with all the media: " + "; ".join(
+            rolling_refmods.tags(mods, len(pics), ref_video is not None, ref_audio is not None)))
+    if keystone and pieces[0]["gi"] != 0:
+        keystone = False
+        solo_line += "; the keystone needs shot 1 and was left out of this solo run"
+    if keystone and P > 1 and not runup:
+        notes.append("keystone with no run-up: every later shot opens on shot 1's first frame, in view")
+
+    upscaler, up_model = None, None
+    if upscale_pass:
+        upscaler = nodes.NODE_CLASS_MAPPINGS.get("MinimaxH3LatentUpscaler3D")
+        if upscaler is None:
+            raise ValueError("upscale_pass needs the Minimax H3 Latent Upscaler node pack")
+        names = [m for m in sys.modules[upscaler.__module__].scan_models() if not m.startswith("(")]
+        if not names:
+            raise ValueError("no latent upscaler models found")
+        up_model = next((m for m in names if "3d" in m.lower()), names[0])
+
+    def ts(f):
+        return f"{f / FPS:.2f}s"
+
+    rows = []
+    for i, p in enumerate(pieces):
+        s, ln = starts[i], p["frames"]
+        row = f"  {name(i)}: frames {s}-{s + ln - 1} ({ts(s)}, {ln} frames)"
+        if i % 2:
+            row += f", free {s + p['hold']}-{s + ln - p['hold'] - 1}"
+            if (p["hold"], p["drop"]) != (hold, drop):
+                row += f" | holds {p['hold']}" + (f", re-makes the last {p['drop']} of the shot before" if p["drop"] else "")
+        if p["media"] not in (None, "all"):
+            got = [f"picture_{j + 1}" for j in p["pics"]] + ["video"] * p["video"] + ["audio"] * p["audio"]
+            row += f" | media: {', '.join(got) or 'none'}"
+        if p["seed"] is not None:
+            row += f" | seed {p['seed']}"
+        rows.append(row)
+    shot_lens = sorted({p["frames"] for p in pieces[0::2]})
+    bridge_lens = sorted({p["frames"] for p in pieces[1::2]})
+    plan = (f"{N} shot(s) of {'/'.join(map(str, shot_lens))} frames"
+            + (f" + {N - 1} bridge(s) of {'/'.join(map(str, bridge_lens))} frames" if N > 1 else "")
+            + f" at {w}x{h} -> {F} frames ({F / FPS:.2f}s) | pins {hold}+{hold} ({pin_mode})"
+            + (f" | each bridge re-makes the last {drop} frames of the shot before it" if drop else "")
+            + (f" | run-up: every shot after the first renders {runup} extra frames at its start that aren't shown"
+               if runup else "")
+            + (" | a frame of shot 1 is an extra picture for every later piece whose prompt says {still}"
+               if use_still else "")
+            + (" | keystone: shot 1's first frame is locked into frame 0 of every later shot" if keystone and P > 1 else "")
+            + (f" | same seed: every piece renders on seed {seed}" if same_seed and P > 1 else "")
+            + (f" | upscale to {upscale_megapixels} MP with {up_model}, {upscale_steps} steps @ {upscale_denoise}"
+               if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows + ["  note: " + n for n in notes]))
+    print(f"{tag} {plan}")
+
+    model_sampling = model.get_model_object("model_sampling")
+    if sigmas is None:
+        sigmas = comfy.samplers.calculate_sigmas(model_sampling, scheduler, steps).cpu()
+    if sampler is None:
+        sampler = comfy.samplers.sampler_object(sampler_name)
+    up_sigmas = None
+    if upscaler:
+        total = max(upscale_steps, int(upscale_steps / max(upscale_denoise, 1e-3)))
+        up_sigmas = comfy.samplers.calculate_sigmas(model_sampling, "linear_quadratic", total).cpu()[-(upscale_steps + 1):]
+
+    # ---- fingerprints (see "the piece cache" above)
+    use_cache = bool(lab.get("piece_cache", True)) if piece_cache is None else bool(piece_cache)
+    common = None
+    if use_cache:
+        try:
+            common = [CACHE_VERSION, model_id(model), w, h, ref_image_size, sampler_id(sampler, sampler_name),
+                      [round(float(x), 6) for x in sigmas]]
+            pic_ids = [_tensor_id(p) for p in pics]
+            vid_id = _tensor_id(ref_video) if ref_video is not None else None
+            aud_id = ([_tensor_id(ref_audio["waveform"]), ref_audio["sample_rate"]] if ref_audio is not None else None)
+            up_parts = ([upscale_megapixels, up_model, [round(float(x), 6) for x in up_sigmas]] if upscaler else None)
+            mod_ids = ([[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None)
+        except Exception as e:
+            print(f"{tag} piece cache off for this run: couldn't fingerprint the inputs ({e})")
+            use_cache = False
+
+    def seeds(i):
+        own, g = pieces[i]["seed"], pieces[i]["gi"]
+        if own is not None:
+            s = int(own)  # own seed: same prompt + same seed = the same clip
+        elif same_seed:
+            s = seed
+        elif i % 2 == 0:
+            s = seed + g // 2
+        else:
+            s = seed + 50000 + (g - 1) // 2
+        return s, s + 100000
+
+    def resolved(p, with_the_still):
+        """The words and the number of pictures this piece is actually handed."""
+        n = len(p["pics"])
+        if p["still"] and with_the_still:
+            return with_still(p["text"], f"<Picture {n + 1}>"), n + 1
+        return with_still(p["text"], None), n
+
+    fps = {}
+
+    def fingerprint(i, still_from=None):
+        """(lo, hi) fingerprints of piece i. still_from = the fingerprint of the render the still was cut from."""
+        if not use_cache:
+            fps[i] = (None, None)
+            return
+        p = pieces[i]
+        text, _ = resolved(p, still_from is not None)
+        s_lo, s_hi = seeds(i)
+        lo = [p["kind"], common, text, p["render"], s_lo, [pic_ids[j] for j in p["pics"]],
+              [vid_id, p["vstart"]] if p["video"] else None, aud_id if p["audio"] else None,
+              still_from if p["still"] else None]
+        if mod_ids is not None:
+            lo += ["refmods", mod_ids]
+        if cond_tag:
+            lo += ["cond", cond_tag]
+        if i % 2:
+            lo += [pin_of(i), fps[i - 1][0], fps[i + 1][0]] + ([pieces[i + 1]["lead"]] if pieces[i + 1]["lead"] else [])
+            if (p["hold"], p["drop"]) != (PIN, 0):
+                lo += ["hold", p["hold"], p["drop"]]
+        elif keystone and i > 0:
+            lo += ["keystone", fps[0][0]]
+        lo = _fp(*lo)
+        hi = None
+        if upscaler:
+            hi = [lo, up_parts, s_hi]
+            if i % 2:
+                hi += [fps[i - 1][1], fps[i + 1][1]]
+            elif keystone and i > 0:
+                hi += [fps[0][1]]
+            hi = _fp(*hi)
+        fps[i] = (lo, hi)
+
+    def cached(i):
+        lo, hi = fps[i]
+        return cache_has(lo) and (not upscaler or cache_has(hi))
+
+    used = {"rendered": [], "upscaled": [], "cached": []}
+    timing = {"secs": None}
+
+    def tell(**ev):
+        if progress is None:
+            return
+        try:
+            progress(ev)
+        except Exception as e:
+            print(f"{tag} progress report failed ({type(e).__name__}: {e}); the render goes on")
+
+    def encode(p, still):
+        images = [pics[j] for j in p["pics"]]
+        still_tag = None
+        if p["still"] and still is not None:
+            images = images + [still]
+            still_tag = f"<Picture {len(images)}>"
+        video = (ref_video[[(p["vstart"] + t) % ref_video.shape[0] for t in range(p["render"])]] if p["video"] else None)
+        if refmod_encoder is not None:
+            cond, ref_map, latent = refmod_encoder.encode(
+                clip, with_still(p["text"], still_tag), width=w, height=h, length=p["render"],
+                ref_image_size=ref_image_size, mods=list(mods), vae=vae, audio_vae=audio_vae,
+                stack_pictures="all" if stack_pictures == "all" else "every 4th",
+                references={"pictures": images, "videos": [video] if video is not None else [], "video_audios": [],
+                            "audios": [ref_audio] if p["audio"] else []})
+            if not p.get("map_shown"):
+                p["map_shown"] = True
+                print(f"{tag} {p['name']} reads its references as: " + " | ".join(ref_map.splitlines()))
+            return cond, latent
+        out = MiniMaxH3ReferenceToVideo.execute(
+            clip=clip, prompt=with_still(p["text"], still_tag), width=w, height=h, length=p["render"],
+            ref_image_size=ref_image_size, vae=vae, audio_vae=audio_vae,
+            ref_images={f"ref_image_{j + 1}": im for j, im in enumerate(images)} or None,
+            ref_videos={"ref_video_1": video} if video is not None else None,
+            ref_audios={"ref_audio_1": ref_audio} if p["audio"] else None)
+        return out.args
+
+    def sample(cond, latent_samples, sig, noise_seed, mask=None):
+        guider = Guider_Basic(model)
+        guider.set_conds(cond)
+        noise = comfy.sample.prepare_noise(latent_samples, noise_seed)
+        show = latent_preview.prepare_callback(model, sig.shape[-1] - 1, {})
+        ticks = []
+
+        def callback(*a, **k):
+            ticks.append(time.perf_counter())
+            return show(*a, **k)
+
+        result = guider.sample(noise, latent_samples, sampler, sig, denoise_mask=mask, callback=callback,
+                               disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED, seed=noise_seed)
+        # the steps alone: first step's end to the last one's, plus one step's worth for the first. Loading the
+        # model onto the card happens before the first step ends, so it isn't in this number.
+        timing["secs"] = (ticks[-1] - ticks[0]) * len(ticks) / (len(ticks) - 1) if len(ticks) > 1 else None
+        return result.to(comfy.model_management.intermediate_device())
+
+    def upscale(samples):
+        video_lat, audio_lat = samples.unbind()
+        res = upscaler.execute(latent={"samples": video_lat}, model_name=up_model,
+                               mode={"mode": "megapixels", "megapixels": upscale_megapixels}, align=32,
+                               enable_temporal_chunking=True, force_unload=True, device="cuda", precision="fp16")
+        res = getattr(res, "args", None) or res.result
+        return NT((res[0]["samples"], audio_lat))
+
+    def held(samples, a_lat, a_len, b_lat, bl, lead=0, hd=(PIN, 0)):
+        """mask pins: the left shot's last 5 frames and the right shot's first 5 written straight into the
+        bridge's own starting latent and masked 0, so the sampler keeps them and they decode as the shots'
+        own frames (roycho87's Geiru Context / Anchoring method, here into a piece nothing is rendered from)."""
+        v, a = [t.clone() for t in samples.unbind()[:2]]
+        av, aa = a_lat.unbind()[:2]
+        bv, ba = b_lat.unbind()[:2]
+        mv, ma = torch.ones_like(v), torch.ones_like(a)
+        hold, drop = hd
+        n = video_latent_t(hold)
+        d = drop // 17 * 5  # latents at the left shot's end that the bridge re-makes instead of holding
+        t = v.shape[2]
+        e = av.shape[2] - d
+        v[:, :, :n] = av[:, :, e - n:e].to(v)
+        mv[:, :, :n] = 0
+        o = lead // 17 * 5  # latents in the right shot's run-up
+        v[:, :, t - n:] = bv[:, :, o:o + n].to(v)
+        mv[:, :, t - n:] = 0
+        nh = round(hold * FRAME_RESCALE)
+        a0 = round((a_len - drop - hold) * FRAME_RESCALE)
+        src = aa[..., a0:a0 + nh]
+        k0 = min(src.shape[-1], a.shape[-1])
+        a[..., :k0] = src[..., :k0].to(a)
+        ma[..., :k0] = 0
+        b0 = round(FRAME_RESCALE * (bl - hold))
+        ao = round(lead * FRAME_RESCALE)
+        k1 = max(0, min(nh, a.shape[-1] - b0, ba.shape[-1] - ao))
+        if k1:
+            a[..., b0:b0 + k1] = ba[..., ao:ao + k1].to(a)
+            ma[..., b0:b0 + k1] = 0
+        return NT((v, a)), NT((mv, ma))
+
+    def keyed(samples, src):
+        """The keystone: src's first frame (its one-frame latent 0) written into this latent's frame 0 and masked 0."""
+        v, a = [t.clone() for t in samples.unbind()[:2]]
+        mv, ma = torch.ones_like(v), torch.ones_like(a)
+        v[:, :, :1] = src.unbind()[0][:, :, :1].to(v)
+        mv[:, :, :1] = 0
+        return NT((v, a)), NT((mv, ma))
+
+    first = {}
+
+    def pins(cond, a_lat, a_len, b_lat, bl, bridge_audio_t, lead=0):
+        """keyframe pins: the same latents passed as H3 keyframe guides; the bridge draws its own copy."""
+        av, aa = a_lat.unbind()[:2]
+        bv, ba = b_lat.unbind()[:2]
+        n = video_latent_t(PIN)
+        a0 = round((a_len - PIN) * FRAME_RESCALE)
+        kfs = list(cond[0][1].get("minimax_keyframes", []))
+        kfs.append({"resolved_frame_index": 0, "latent": av[:, :, -n:].clone(),
+                    "audio_latent": aa[..., a0:a0 + na].clone()})
+        o, ao = lead // 17 * 5, round(lead * FRAME_RESCALE)
+        end = {"resolved_frame_index": bl - PIN, "latent": bv[:, :, o:o + n].clone()}
+        room = math.floor(bridge_audio_t - FRAME_RESCALE * (bl - PIN))
+        if room > 0:
+            end["audio_latent"] = ba[..., ao:ao + min(na, room)].clone()
+        kfs.append(end)
+        return node_helpers.conditioning_set_values(cond, {"minimax_keyframes": kfs})
+
+    def load(fp):
+        got = cache_get(fp) if cache_has(fp) else None
+        return None if got is None else NT(got)
+
+    def keep(fp, samples):
+        if fp is not None:
+            v, a = samples.unbind()[:2]
+            cache_put(fp, v, a)
+
+    def render_shot(i, enc):
+        """enc is only needed (and only made) when something has to be rendered."""
+        f_lo, f_hi = fps[i]
+        s_lo, s_hi = seeds(i)
+        fresh = fresh_lo = False
+        lo = load(f_lo)
+        if lo is None:
+            cond, latent = enc()
+            tell(piece=i, stage="lo", state="rendering")
+            if keystone and i > 0:
+                start, mask = keyed(latent["samples"], first["lo"])
+                lo = sample(cond, start, sigmas, s_lo, mask)
+            else:
+                lo = sample(cond, latent["samples"], sigmas, s_lo)
+            keep(f_lo, lo)
+            fresh = fresh_lo = True
+            _mark(f"{name(i)} sample")
+            tell(piece=i, stage="lo", state="done", seconds=timing["secs"])
+        else:
+            tell(piece=i, stage="lo", state="cached")
+        hi = None
+        if upscaler:
+            hi = load(f_hi)
+            if hi is not None:
+                tell(piece=i, stage="hi", state="cached")
+            if hi is None:
+                cond, latent = enc()
+                tell(piece=i, stage="hi", state="rendering")
+                if keystone and i > 0:
+                    big, mask = keyed(upscale(lo), first["hi"])
+                    hi = sample(cond, big, up_sigmas, s_hi, mask)
+                else:
+                    hi = sample(cond, upscale(lo), up_sigmas, s_hi)
+                keep(f_hi, hi)
+                fresh = True
+                _mark(f"{name(i)} upscale+polish")
+                tell(piece=i, stage="hi", state="done", seconds=timing["secs"])
+        used["rendered" if fresh_lo else "upscaled" if fresh else "cached"].append(name(i))
+        return {"lo": lo, "hi": hi, "len": pieces[i]["frames"], "rlen": pieces[i]["render"], "lead": pieces[i]["lead"]}
+
+    def render_bridge(i, enc, a, b):
+        f_lo, f_hi = fps[i]
+        s_lo, s_hi = seeds(i)
+        bl = pieces[i]["frames"]
+        masked = pin_of(i) == "mask"
+        hd = (pieces[i]["hold"], pieces[i]["drop"])
+        fresh = fresh_lo = False
+        lo = load(f_lo)
+        if lo is None:
+            cond, latent = enc()
+            tell(piece=i, stage="lo", state="rendering")
+            if masked:
+                start, mask = held(latent["samples"], a["lo"], a["rlen"], b["lo"], bl, b["lead"], hd)
+                lo = sample(cond, start, sigmas, s_lo, mask)
+            else:
+                at = latent["samples"].unbind()[1].shape[-1]
+                lo = sample(pins(cond, a["lo"], a["rlen"], b["lo"], bl, at, b["lead"]), latent["samples"], sigmas, s_lo)
+            keep(f_lo, lo)
+            fresh = fresh_lo = True
+            _mark(f"{name(i)} sample")
+            tell(piece=i, stage="lo", state="done", seconds=timing["secs"])
+        else:
+            tell(piece=i, stage="lo", state="cached")
+        hi = None
+        if upscaler:
+            hi = load(f_hi)
+            if hi is not None:
+                tell(piece=i, stage="hi", state="cached")
+            if hi is None:
+                cond, latent = enc()
+                tell(piece=i, stage="hi", state="rendering")
+                big = upscale(lo)
+                if masked:
+                    big, mask = held(big, a["hi"], a["rlen"], b["hi"], bl, b["lead"], hd)
+                    hi = sample(cond, big, up_sigmas, s_hi, mask)
+                else:
+                    at = latent["samples"].unbind()[1].shape[-1]
+                    hi = sample(pins(cond, a["hi"], a["rlen"], b["hi"], bl, at, b["lead"]), big, up_sigmas, s_hi)
+                keep(f_hi, hi)
+                fresh = True
+                _mark(f"{name(i)} upscale+polish")
+                tell(piece=i, stage="hi", state="done", seconds=timing["secs"])
+        used["rendered" if fresh_lo else "upscaled" if fresh else "cached"].append(name(i))
+        return {"lo": lo, "hi": hi, "len": bl}
+
+    def decode(r):
+        samples = r["hi"] if r["hi"] is not None else r["lo"]
+        imgs = nodes.VAEDecode().decode(vae, {"samples": samples})[0].float().cpu()
+        aud = vae_decode_audio(audio_vae, {"samples": samples})
+        wf, sr = aud["waveform"].float().cpu(), aud["sample_rate"]
+        lead = r.get("lead", 0)
+        if lead:
+            imgs, wf = imgs[lead:], wf[..., round(lead / FPS * sr):]
+        return imgs, wf, sr
+
+    st = {"sink": None, "audio": None, "sr": None, "stamped": 0}
+
+    def place(i, r, dec=None):
+        nm, s, first = name(i), starts[i], i == 0
+        fade = 0 if first or pin_of(i).startswith("mask") else PIN  # masked pins decode as the same frames: plain cuts
+        imgs, wf, sr = dec if dec is not None else decode(r)
+        _mark(f"{nm} decode")
+        if st["sink"] is None:
+            hh, ww = imgs.shape[1], imgs.shape[2]
+            st["sink"] = FrameSink(F, (hh, ww), stream_to or _stream_path(lab, F, hh, ww))
+            st["sr"] = sr
+            st["audio"] = torch.zeros((1, wf.shape[1], round(F / FPS * sr)), dtype=torch.float32)
+        seg = imgs[:max(0, min(imgs.shape[0], r["len"], F - s))]
+        if not first:
+            m = min(pieces[i if i % 2 else i - 1]["hold"], seg.shape[0])
+            d = (st["sink"].get(s, s + m) - seg[:m].float()).abs().mean(dim=(1, 2, 3)) * 255
+            print(f"{tag} join {nm} @ {s}: mean abs diff over the {m} shared frames "
+                  f"{' '.join(f'{x:.2f}' for x in d.tolist())} (0-255)")
+        st["sink"].place(0 if first or not fade else 1, s, seg, fade)
+        del imgs, seg
+        out = st["audio"]
+        spf = st["sr"] / FPS
+        a0 = round(s * spf)
+        want = max(0, min(round(r["len"] * spf), out.shape[-1] - a0))
+        seg_a = wf[..., :want]
+        if seg_a.shape[-1] < want:
+            seg_a = torch.nn.functional.pad(seg_a, (0, want - seg_a.shape[-1]))
+        ab = 0 if first else min(max(round(fade * spf), round(0.05 * st["sr"])), want)
+        if ab:
+            ramp = torch.linspace(0, 1, ab + 2)[1:-1]
+            out[..., a0:a0 + ab] = out[..., a0:a0 + ab] * (1 - ramp) + seg_a[..., :ab] * ramp
+        out[..., a0 + ab:a0 + want] = seg_a[..., ab:]
+
+    def colorfix(i, br_dec, b_imgs):
+        """Ease the bridge's free frames onto the real frames at both ends: a per-channel quantile curve where the
+        free part starts (vs the left shot's frames just before it) and one where it ends (vs the right shot's
+        first frames), blended linearly across the free part. Takes out the brightness step where free frames
+        meet pinned ones."""
+        imgs = br_dec[0]
+        b0, f0, f1, k = starts[i], pieces[i]["hold"], pieces[i]["frames"] - pieces[i]["hold"], 3
+        qs = torch.linspace(0, 1, 65)
+
+        def curve(src, ref):
+            src = src[:, ::4, ::4].reshape(-1, 3).float()
+            ref = ref[:, ::4, ::4].reshape(-1, 3).float()
+            return [(torch.quantile(src[:, ch], qs).numpy(), torch.quantile(ref[:, ch], qs).numpy()) for ch in range(3)]
+
+        ca = curve(imgs[f0:f0 + k], st["sink"].get(b0 + f0 - k, b0 + f0))
+        cb = curve(imgs[f1 - k:f1], b_imgs[:k])
+
+        # The ease is for the small brightness step between frames of one continuous picture. If an end of
+        # the bridge shows a different picture from its shot (the bridge cut to another framing), the curve
+        # would "correct" one image toward another, so that end is left alone.
+        def sane(c, end):
+            shift = float(np.mean([np.abs(y - x).mean() for x, y in c])) * 255
+            if shift <= 6:
+                return c
+            print(f"{tag} {name(i)}: its {end} frames differ from the shot's by {shift:.1f} levels, which is a "
+                  f"different picture, not a brightness step; no color ease at that end")
+            return [(x, x) for x, _ in c]
+
+        ca, cb = sane(ca, "first free"), sane(cb, "last free")
+        # Eased in place, on the decode this function was handed. A 15 s piece at 1.5 MP is 6.8 GB of frames;
+        # a working copy and a clamped copy on top of it ran the machine out of RAM (11-29).
+        was_a, was_b = imgs[f0:f0 + k].clone(), imgs[f1 - k:f1].clone()
+        n = f1 - f0
+        for f in range(f0, f1):
+            wt = (f - f0 + 0.5) / n
+            x = imgs[f].numpy()
+            for ch in range(3):
+                ya = np.interp(x[..., ch], ca[ch][0], ca[ch][1])
+                yb = np.interp(x[..., ch], cb[ch][0], cb[ch][1])
+                imgs[f, ..., ch] = torch.from_numpy((1 - wt) * ya + wt * yb)
+        a_gain = (imgs[f0:f0 + k] - was_a).mean().item() * 255
+        b_gain = (imgs[f1 - k:f1] - was_b).mean().item() * 255
+        print(f"{tag} {name(i)} color eased onto its shots: {a_gain:+.2f} levels where it leaves {name(i - 1)}, "
+              f"{b_gain:+.2f} where it reaches {name(i + 1)}")
+        return (imgs.clamp_(0, 1),) + tuple(br_dec[1:])
+
+    def settle(upto):
+        """Frames before `upto` can no longer change: label them (if asked) and let the sink write them out.
+        Labels go on only here, so nothing that compares frames ever sees one."""
+        sink = st["sink"]
+        upto = min(upto, F)
+        if frame_labels:
+            for n in range(st["stamped"], upto):
+                if sink.path is None:
+                    arr = draw_label(sink._u8(sink.buf[n]).numpy(), n, pieces, starts)
+                    sink.buf[n] = torch.from_numpy(arr).float() / 255
+                else:
+                    o = n - sink.p0
+                    sink.frames[o] = torch.from_numpy(draw_label(sink.frames[o].numpy(), n, pieces, starts))
+            st["stamped"] = max(st["stamped"], upto)
+        sink.flush(upto)
+
+    color = bool(lab.get("bridge_color", True))
+
+    tell(event="pieces", upscale=bool(upscaler),
+         pieces=[{"name": name(i), "kind": p["kind"], "frames": p["frames"], "render": p["render"]}
+                 for i, p in enumerate(pieces)])
+
+    # shot 1: from the pictures alone
+    fingerprint(0)
+    prev = render_shot(0, lambda: encode(pieces[0], None))
+    first.update(lo=prev["lo"], hi=prev["hi"])
+    dec0 = decode(prev)
+    still = None
+    if use_still:
+        # always cut from the first stage, upscaled run or not: the later pieces are then handed the same
+        # picture either way, so turning the upscale on reuses every cached first-stage piece (and keeps
+        # the performance that was approved at preview size)
+        src = dec0[0] if prev["hi"] is None else decode({"lo": prev["lo"], "hi": None})[0]
+        mid = src.shape[0] // 2
+        still = src[mid:mid + 1].clone()
+        del src
+        try:
+            from PIL import Image
+            d = os.path.join(folder_paths.get_output_directory(), "h3_rolling")
+            os.makedirs(d, exist_ok=True)
+            path = os.path.join(d, time.strftime("timeline_%Y%m%d_%H%M%S_still.png"))
+            Image.fromarray((still[0].clamp(0, 1) * 255).round().byte().numpy()).save(path)
+            plan += f"\n  the still = frame {mid} of shot 1, saved as {path}"
+        except Exception as e:
+            print(f"{tag} couldn't save the still ({e})")
+    place(0, prev, dec0)
+    del dec0
+
+    # fingerprints: shots first, then bridges (a bridge's includes its two shots'). The still is identified
+    # by the render it was cut from, so a cached shot 1 gives the same still fingerprint every run.
+    still_from = fps[0][0] if use_still else None
+    for i in list(range(2, P, 2)) + list(range(1, P, 2)):
+        fingerprint(i, still_from)
+
+    # every later piece that has to be rendered is encoded now, in one go, so the text encoder comes back
+    # only once. Pieces coming from the cache aren't encoded at all.
+    enc, seen = {}, {}
+    for i in range(1, P):
+        p = pieces[i]
+        if use_cache and cached(i):
+            continue
+        key = (p["text"], p["render"], tuple(p["pics"]), p["video"], p["audio"])
+        if key not in seen:  # pieces with the same words, length and media share one encode
+            seen[key] = encode(p, still)
+            _mark(f"encode piece {i + 1}/{P}")
+        enc[i] = seen[key]
+
+    def get_enc(i):
+        if i not in enc:  # the cache file went away between the check and the render
+            enc[i] = encode(pieces[i], still)
+        return enc[i]
+
+    for i in range(2, P, 2):
+        comfy.model_management.throw_exception_if_processing_interrupted()
+        cur = render_shot(i, lambda: get_enc(i))
+        br = render_bridge(i - 1, lambda: get_enc(i - 1), prev, cur)
+        if color:
+            cur_dec = decode(cur)
+            br_dec = colorfix(i - 1, decode(br), cur_dec[0])
+            place(i - 1, br, br_dec)
+            del br_dec
+            place(i, cur, cur_dec)
+            del cur_dec
+        else:
+            place(i - 1, br)
+            place(i, cur)
+        print(f"{tag} rendered {name(i)}/{N} + {name(i - 1)}")
+        settle(starts[i + 1] if i < P - 1 else F)
+        prev = cur
+        del br
+
+    settle(F)
+    final_audio = None if soundtrack == "silent" else {"waveform": st["audio"], "sample_rate": st["sr"]}
+    frames_out = st["sink"].finish(final_audio)
+    if st["sink"].path:
+        plan += f"\n  full video: {st['sink'].path}"
+    if use_cache:
+        line = (f"rendered {len(used['rendered'])} of {P} pieces"
+                + (f" ({', '.join(used['rendered'])})" if used["rendered"] else "")
+                + (f"; upscaled from a cached first stage: {', '.join(used['upscaled'])}" if used["upscaled"] else "")
+                + (f"; from the piece cache: {', '.join(used['cached'])}" if used["cached"] else ""))
+        plan += "\n  " + line
+        print(f"{tag} {line}")
+    if report is not None:
+        report.update({"frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
+                       "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
+                                   "hold": p.get("hold")} for i, p in enumerate(pieces)]})
+    return frames_out, final_audio, plan
+
+
+# ---------------------------------------------------------------- a place drawn by H3 itself
+
+PLACE_FRAMES = 73  # 3 seconds
+
+
+def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sampler_name, scheduler, seed,
+                ref_image_size, pictures=(), mods=None, stack_pictures="every 4th", cond_tag=None,
+                sampler=None, sigmas=None, frames=PLACE_FRAMES):
+    """One picture of a place, made by H3 from words: a short clip rendered with the same model, pictures and
+    RefMods as the scene it is for, and its middle frame. The caller puts that frame in a picture slot, and from
+    there it is a reference picture like any other.
+
+    The frame is kept as a PNG under a fingerprint of everything that went into it (piece_cache/places), and is
+    always read back from that file, so the same words, seed and settings hand over the identical picture on
+    every run and the pieces rendered with it are found in the piece cache again.
+
+    -> (image [1, H, W, 3] float, {"cached", "seconds", "file"})"""
+    from PIL import Image
+    tag = "[H3 Rolling Timeline]"
+    words = (words or "").strip()
+    if not words:
+        raise ValueError("place is on and place_prompt is empty: it needs the words that describe the place")
+    w, h = max(32, int(width) // 32 * 32), max(32, int(height) // 32 * 32)
+    frames = align(max(int(frames), MIN_LEN))
+    pics = [p for p in pictures if p is not None]
+    key = _fp("place", CACHE_VERSION, model_id(model), w, h, ref_image_size, sampler_id(sampler, sampler_name),
+              [steps, scheduler] if sigmas is None else [round(float(x), 6) for x in sigmas], words, frames, int(seed),
+              [_tensor_id(p) for p in pics],
+              [[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None,
+              stack_pictures, cond_tag)
+    d = os.path.join(_cache_dir(), "places")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, key + ".png")
+    info = {"cached": os.path.exists(path), "seconds": None, "file": path}
+    if not info["cached"]:
+        t0 = time.time()
+        out, _, _ = run_timeline(
+            model, clip, vae, audio_vae, {"pieces": [{"kind": "shot", "frames": frames, "prompt": words}]}, words, "",
+            frames, frames, w, h, steps, sampler_name, scheduler, int(seed), ref_image_size, soundtrack="silent",
+            pictures=list(pictures), sampler=sampler, sigmas=sigmas, keystone=False, mods=mods,
+            stack_pictures=stack_pictures, cond_tag=cond_tag)
+        if out.shape[0] != frames:
+            raise ValueError(f"the place clip came back as {out.shape[0]} frames, not {frames}; no frame was taken")
+        arr = (out[frames // 2].float().clamp(0, 1) * 255).round().byte().cpu().numpy()
+        del out
+        tmp = path + ".tmp"
+        Image.fromarray(arr).save(tmp, format="PNG")
+        os.replace(tmp, path)
+        info["seconds"] = round(time.time() - t0, 1)
+        print(f"{tag} place: frame {frames // 2} of a {frames}-frame clip on seed {seed}, {info['seconds']}s")
+    else:
+        print(f"{tag} place: seed {seed} was already drawn with these words and settings; using that picture")
+    img = torch.from_numpy(np.asarray(Image.open(path).convert("RGB")).copy()).float().div(255.0).unsqueeze(0)
+    return img, info
