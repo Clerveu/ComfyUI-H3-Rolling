@@ -394,12 +394,13 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   refmod 1 look = 0.6 | 1.0                     a RefMod from the stack wired into mods (by place or name)
   shift = 6 | 12                                where the steps are spent (12 = H3's own); audio shift = 3 | 6
   lora 2 audio = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); lora audio = 0 is every slot
+  audio = generate | copy | reference           what the sound wired into ref_audio is for; also source, silent
   control                                       the baseline again with the piece cache off
   # a note
 
 Settings: model, lora N (on / off / a strength), lora N strength, lora N file, lora N audio, lora audio, steps, sampler, scheduler,
 mp (megapixels), aspect (9:16), size (an exact 1024x576), shot seconds, bridge seconds, hold (5 / 22), upscale (on / off), upscale mp, upscale steps,
-upscale denoise, pictures (match / max), keystone, same seed, attention, shift, audio shift, encoder (the text encoder file),
+upscale denoise, pictures (match / max), keystone, same seed, attention, shift, audio shift, audio, encoder (the text encoder file),
 refmod pictures (every 4th / all), refmod N (on / off / a weight), refmod N look, refmod N voice,
 seeds, and any slot letter.
 

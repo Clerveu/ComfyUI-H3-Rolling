@@ -59,6 +59,15 @@ shift = 6 | 9 | 12
 audio shift = 3 | 6
     the same idea, for the sound. 3 = H3's own. Not tested here yet.
 
+audio = generate | copy | reference | source | silent
+    what the take's sound is, and what the sound wired into ref_audio is for
+    generate     H3 makes the sound. A wired sound isn't used.
+    copy         the wired sound IS the take's sound, from the first frame. It is held and the picture is drawn to fit it.
+                 A sound shorter than the video: H3 makes the rest.
+    reference    the wired sound is <Audio 1>, a voice to imitate. Not copied.
+    source       the wired sound is the reference video's own soundtrack, handed over with it.
+    silent       the pieces generate makes, with no sound in the file. Renders nothing new.
+
 steps = 6 | 10 | 16
     with turbo   8 to 12 (authors turn the turbo down to 0.5 - 0.85)
     no turbo     about 18
