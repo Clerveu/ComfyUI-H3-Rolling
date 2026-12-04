@@ -16,7 +16,7 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      take 2          another roll of this piece (a different seed); take 1 is the normal one
      seed 5001       this exact seed for this piece
      solo            render only this piece (a bridge brings its two shots)
-   On a shot only (the wording of these three is provisional):
+   On a shot only:
      pin image 3 first       lock picture_3 onto this shot's first frame
      pin image 3 last        ... its last frame
      pin image 3 frame 48    ... its frame 48 (the shot's first frame is 0; -1 is the last)
