@@ -16,6 +16,11 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      take 2          another roll of this piece (a different seed); take 1 is the normal one
      seed 5001       this exact seed for this piece
      solo            render only this piece (a bridge brings its two shots)
+   On a shot only:
+     pin image 3 first       lock picture_3 onto this shot's first frame
+     pin image 3 last        ... its last frame
+     pin image 3 frame 48    ... its frame 48 (the shot's first frame is 0; -1 is the last)
+   A pin holds one frame; whether the picture is also handed over as a reference is still "image 3" / "-image 3".
    On a bridge only:
      hold 5          this bridge holds 5 frames of each neighbour
      hold 22         ... 22 frames of each neighbour, starting 17 frames before the shot's end and drawing
@@ -45,6 +50,7 @@ MIN_LEN = 22
 
 MARK = re.compile(r"(?m)(?:^[ \t]*|(?<=[ \t]))([>~])(?=[ \t\r\n]|$)|^[ \t]*([>~])")
 SETTINGS = [
+    ("pin", re.compile(r"\[?pin\s+image\s+(\d+)\s+(first|last|frame\s+-?\d+)\]?(?=[\s,]|$)")),
     ("seconds", re.compile(r"\[?(\d+(?:\.\d+)?)s\]?(?=[\s,]|$)")),
     ("frames", re.compile(r"\[?(\d+)f\]?(?=[\s,]|$)")),
     ("image", re.compile(r"\[?([+-]?)image\s+(\d+)\]?(?=[\s,]|$)")),
@@ -112,7 +118,9 @@ def parse(text):
                 s = rx.match(body)
                 if not s:
                     continue
-                if key == "image":
+                if key == "pin":
+                    p.setdefault("pins", []).append({"what": int(s.group(1)), "where": s.group(2)})
+                elif key == "image":
                     p["remove" if s.group(1) == "-" else "add"].append(int(s.group(2)))
                 elif key == "solo":
                     p["solo"] = True
@@ -129,6 +137,92 @@ def parse(text):
         p["text"] = body.strip()
         pieces.append(p)
     return {"images": images, "start": start, "pieces": pieces, "notes": notes}
+
+
+# ---------------------------------------------------------------- pins: a picture locked onto a frame of a shot
+
+def read_pins(pins):
+    """Pins as given (None, JSON text, one dict or a list of dicts) -> a list in one form:
+    {"what": "picture 3", "where": "first" | "last" | <frame, negative from the end>, "ref": bool, "on": bool,
+     "shot": <shot number> or None}.
+    what: "picture 3", "picture_3", "image 3" or 3. where: "first", "last", "first frame", "last frame",
+    "frame 48", "48" or 48. ref: the pinned picture is also handed over as a reference picture (default yes).
+    on: False = this pin is left out (an arm switched it off); it keeps its place in the list.
+    shot: which shot of a storyboard; None = the first shot for "first", the last shot for "last"."""
+    import json
+    if pins is None or pins == "":
+        return []
+    if isinstance(pins, str):
+        try:
+            pins = json.loads(pins)
+        except ValueError as e:
+            raise ValueError(f"pins isn't valid JSON: {e}")
+    if isinstance(pins, dict):
+        pins = [pins]
+    if not isinstance(pins, (list, tuple)):
+        raise ValueError("pins is a list like [{\"what\": \"picture 1\", \"where\": \"first\"}]")
+    out = []
+    for n, p in enumerate(pins, 1):
+        if not isinstance(p, dict) or "what" not in p or "where" not in p:
+            raise ValueError(f"pin {n}: it needs \"what\" (picture 1) and \"where\" (first, last or a frame number)")
+        m = re.fullmatch(r"(?:(?:picture|image)[_ ]?)?(\d+)", str(p["what"]).strip().lower())
+        if not m or not 1 <= int(m.group(1)) <= 9:
+            raise ValueError(f"pin {n}: \"what\" is picture 1 to picture 9, got {p['what']!r}")
+        shot = p.get("shot")
+        if shot is not None and (isinstance(shot, bool) or not isinstance(shot, int) or shot < 1):
+            raise ValueError(f"pin {n}: \"shot\" is a shot number, 1 or more, got {shot!r}")
+        out.append({"what": f"picture {int(m.group(1))}", "where": read_where(p["where"], f"pin {n}"),
+                    "ref": bool(p.get("ref", True)), "on": bool(p.get("on", True)), "shot": shot})
+    return out
+
+
+def read_where(where, who="the pin"):
+    """"first" / "last" / a frame number, from any of the ways it can be written."""
+    if isinstance(where, bool):
+        raise ValueError(f"{who}: \"where\" is first, last or a frame number")
+    if isinstance(where, int):
+        return where
+    w = " ".join(str(where).lower().split())
+    if w in ("first", "first frame"):
+        return "first"
+    if w in ("last", "last frame"):
+        return "last"
+    m = re.fullmatch(r"(?:frame )?(-?\d+)", w)
+    if not m:
+        raise ValueError(f"{who}: \"where\" is first, last or a frame number, got {where!r}")
+    return int(m.group(1))
+
+
+def pin_slot(pin):
+    return int(pin["what"].split()[-1])
+
+
+def pin_words(pin):
+    w = pin["where"]
+    return f"{pin['what']} at " + (f"{w} frame" if isinstance(w, str) else f"frame {w}")
+
+
+def pins_by_shot(pins, n_shots):
+    """Which shot each of the run's pins lands on -> {shot index (0-based): [pin, ...]}. Pins that are off are
+    left out. A pin with no shot of its own: "first" is the first shot, "last" is the last shot; a frame number
+    needs the shot named when there is more than one."""
+    out = {}
+    for n, p in enumerate(read_pins(pins), 1):
+        if not p["on"]:
+            continue
+        k = p["shot"]
+        if k is None:
+            if n_shots == 1 or p["where"] == "first":
+                k = 1
+            elif p["where"] == "last":
+                k = n_shots
+            else:
+                raise ValueError(f"pin {n} ({pin_words(p)}): there are {n_shots} shots, so it has to say which "
+                                 "(\"shot\": 2), or go on that shot's storyboard line")
+        if k > n_shots:
+            raise ValueError(f"pin {n} ({pin_words(p)}): it is on shot {k} and there are {n_shots} shot(s)")
+        out.setdefault(k - 1, []).append(p)
+    return out
 
 
 def _fill_beat(prompt, beat):
@@ -213,9 +307,11 @@ def compose(prompt, beat, have, images, where, notes):
     return text.strip()
 
 
-def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=False, beat=""):
+def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=False, beat="", pins=None):
     """Everything the node was given -> {"pieces": timeline pieces, "solo": piece index or None, "notes": [...]}.
-    loaded = the picture slot numbers (1-9) that have a picture plugged in."""
+    loaded = the picture slot numbers (1-9) that have a picture plugged in.
+    pins = the run's own pins (see read_pins). Each lands on its shot, beside any that shot's line names; a pin
+    that says "ref": false takes its picture out of what that shot is handed as references."""
     sb = parse(storyboard)
     notes, images = sb["notes"], sb["images"]
     raw = sb["pieces"]
@@ -237,6 +333,8 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=Fa
         raise ValueError("storyboard: it ends on a bridge (~). A bridge needs a shot (>) after it to arrive at.")
     if not (prompt or "").strip() and not (beat or "").strip() and not any(p["text"] for p in raw) and not images:
         raise ValueError("there is nothing to send H3: the prompt box and the storyboard are both empty")
+
+    run_pins = pins_by_shot(pins, (len(raw) + 1) // 2)
 
     have = set(loaded)
     if sb["start"] is not None:
@@ -283,6 +381,14 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=Fa
         mine = set(have)
         if stand_in is not None:
             (mine.add if i == 0 else mine.discard)(stand_in)
+        my_pins = []
+        if p["kind"] == "shot":
+            my_pins = list(run_pins.get(i // 2, [])) + read_pins(p.get("pins"))
+            for g in my_pins:
+                if not g["ref"]:
+                    mine.discard(pin_slot(g))
+        elif p.get("pins"):
+            notes.append(f"{where}: a pin goes on a shot (>); on a bridge it does nothing")
         mine = sorted(mine)
         if len(mine) > 9:
             mine = mine[:9]
@@ -293,6 +399,8 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=Fa
                         + ["video"] * bool(has_video) + ["audio"] * bool(has_audio)}
         if not out["prompt"]:
             notes.append(f"{where} has no words (nothing after its marker and no prompt in the prompt box); H3 gets an empty prompt")
+        if my_pins:
+            out["pins"] = [{"what": g["what"], "where": g["where"]} for g in my_pins]
         if "frames" in p:
             out["frames"] = max(MIN_LEN, p["frames"])
         elif "seconds" in p:

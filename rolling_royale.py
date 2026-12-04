@@ -223,6 +223,16 @@ def apply_change(S, key, value, unets, loras, slots):
         # only H3's own readers are candidates (other models' encoders share words like int8), unless none are named so
         S["encoder"] = _match(value, [x for x in every if "h3" in x.lower()] or every, "text encoder")
         return
+    m = re.fullmatch(r"pin (\d+)", key)
+    if m:
+        i, n = int(m.group(1)) - 1, len(S.get("pins") or [])
+        if not 0 <= i < n:
+            raise ValueError(f"the node has {n} pin" + ("" if n == 1 else "s"))
+        if value.lower() in ("on", "off"):
+            S["pins"][i]["on"] = value.lower() == "on"
+        else:  # moved: first frame, last frame, frame 48
+            S["pins"][i]["where"], S["pins"][i]["on"] = storyboard_mod.read_where(value, f"pin {i + 1}"), True
+        return
     m = re.fullmatch(r"refmod (\S+?)(?: (look|voice))?", key)
     if m:
         rolling_refmods.change(S.get("refmods") or [], m.group(1), m.group(2), value)
@@ -605,6 +615,9 @@ def diff_lines(S, base):
         if float(S.get(key, own)) != float(base.get(key, own)):
             out.append(f"{word} {float(S.get(key, own)):g}")
     out += rolling_refmods.diff(S.get("refmods"), base.get("refmods"))
+    for i, (a, b) in enumerate(zip(S.get("pins") or [], base.get("pins") or []), 1):
+        if a != b:
+            out.append(f"pin {i} off" if not a["on"] else f"pin {i}: {storyboard_mod.pin_words(a)}")
     if S.get("refmod_pictures", "every 4th") != base.get("refmod_pictures", "every 4th"):
         out.append(f"encoder shown {S.get('refmod_pictures')} RefMod picture" + ("s" if S.get("refmod_pictures") == "all" else ""))
     if S.get("encoder", "") != base.get("encoder", ""):
@@ -743,6 +756,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     if "aspect" not in base:  # an older caller that still hands over a width and a height
         base.update({"aspect": "16:9 (Widescreen)", "mp": 0.4, "exact": [base.pop("width"), base.pop("height")]})
     base.setdefault("exact", None)
+    base["pins"] = storyboard_mod.read_pins(base.get("pins"))
     every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
     for l in base["loras"]:
         l["audio"] = _lora_audio(l.get("audio", 1.0) if every is None else every)
@@ -831,25 +845,30 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     def timeline_for(S, take_seed):
         p_text = place_words(fill_slots(prompt, S["slots"]))
         s_text = place_words(fill_slots(storyboard, S["slots"])).strip()
-        if s_text[:1] in ("[", "{"):
-            return s_text, p_text, None, []
+        if s_text[:1] in ("[", "{"):  # a timeline as data: the engine puts the pins on its shots
+            return s_text, p_text, None, [], S["pins"]
         built = storyboard_mod.build(s_text, p_text, shots, take_seed, loaded, ref_video is not None,
-                                     ref_audio is not None, "")
-        return {"pieces": built["pieces"]}, p_text, built["solo"], built["notes"]
+                                     ref_audio is not None, "", pins=S["pins"])
+        return {"pieces": built["pieces"]}, p_text, built["solo"], built["notes"], None
 
     k, k_n = _k()
     takes_total, est_total, rows = 0, 0.0, []
     for a in arms:
         S = a["S"]
-        tl, p_text, _, _ = timeline_for(S, seed)
+        tl, p_text, _, _, tl_pins = timeline_for(S, seed)
         pieces, _ = rolling_timeline.parse_timeline(tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
                                                     round(S["bridge_seconds"] * rolling_core.FPS))
+        try:  # a pin that can't be placed stops the run here, before anything renders
+            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded)
+        except ValueError as e:
+            raise ValueError(f"arm {a['n']} ({a['label']}): {e}")
         a["frames_list"] = [p["frames"] + (17 if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]
         a["est"] = _units(S, a["frames_list"]) * k + PIECE_OVERHEAD * len(pieces)
         takes_total += S["seeds"]
         est_total += a["est"] * S["seeds"]
         rows.append(f"  arm {a['n']}: {' | '.join(a['diff']) or 'baseline'}  -  {S['seeds']} seed(s), "
                     f"{len(pieces)} pieces, up to ~{_hms(a['est'])} a take")
+        rows += [f"    {x}" for x in a["pin_lines"]]
 
     # ---- order: baseline, then arms grouped by model + LoRA chain so each chain loads once
     order, chains = [arms[0]], [arms[0]["chain"]]
@@ -1060,7 +1079,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                           f"{torch.cuda.memory_allocated() / 2**30:.2f}, reserved {torch.cuda.memory_reserved() / 2**30:.2f}")
                 try:
                     model = with_shift(model_for(S), S)
-                    tl, p_text, solo, notes = timeline_for(S, take_seed)
+                    tl, p_text, solo, notes, tl_pins = timeline_for(S, take_seed)
                     frames, _, take_plan = rolling_timeline.run_timeline(
                         model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
                         round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
@@ -1070,7 +1089,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
                         solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
                         piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
-                        keystone=S["keystone"], same_seed=S.get("same_seed", False),
+                        keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
                         mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
                         stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
                         progress=on_progress)

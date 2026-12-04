@@ -71,6 +71,10 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
     i["upscale_megapixels"], i["upscale_steps"], i["upscale_denoise"] = float(S["upscale_mp"]), int(S["upscale_steps"]), float(S["upscale_denoise"])
     i["keystone"] = bool(S.get("keystone", False))
     i["same_seed"] = bool(S.get("same_seed", False))
+    if S.get("pins"):  # the take's own pins (an arm may have moved one or switched it off)
+        i["pins"] = json.dumps(S["pins"])
+    else:
+        i.pop("pins", None)
     # the place the old run was made in stays the place: its seed is pinned, since place_seed = -1 would follow
     # this take's own seed
     # a job saved before the node had these (12-02) doesn't carry them, and Comfy refuses a job with a box missing

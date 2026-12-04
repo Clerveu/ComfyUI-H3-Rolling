@@ -36,7 +36,7 @@ def parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames):
      "pieces": [{"kind": "shot"}, {"kind": "bridge", "seconds": 4, "beat": "she walks to the couch"},
                 {"kind": "shot", "prompt": "a whole prompt", "media": ["picture_1", "video"]}]}
 
-    Per piece, all optional: pin (a bridge only: mask or keyframe), frames or seconds, beat (goes where {beat} is in the shared prompt) or prompt
+    Per piece, all optional: pins (a shot only: pictures locked onto its frames, see plan_pins), pin (a bridge only: mask or keyframe), frames or seconds, beat (goes where {beat} is in the shared prompt) or prompt
     (a whole prompt of its own, may also use {beat}), media ("all" or a list of picture_N / video / audio),
     seed. The arguments are the run's defaults; a "defaults" block in the timeline overrides them.
     """
@@ -83,7 +83,7 @@ def parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames):
             raise ValueError(f"piece {i + 1}: pin must be \"mask\" or \"keyframe\", got {p.get('pin')!r}")
         out.append({"kind": kind, "frames": frames, "text": text.strip(), "media": p.get("media", media),
                     "seed": p.get("seed"), "pin": p.get("pin"), "final": bool(p.get("final")),
-                    "hold_set": p.get("hold") if kind == "bridge" else None})
+                    "hold_set": p.get("hold") if kind == "bridge" else None, "pins": p.get("pins")})
     if len(out) % 2 == 0:
         raise ValueError(f"{len(out)} pieces: they go shot, bridge, shot ... and must end on a shot, so the count is odd")
     return out, notes
@@ -143,6 +143,48 @@ def renumber_pictures(text, idx, n_pics, where):
         return f"<Picture {pos[n]}>"
 
     return re.sub(r"<Picture (\d+)>", sub, text)
+
+
+def plan_pins(pieces, run_pins, loaded):
+    """Pins: a picture locked onto one frame of a shot (H3's keyframe guide, Comfy's Add Guide node).
+
+    pieces: from parse_timeline; a shot may carry its own "pins". run_pins: the run's own list, for a timeline
+    that didn't come from the storyboard box (the box has already put the run's pins on its shots).
+    loaded: the picture slot numbers (1-9) with a picture plugged in.
+
+    Sets p["fpins"] on every piece: [{"slot", "frame", "ref", "words"}] in frame order, "frame" counted in the
+    shot as shown (0 = its first frame). Raises ValueError, before anything renders, for a picture that isn't
+    plugged in, a frame outside the shot, and two pins on one frame. Returns one plan line per pinned shot."""
+    from . import storyboard
+    n_shots = (len(pieces) + 1) // 2
+    extra = storyboard.pins_by_shot(run_pins, n_shots)
+    lines = []
+    for i, p in enumerate(pieces):
+        p["fpins"] = []
+        if i % 2:
+            if p.get("pins"):
+                raise ValueError(f"bridge {(i + 1) // 2}: a pin goes on a shot; a bridge is already held by its two shots")
+            continue
+        nm, ln, at = f"shot {i // 2 + 1}", p["frames"], {}
+        for g in extra.get(i // 2, []) + [x for x in storyboard.read_pins(p.get("pins")) if x["on"]]:
+            slot, w = storyboard.pin_slot(g), g["where"]
+            if slot not in loaded:
+                raise ValueError(f"{nm}: {storyboard.pin_words(g)}: nothing is plugged into picture_{slot}")
+            f = 0 if w == "first" else ln - 1 if w == "last" else w if w >= 0 else ln + w
+            if not 0 <= f < ln:
+                raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the shot is {ln} frames, 0 to {ln - 1}")
+            if f in at:
+                raise ValueError(f"{nm}: picture {at[f]} and picture {slot} are both pinned at frame {f}"
+                                 + (" (its first frame)" if f == 0 else " (its last frame)" if f == ln - 1 else "")
+                                 + "; a frame holds one picture")
+            at[f] = slot
+            p["fpins"].append({"slot": slot, "frame": f, "ref": g["ref"],
+                               "words": f"picture {slot} at " + ("the first frame" if f == 0 else f"the last frame ({f})"
+                                                                 if f == ln - 1 else f"frame {f}")})
+        p["fpins"].sort(key=lambda g: g["frame"])
+        if p["fpins"]:
+            lines.append(f"{nm} pins: " + ", ".join(g["words"] for g in p["fpins"]))
+    return lines
 
 
 def layout(pieces):
@@ -331,7 +373,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  frame_labels=False, pictures=(), ref_video=None, ref_audio=None, sampler=None, sigmas=None,
                  solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
-                 same_seed=False):
+                 same_seed=False, frame_pins=None):
+    # frame_pins: the run's pins (storyboard.read_pins has the form), for a timeline handed over as data. A
+    # timeline the storyboard box built already carries them on its shots, and gets None here. See plan_pins.
     # same_seed: every piece that has no seed of its own renders on the run's seed (no counting up per piece).
     # progress: a function handed a dict as the take moves along: once {"event": "pieces", "pieces": [...],
     # "upscale": bool} before anything renders, then {"piece": i, "stage": "lo" | "hi", "state": "rendering" |
@@ -365,7 +409,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     from comfy.ldm.minimax.model import FRAME_RESCALE
     from comfy_extras.nodes_audio import vae_decode_audio
     from comfy_extras.nodes_custom_sampler import Guider_Basic
-    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
+    from comfy_extras.nodes_minimax_h3 import MiniMaxH3AddGuide, MiniMaxH3ReferenceToVideo
 
     NT = comfy.nested_tensor.NestedTensor
     tag = "[H3 Rolling Timeline]"
@@ -374,6 +418,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     keystone = bool(lab.get("keystone", keystone))
     pieces, notes = parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames)
     notes = list(extra_notes) + notes
+    slot_at = [n + 1 for n, x in enumerate(pictures) if x is not None]  # loaded picture k is slot slot_at[k]
+    pin_lines = plan_pins(pieces, frame_pins, slot_at)
     P = len(pieces)
     N = (P + 1) // 2
     hold, drop = int(lab.get("hold_frames", hold[0])), int(lab.get("drop_tail", hold[1]))
@@ -440,6 +486,13 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     for i, p in enumerate(pieces):
         p["pics"], p["video"], p["audio"] = pick_media(p["media"], len(pics), ref_video is not None,
                                                        ref_audio is not None, name(i))
+        for g in p["fpins"]:
+            g["pic"] = slot_at.index(g["slot"])
+            if not g["ref"] and not p["final"] and g["pic"] in p["pics"]:  # pinned, and not also a reference
+                p["pics"].remove(g["pic"])
+        if p["fpins"] and keystone and i > 0 and not p["lead"] and p["fpins"][0]["frame"] == 0:
+            raise ValueError(f"{name(i)}: {p['fpins'][0]['words']} is where the keystone goes when there is no "
+                             "run-up; turn one of them off")
         if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
             p["text"] = renumber_pictures(p["text"], p["pics"], len(pics), name(i))
         p["still"] = i > 0 and "{still}" in p["text"]
@@ -512,7 +565,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             + (" | keystone: shot 1's first frame is locked into frame 0 of every later shot" if keystone and P > 1 else "")
             + (f" | same seed: every piece renders on seed {seed}" if same_seed and P > 1 else "")
             + (f" | upscale to {upscale_megapixels} MP with {up_model}, {upscale_steps} steps @ {upscale_denoise}"
-               if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows + ["  note: " + n for n in notes]))
+               if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
+                                                       + ["  " + x for x in pin_lines] + ["  note: " + n for n in notes]))
     print(f"{tag} {plan}")
 
     model_sampling = model.get_model_object("model_sampling")
@@ -577,6 +631,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             lo += ["refmods", mod_ids]
         if cond_tag:
             lo += ["cond", cond_tag]
+        if p["fpins"]:  # which frame of the render, and the picture itself; the size is in `common`
+            lo += ["pins", [[p["lead"] + g["frame"], pic_ids[g["pic"]]] for g in p["fpins"]]]
         if i % 2:
             lo += [pin_of(i), fps[i - 1][0], fps[i + 1][0]] + ([pieces[i + 1]["lead"]] if pieces[i + 1]["lead"] else [])
             if (p["hold"], p["drop"]) != (PIN, 0):
@@ -652,6 +708,16 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         # model onto the card happens before the first step ends, so it isn't in this number.
         timing["secs"] = (ticks[-1] - ticks[0]) * len(ticks) / (len(ticks) - 1) if len(ticks) > 1 else None
         return result.to(comfy.model_management.intermediate_device())
+
+    def guided(i, cond, samples):
+        """The shot's pins: each picture goes onto its frame as a keyframe guide, through Comfy's own Add Guide
+        node, in frame order. The guide is made at the size of the latent it is for, so the upscale pass gets
+        its own. Frames are counted in the render, which for a later shot starts with its run-up."""
+        p = pieces[i]
+        for g in p["fpins"]:
+            cond = MiniMaxH3AddGuide.execute(positive=cond, latent={"samples": samples}, vae=vae,
+                                             frame_idx=p["lead"] + g["frame"], image=pics[g["pic"]][:1]).args[0]
+        return cond
 
     def upscale(samples):
         video_lat, audio_lat = samples.unbind()
@@ -738,6 +804,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if lo is None:
             cond, latent = enc()
             tell(piece=i, stage="lo", state="rendering")
+            cond = guided(i, cond, latent["samples"])
             if keystone and i > 0:
                 start, mask = keyed(latent["samples"], first["lo"])
                 lo = sample(cond, start, sigmas, s_lo, mask)
@@ -757,11 +824,13 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             if hi is None:
                 cond, latent = enc()
                 tell(piece=i, stage="hi", state="rendering")
+                big = upscale(lo)
+                cond = guided(i, cond, big)
                 if keystone and i > 0:
-                    big, mask = keyed(upscale(lo), first["hi"])
+                    big, mask = keyed(big, first["hi"])
                     hi = sample(cond, big, up_sigmas, s_hi, mask)
                 else:
-                    hi = sample(cond, upscale(lo), up_sigmas, s_hi)
+                    hi = sample(cond, big, up_sigmas, s_hi)
                 keep(f_hi, hi)
                 fresh = True
                 _mark(f"{name(i)} upscale+polish")
@@ -1017,7 +1086,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     if report is not None:
         report.update({"frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
                        "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
-                                   "hold": p.get("hold")} for i, p in enumerate(pieces)]})
+                                   "hold": p.get("hold"),
+                                   "pins": [{"frame": g["frame"], "picture": g["slot"]} for g in p["fpins"]]}
+                                  for i, p in enumerate(pieces)]})
     return frames_out, final_audio, plan
 
 
