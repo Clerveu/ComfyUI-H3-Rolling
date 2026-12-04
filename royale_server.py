@@ -39,6 +39,51 @@ def _run_dir(request):
     return d
 
 
+_TYPES = {".mp4": "video/mp4", ".png": "image/png", ".json": "application/json"}
+
+
+async def _send_file(request, path, extra=None):
+    """Send a file in plain chunks, with byte ranges. Not aiohttp's FileResponse: on Windows that goes through
+    the system's sendfile, and video downloads were seen to hang with headers sent and no bytes (12-04)."""
+    size = os.path.getsize(path)
+    start, end, status = 0, size - 1, 200
+    rng = request.headers.get("Range", "")
+    m = re.match(r"bytes=(\d*)-(\d*)$", rng.strip())
+    if m and (m.group(1) or m.group(2)) and size:
+        if m.group(1):
+            start = int(m.group(1))
+            end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+        else:
+            start = max(0, size - int(m.group(2)))
+        if start > end or start >= size:
+            return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+        status = 206
+    length = end - start + 1 if size else 0
+    headers = {"Content-Type": _TYPES.get(os.path.splitext(path)[1].lower(), "application/octet-stream"),
+               "Accept-Ranges": "bytes", "Content-Length": str(length)}
+    if status == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    headers.update(extra or {})
+    resp = web.StreamResponse(status=status, headers=headers)
+    await resp.prepare(request)
+    if request.method == "HEAD" or not length:
+        return resp
+    try:
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = length
+            while left > 0:
+                chunk = f.read(min(262144, left))
+                if not chunk:
+                    break
+                await resp.write(chunk)
+                left -= len(chunk)
+        await resp.write_eof()
+    except (ConnectionError, asyncio.CancelledError, OSError):
+        pass  # the browser dropped the player; nothing to finish
+    return resp
+
+
 def register(routes):
     @routes.get("/h3royale")
     async def page(request):
@@ -92,8 +137,8 @@ def register(routes):
         if request.query.get("dl"):
             # ?dl=1: save it instead of playing it, named after the run so takes from different runs don't collide
             rid = request.match_info["run"]
-            return web.FileResponse(path, headers={"Content-Disposition": f'attachment; filename="royale_{rid}_{name}"'})
-        return web.FileResponse(path)
+            return await _send_file(request, path, {"Content-Disposition": f'attachment; filename="royale_{rid}_{name}"'})
+        return await _send_file(request, path)
 
     @routes.get("/h3royale/where")
     async def where(request):
