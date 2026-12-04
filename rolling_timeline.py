@@ -145,12 +145,14 @@ def renumber_pictures(text, idx, n_pics, where):
     return re.sub(r"<Picture (\d+)>", sub, text)
 
 
-def plan_pins(pieces, run_pins, loaded):
+def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0)):
     """Pins: a picture locked onto one frame of a shot (H3's keyframe guide, Comfy's Add Guide node).
 
     pieces: from parse_timeline; a shot may carry its own "pins". run_pins: the run's own list, for a timeline
     that didn't come from the storyboard box (the box has already put the run's pins on its shots).
     loaded: the picture slot numbers (1-9) with a picture plugged in.
+    hold: the run's (hold, drop) for bridges that don't set their own. A bridge with a drop draws the last
+    `drop` frames of the shot before it itself, so a pin there would be rendered and never shown: refused.
 
     Sets p["fpins"] on every piece: [{"slot", "frame", "ref", "words"}] in frame order, "frame" counted in the
     shot as shown (0 = its first frame). Raises ValueError, before anything renders, for a picture that isn't
@@ -166,6 +168,8 @@ def plan_pins(pieces, run_pins, loaded):
                 raise ValueError(f"bridge {(i + 1) // 2}: a pin goes on a shot; a bridge is already held by its two shots")
             continue
         nm, ln, at = f"shot {i // 2 + 1}", p["frames"], {}
+        nxt = pieces[i + 1] if i + 1 < len(pieces) else None
+        drop = 0 if nxt is None else int(nxt["drop"]) if "drop" in nxt else int((nxt.get("hold_set") or hold)[1])
         for g in extra.get(i // 2, []) + [x for x in storyboard.read_pins(p.get("pins")) if x["on"]]:
             slot, w = storyboard.pin_slot(g), g["where"]
             if slot not in loaded:
@@ -173,6 +177,10 @@ def plan_pins(pieces, run_pins, loaded):
             f = 0 if w == "first" else ln - 1 if w == "last" else w if w >= 0 else ln + w
             if not 0 <= f < ln:
                 raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the shot is {ln} frames, 0 to {ln - 1}")
+            if f >= ln - drop:
+                raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the bridge after this shot draws its last {drop} "
+                                 f"frames itself (hold 22), so a pin there would never be seen. Pin frame {ln - drop - 1} "
+                                 "or earlier, or use hold 5 on that bridge")
             if f in at:
                 raise ValueError(f"{nm}: picture {at[f]} and picture {slot} are both pinned at frame {f}"
                                  + (" (its first frame)" if f == 0 else " (its last frame)" if f == ln - 1 else "")
@@ -409,7 +417,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     from comfy.ldm.minimax.model import FRAME_RESCALE
     from comfy_extras.nodes_audio import vae_decode_audio
     from comfy_extras.nodes_custom_sampler import Guider_Basic
-    from comfy_extras.nodes_minimax_h3 import MiniMaxH3AddGuide, MiniMaxH3ReferenceToVideo
+    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
 
     NT = comfy.nested_tensor.NestedTensor
     tag = "[H3 Rolling Timeline]"
@@ -419,7 +427,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     pieces, notes = parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames)
     notes = list(extra_notes) + notes
     slot_at = [n + 1 for n, x in enumerate(pictures) if x is not None]  # loaded picture k is slot slot_at[k]
-    pin_lines = plan_pins(pieces, frame_pins, slot_at)
     P = len(pieces)
     N = (P + 1) // 2
     hold, drop = int(lab.get("hold_frames", hold[0])), int(lab.get("drop_tail", hold[1]))
@@ -434,6 +441,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if (h - 5) % 17 or h < 5 or d % 17 or d < 0:
             raise ValueError(f"bridge {(i + 1) // 2}: hold {h} / drop {d}: hold is 5, 22, 39 ... and drop is a multiple of 17")
         p["hold"], p["drop"] = h, d
+    pin_lines = plan_pins(pieces, frame_pins, slot_at)
     for i, p in enumerate(pieces):
         if i % 2:
             need, why = 2 * p["hold"] + p["drop"] + 5, f"holds {p['hold']} frames at each end" + (
@@ -490,9 +498,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             g["pic"] = slot_at.index(g["slot"])
             if not g["ref"] and not p["final"] and g["pic"] in p["pics"]:  # pinned, and not also a reference
                 p["pics"].remove(g["pic"])
-        if p["fpins"] and keystone and i > 0 and not p["lead"] and p["fpins"][0]["frame"] == 0:
-            raise ValueError(f"{name(i)}: {p['fpins'][0]['words']} is where the keystone goes when there is no "
-                             "run-up; turn one of them off")
         if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
             p["text"] = renumber_pictures(p["text"], p["pics"], len(pics), name(i))
         p["still"] = i > 0 and "{still}" in p["text"]
@@ -522,6 +527,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     if keystone and pieces[0]["gi"] != 0:
         keystone = False
         solo_line += "; the keystone needs shot 1 and was left out of this solo run"
+    for i, p in enumerate(pieces):
+        if p["fpins"] and keystone and p["gi"] > 0 and not p["lead"] and p["fpins"][0]["frame"] == 0:
+            raise ValueError(f"{name(i)}: {p['fpins'][0]['words']} is where the keystone goes when there is no "
+                             "run-up; turn one of them off")
     if keystone and P > 1 and not runup:
         notes.append("keystone with no run-up: every later shot opens on shot 1's first frame, in view")
 
@@ -714,6 +723,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         node, in frame order. The guide is made at the size of the latent it is for, so the upscale pass gets
         its own. Frames are counted in the render, which for a later shot starts with its run-up."""
         p = pieces[i]
+        if p["fpins"]:
+            from comfy_extras.nodes_minimax_h3 import MiniMaxH3AddGuide
         for g in p["fpins"]:
             cond = MiniMaxH3AddGuide.execute(positive=cond, latent={"samples": samples}, vae=vae,
                                              frame_idx=p["lead"] + g["frame"], image=pics[g["pic"]][:1]).args[0]

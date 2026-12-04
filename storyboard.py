@@ -16,7 +16,7 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      take 2          another roll of this piece (a different seed); take 1 is the normal one
      seed 5001       this exact seed for this piece
      solo            render only this piece (a bridge brings its two shots)
-   On a shot only:
+   On a shot only (the wording of these three is provisional):
      pin image 3 first       lock picture_3 onto this shot's first frame
      pin image 3 last        ... its last frame
      pin image 3 frame 48    ... its frame 48 (the shot's first frame is 0; -1 is the last)
@@ -148,7 +148,8 @@ def read_pins(pins):
     what: "picture 3", "picture_3", "image 3" or 3. where: "first", "last", "first frame", "last frame",
     "frame 48", "48" or 48. ref: the pinned picture is also handed over as a reference picture (default yes).
     on: False = this pin is left out (an arm switched it off); it keeps its place in the list.
-    shot: which shot of a storyboard; None = the first shot for "first", the last shot for "last"."""
+    shot: which shot of a storyboard; None = the last shot for "last" (the video's last frame), the first shot
+    for anything else."""
     import json
     if pins is None or pins == "":
         return []
@@ -171,8 +172,11 @@ def read_pins(pins):
         shot = p.get("shot")
         if shot is not None and (isinstance(shot, bool) or not isinstance(shot, int) or shot < 1):
             raise ValueError(f"pin {n}: \"shot\" is a shot number, 1 or more, got {shot!r}")
+        for k in ("ref", "on"):
+            if not isinstance(p.get(k, True), bool):
+                raise ValueError(f"pin {n}: \"{k}\" is true or false, got {p[k]!r}")
         out.append({"what": f"picture {int(m.group(1))}", "where": read_where(p["where"], f"pin {n}"),
-                    "ref": bool(p.get("ref", True)), "on": bool(p.get("on", True)), "shot": shot})
+                    "ref": p.get("ref", True), "on": p.get("on", True), "shot": shot})
     return out
 
 
@@ -204,21 +208,15 @@ def pin_words(pin):
 
 def pins_by_shot(pins, n_shots):
     """Which shot each of the run's pins lands on -> {shot index (0-based): [pin, ...]}. Pins that are off are
-    left out. A pin with no shot of its own: "first" is the first shot, "last" is the last shot; a frame number
-    needs the shot named when there is more than one."""
+    left out. A pin with no shot of its own: "last" is the last shot (the last frame of the video), anything
+    else is on the first shot."""
     out = {}
     for n, p in enumerate(read_pins(pins), 1):
         if not p["on"]:
             continue
         k = p["shot"]
         if k is None:
-            if n_shots == 1 or p["where"] == "first":
-                k = 1
-            elif p["where"] == "last":
-                k = n_shots
-            else:
-                raise ValueError(f"pin {n} ({pin_words(p)}): there are {n_shots} shots, so it has to say which "
-                                 "(\"shot\": 2), or go on that shot's storyboard line")
+            k = n_shots if p["where"] == "last" else 1
         if k > n_shots:
             raise ValueError(f"pin {n} ({pin_words(p)}): it is on shot {k} and there are {n_shots} shot(s)")
         out.setdefault(k - 1, []).append(p)

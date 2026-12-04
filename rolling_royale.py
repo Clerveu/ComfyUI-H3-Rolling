@@ -855,11 +855,11 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     takes_total, est_total, rows = 0, 0.0, []
     for a in arms:
         S = a["S"]
-        tl, p_text, _, _, tl_pins = timeline_for(S, seed)
-        pieces, _ = rolling_timeline.parse_timeline(tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
-                                                    round(S["bridge_seconds"] * rolling_core.FPS))
         try:  # a pin that can't be placed stops the run here, before anything renders
-            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded)
+            tl, p_text, _, _, tl_pins = timeline_for(S, seed)
+            pieces, _ = rolling_timeline.parse_timeline(tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
+                                                        round(S["bridge_seconds"] * rolling_core.FPS))
+            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded, HOLDS[S["hold"]])
         except ValueError as e:
             raise ValueError(f"arm {a['n']} ({a['label']}): {e}")
         a["frames_list"] = [p["frames"] + (17 if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]
