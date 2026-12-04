@@ -373,15 +373,80 @@ def cache_put(fp, v, a, budget=8 * 2**30):
         os.remove(f)
 
 
+# ---------------------------------------------------------------- sound
+# One setting, `audio`, says what a take's sound is and what the sound wired into ref_audio is for:
+#   generate    H3 makes the sound. A wired sound isn't used.
+#   silent      the same pieces as generate, with no sound in the file. Nothing renders again.
+#   reference   the wired sound is a voice to imitate (<Audio 1> in the prompt); it isn't copied.
+#   source      the wired sound is the reference video's own soundtrack: each piece gets the stretch that goes with
+#               its stretch of the video, paired with it.
+#   copy        the wired sound is the take's sound. Each piece gets its stretch of it (the sound starts at the
+#               video's first frame), VAE-encoded into its audio latent and locked, so the sampler keeps it and
+#               draws the picture to fit. This is Seed Hunter's "<Audio 1> is Forced" group, through the same two
+#               core nodes. The stretch is also the piece's <Audio 1> reference unless its media leaves audio out.
+#               Where the sound has run out, H3 makes the rest.
+
+AUDIO_MODES = ("generate", "silent", "reference", "source", "copy")
+SOUND_MIN = 0.25  # seconds: a shorter leftover of the sound isn't worth encoding and is treated as its end
+
+
+def read_audio(value):
+    v = str(value or "generate").strip().lower()
+    if v not in AUDIO_MODES:
+        raise ValueError(f"audio is one of {' | '.join(AUDIO_MODES)}, not \"{value}\"")
+    return v
+
+
+def audio_setting(audio, soundtrack, has_sound):
+    """The node's setting. `audio` (a job / API input) wins. Until the node has its own box for it, the old
+    soundtrack box stands in: silent is silent, and generated means reference when a sound is wired."""
+    if audio not in (None, ""):
+        return read_audio(audio)
+    if str(soundtrack).lower() == "silent":
+        return "silent"
+    return "reference" if has_sound else "generate"
+
+
+def check_audio(mode, has_sound, has_video):
+    if mode in ("reference", "source", "copy") and not has_sound:
+        raise ValueError(f"audio = {mode} needs a sound wired into ref_audio")
+    if mode == "source" and not has_video:
+        raise ValueError("audio = source is the reference video's own soundtrack, and no ref_video is wired")
+
+
+def sound_ref(mode, has_sound):
+    """Is the wired sound handed to the pieces as <Audio 1>?"""
+    return bool(has_sound) and mode in ("reference", "copy")
+
+
+def sound_slice(sound, f0, n, loop_frames=None):
+    """The sound from video frame f0, n frames long, as an AUDIO dict. loop_frames: the sound is read as exactly
+    that long and looping, the way the reference video it belongs to is. Without it the sound simply ends:
+    a stretch that starts after the end (or with under SOUND_MIN of it left) is None, one that runs past the end
+    comes back shorter."""
+    wf, sr = sound["waveform"], sound["sample_rate"]
+    s0, s1 = round(f0 / FPS * sr), round((f0 + n) / FPS * sr)
+    if loop_frames:
+        L = round(loop_frames / FPS * sr)
+        wf = wf[..., :L]
+        if wf.shape[-1] < L:
+            wf = torch.nn.functional.pad(wf, (0, L - wf.shape[-1]))
+        return {"waveform": wf[..., torch.arange(s0, s1) % L].clone(), "sample_rate": sr}
+    if wf.shape[-1] - s0 < SOUND_MIN * sr:
+        return None
+    return {"waveform": wf[..., s0:s1].clone(), "sample_rate": sr}
+
+
 # ---------------------------------------------------------------- the run
 
 def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frames, bridge_frames, width, height,
-                 steps, sampler_name, scheduler, seed, ref_image_size, pin_mode="mask", soundtrack="generated",
+                 steps, sampler_name, scheduler, seed, ref_image_size, pin_mode="mask", audio="generate",
                  upscale_pass=False, upscale_megapixels=1.5, upscale_steps=2, upscale_denoise=0.4,
                  frame_labels=False, pictures=(), ref_video=None, ref_audio=None, sampler=None, sigmas=None,
                  solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None):
+    # audio: generate | silent | reference | source | copy. What ref_audio is for; see "sound" above.
     # frame_pins: the run's pins (storyboard.read_pins has the form), for a timeline handed over as data. A
     # timeline the storyboard box built already carries them on its shots, and gets None here. See plan_pins.
     # same_seed: every piece that has no seed of its own renders on the run's seed (no counting up per piece).
@@ -415,17 +480,22 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     import node_helpers
     import nodes
     from comfy.ldm.minimax.model import FRAME_RESCALE
-    from comfy_extras.nodes_audio import vae_decode_audio
+    from comfy_extras.nodes_audio import VAEEncodeAudio, vae_decode_audio
     from comfy_extras.nodes_custom_sampler import Guider_Basic
     from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
 
     NT = comfy.nested_tensor.NestedTensor
     tag = "[H3 Rolling Timeline]"
     lab = _lab()
+    audio = read_audio(audio)
+    check_audio(audio, ref_audio is not None, ref_video is not None)
+    as_ref = sound_ref(audio, ref_audio is not None)
     pin_mode = lab.get("pin_mode", pin_mode)
     keystone = bool(lab.get("keystone", keystone))
     pieces, notes = parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames)
     notes = list(extra_notes) + notes
+    if ref_audio is not None and audio in ("generate", "silent"):
+        notes.append(f"audio = {audio}: the sound wired into ref_audio isn't used")
     slot_at = [n + 1 for n, x in enumerate(pictures) if x is not None]  # loaded picture k is slot slot_at[k]
     P = len(pieces)
     N = (P + 1) // 2
@@ -479,6 +549,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         # each piece gets the frames that fall where it sits (its run-up included). A looping motion
         # reference (a run cycle) then drives every piece at one pace and in step with its neighbours.
         p["vstart"] = (starts[i] - p["lead"]) % ref_video.shape[0] if ref_video is not None else 0
+        # copy: the sound runs along the timeline from its first frame, so a piece's stretch starts where its
+        # render does (a later shot's run-up included) and joins line up with the neighbours' stretches
+        p["astart"] = starts[i] - p["lead"]
+        p["snd"] = sound_slice(ref_audio, p["astart"], p["render"]) if audio == "copy" else None
 
     def name(i):
         return pieces[i]["name"]
@@ -492,8 +566,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     pics = [p for p in pictures if p is not None]
     for i, p in enumerate(pieces):
-        p["pics"], p["video"], p["audio"] = pick_media(p["media"], len(pics), ref_video is not None,
-                                                       ref_audio is not None, name(i))
+        p["pics"], p["video"], p["audio"] = pick_media(p["media"], len(pics), ref_video is not None, as_ref, name(i))
+        if audio == "copy" and p["snd"] is None:
+            p["audio"] = False  # the sound has run out before this piece: nothing to hold, nothing to refer to
         for g in p["fpins"]:
             g["pic"] = slot_at.index(g["slot"])
             if not g["ref"] and not p["final"] and g["pic"] in p["pics"]:  # pinned, and not also a reference
@@ -523,7 +598,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     refmod_encoder = rolling_refmods.encoder() if mods is not None else None
     if mods:
         notes.append("RefMods, with all the media: " + "; ".join(
-            rolling_refmods.tags(mods, len(pics), ref_video is not None, ref_audio is not None)))
+            rolling_refmods.tags(mods, len(pics), ref_video is not None, as_ref)))
     if keystone and pieces[0]["gi"] != 0:
         keystone = False
         solo_line += "; the keystone needs shot 1 and was left out of this solo run"
@@ -558,6 +633,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if p["media"] not in (None, "all"):
             got = [f"picture_{j + 1}" for j in p["pics"]] + ["video"] * p["video"] + ["audio"] * p["audio"]
             row += f" | media: {', '.join(got) or 'none'}"
+        if audio == "copy" and (p["snd"] is None or p["snd"]["waveform"].shape[-1] < round(p["render"] / FPS * ref_audio["sample_rate"]) - 1):
+            row += " | the sound " + ("has ended: H3 makes this piece's" if p["snd"] is None else
+                                      f"ends {p['snd']['waveform'].shape[-1] / ref_audio['sample_rate']:.2f}s into this piece: H3 makes the rest")
         if p["seed"] is not None:
             row += f" | seed {p['seed']}"
         rows.append(row)
@@ -573,6 +651,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                if use_still else "")
             + (" | keystone: shot 1's first frame is locked into frame 0 of every later shot" if keystone and P > 1 else "")
             + (f" | same seed: every piece renders on seed {seed}" if same_seed and P > 1 else "")
+            + {"generate": "", "silent": " | audio silent: the pieces are the ones generate makes, and the file has no sound",
+               "reference": " | audio reference: the wired sound is <Audio 1>, a voice to imitate",
+               "source": " | audio source: each piece gets the reference video's own sound for its stretch of the video",
+               "copy": " | audio copy: the wired sound is held from the first frame and the picture is drawn to fit it"}[audio]
             + (f" | upscale to {upscale_megapixels} MP with {up_model}, {upscale_steps} steps @ {upscale_denoise}"
                if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
                                                        + ["  " + x for x in pin_lines] + ["  note: " + n for n in notes]))
@@ -640,6 +722,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             lo += ["refmods", mod_ids]
         if cond_tag:
             lo += ["cond", cond_tag]
+        if audio == "copy" and p["snd"] is not None:  # the sound itself and which stretch of it this piece holds
+            lo += ["copy", aud_id, p["astart"]]
+        elif audio == "source" and p["video"]:  # the stretch is the video's, already above
+            lo += ["source", aud_id]
         if p["fpins"]:  # which frame of the render, and the picture itself; the size is in `common`
             lo += ["pins", [[p["lead"] + g["frame"], pic_ids[g["pic"]]] for g in p["fpins"]]]
         if i % 2:
@@ -681,13 +767,17 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             images = images + [still]
             still_tag = f"<Picture {len(images)}>"
         video = (ref_video[[(p["vstart"] + t) % ref_video.shape[0] for t in range(p["render"])]] if p["video"] else None)
+        voice = (p["snd"] if audio == "copy" else ref_audio) if p["audio"] else None
+        track = (sound_slice(ref_audio, p["vstart"], p["render"], ref_video.shape[0])
+                 if audio == "source" and video is not None else None)
         if refmod_encoder is not None:
             cond, ref_map, latent = refmod_encoder.encode(
                 clip, with_still(p["text"], still_tag), width=w, height=h, length=p["render"],
                 ref_image_size=ref_image_size, mods=list(mods), vae=vae, audio_vae=audio_vae,
                 stack_pictures="all" if stack_pictures == "all" else "every 4th",
-                references={"pictures": images, "videos": [video] if video is not None else [], "video_audios": [],
-                            "audios": [ref_audio] if p["audio"] else []})
+                references={"pictures": images, "videos": [video] if video is not None else [],
+                            "video_audios": [track] if track is not None else [],
+                            "audios": [voice] if voice is not None else []})
             if not p.get("map_shown"):
                 p["map_shown"] = True
                 print(f"{tag} {p['name']} reads its references as: " + " | ".join(ref_map.splitlines()))
@@ -697,7 +787,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             ref_image_size=ref_image_size, vae=vae, audio_vae=audio_vae,
             ref_images={f"ref_image_{j + 1}": im for j, im in enumerate(images)} or None,
             ref_videos={"ref_video_1": video} if video is not None else None,
-            ref_audios={"ref_audio_1": ref_audio} if p["audio"] else None)
+            ref_video_audios={"ref_video_audio_1": track} if track is not None else None,
+            ref_audios={"ref_audio_1": voice} if voice is not None else None)
         return out.args
 
     def sample(cond, latent_samples, sig, noise_seed, mask=None):
@@ -729,6 +820,26 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             cond = MiniMaxH3AddGuide.execute(positive=cond, latent={"samples": samples}, vae=vae,
                                              frame_idx=p["lead"] + g["frame"], image=pics[g["pic"]][:1]).args[0]
         return cond
+
+    def sounded(i, samples, mask=None):
+        """audio = copy: the piece's stretch of the sound, VAE-encoded, replaces the audio stream of its starting
+        latent and is masked 0, so the sampler keeps it. Comfy's own VAE Encode Audio and Concat AV Latent do the
+        work (Seed Hunter's forced-audio group); Concat trims a stretch that is too long and leaves the tail of a
+        short one free for H3 to fill. Whatever mask the picture already has (a bridge's held frames, the
+        keystone) is kept. On a bridge this takes the place of the neighbours' held sound: it is the same sound.
+        Done again for the upscale pass, which would otherwise re-make the sound."""
+        p = pieces[i]
+        if audio != "copy" or p["snd"] is None:
+            return samples, mask
+        if "snd_lat" not in p:
+            p["snd_lat"] = VAEEncodeAudio.execute(vae=audio_vae, audio=p["snd"]).args[0]["samples"]
+        from comfy_extras.nodes_lt import LTXVConcatAVLatent
+        src = {"samples": samples}
+        if mask is not None:
+            src["noise_mask"] = mask
+        z = p["snd_lat"]
+        out = LTXVConcatAVLatent.execute(video_latent=src, audio_latent={"samples": z, "noise_mask": torch.zeros_like(z)}).args[0]
+        return out["samples"], out["noise_mask"]
 
     def upscale(samples):
         video_lat, audio_lat = samples.unbind()
@@ -816,11 +927,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             cond, latent = enc()
             tell(piece=i, stage="lo", state="rendering")
             cond = guided(i, cond, latent["samples"])
-            if keystone and i > 0:
-                start, mask = keyed(latent["samples"], first["lo"])
-                lo = sample(cond, start, sigmas, s_lo, mask)
-            else:
-                lo = sample(cond, latent["samples"], sigmas, s_lo)
+            start, mask = keyed(latent["samples"], first["lo"]) if keystone and i > 0 else (latent["samples"], None)
+            start, mask = sounded(i, start, mask)
+            lo = sample(cond, start, sigmas, s_lo, mask)
             keep(f_lo, lo)
             fresh = fresh_lo = True
             _mark(f"{name(i)} sample")
@@ -837,11 +946,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 tell(piece=i, stage="hi", state="rendering")
                 big = upscale(lo)
                 cond = guided(i, cond, big)
-                if keystone and i > 0:
-                    big, mask = keyed(big, first["hi"])
-                    hi = sample(cond, big, up_sigmas, s_hi, mask)
-                else:
-                    hi = sample(cond, big, up_sigmas, s_hi)
+                big, mask = keyed(big, first["hi"]) if keystone and i > 0 else (big, None)
+                big, mask = sounded(i, big, mask)
+                hi = sample(cond, big, up_sigmas, s_hi, mask)
                 keep(f_hi, hi)
                 fresh = True
                 _mark(f"{name(i)} upscale+polish")
@@ -861,11 +968,12 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             cond, latent = enc()
             tell(piece=i, stage="lo", state="rendering")
             if masked:
-                start, mask = held(latent["samples"], a["lo"], a["rlen"], b["lo"], bl, b["lead"], hd)
+                start, mask = sounded(i, *held(latent["samples"], a["lo"], a["rlen"], b["lo"], bl, b["lead"], hd))
                 lo = sample(cond, start, sigmas, s_lo, mask)
             else:
                 at = latent["samples"].unbind()[1].shape[-1]
-                lo = sample(pins(cond, a["lo"], a["rlen"], b["lo"], bl, at, b["lead"]), latent["samples"], sigmas, s_lo)
+                start, mask = sounded(i, latent["samples"])
+                lo = sample(pins(cond, a["lo"], a["rlen"], b["lo"], bl, at, b["lead"]), start, sigmas, s_lo, mask)
             keep(f_lo, lo)
             fresh = fresh_lo = True
             _mark(f"{name(i)} sample")
@@ -882,11 +990,12 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 tell(piece=i, stage="hi", state="rendering")
                 big = upscale(lo)
                 if masked:
-                    big, mask = held(big, a["hi"], a["rlen"], b["hi"], bl, b["lead"], hd)
+                    big, mask = sounded(i, *held(big, a["hi"], a["rlen"], b["hi"], bl, b["lead"], hd))
                     hi = sample(cond, big, up_sigmas, s_hi, mask)
                 else:
                     at = latent["samples"].unbind()[1].shape[-1]
-                    hi = sample(pins(cond, a["hi"], a["rlen"], b["hi"], bl, at, b["lead"]), big, up_sigmas, s_hi)
+                    big, mask = sounded(i, big)
+                    hi = sample(pins(cond, a["hi"], a["rlen"], b["hi"], bl, at, b["lead"]), big, up_sigmas, s_hi, mask)
                 keep(f_hi, hi)
                 fresh = True
                 _mark(f"{name(i)} upscale+polish")
@@ -1052,7 +1161,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         p = pieces[i]
         if use_cache and cached(i):
             continue
-        key = (p["text"], p["render"], tuple(p["pics"]), p["vstart"] if p["video"] else None, p["audio"])
+        key = (p["text"], p["render"], tuple(p["pics"]), p["vstart"] if p["video"] else None, p["audio"],
+               p["astart"] if audio == "copy" and p["audio"] else None)
         if key not in seen:  # pieces with the same words, length and media (the same stretch of the video) share one encode
             seen[key] = encode(p, still)
             _mark(f"encode piece {i + 1}/{P}")
@@ -1083,7 +1193,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         del br
 
     settle(F)
-    final_audio = None if soundtrack == "silent" else {"waveform": st["audio"], "sample_rate": st["sr"]}
+    final_audio = None if audio == "silent" else {"waveform": st["audio"], "sample_rate": st["sr"]}
     frames_out = st["sink"].finish(final_audio)
     if st["sink"].path:
         plan += f"\n  full video: {st['sink'].path}"
@@ -1095,7 +1205,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         plan += "\n  " + line
         print(f"{tag} {line}")
     if report is not None:
-        report.update({"frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
+        report.update({"audio": audio, "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
                        "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
                                    "hold": p.get("hold"),
                                    "pins": [{"frame": g["frame"], "picture": g["slot"]} for g in p["fpins"]]}
@@ -1141,7 +1251,7 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
         t0 = time.time()
         out, _, _ = run_timeline(
             model, clip, vae, audio_vae, {"pieces": [{"kind": "shot", "frames": frames, "prompt": words}]}, words, "",
-            frames, frames, w, h, steps, sampler_name, scheduler, int(seed), ref_image_size, soundtrack="silent",
+            frames, frames, w, h, steps, sampler_name, scheduler, int(seed), ref_image_size, audio="silent",
             pictures=list(pictures), sampler=sampler, sigmas=sigmas, keystone=False, mods=mods,
             stack_pictures=stack_pictures, cond_tag=cond_tag)
         if out.shape[0] != frames:
