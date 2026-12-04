@@ -723,7 +723,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if cond_tag:
             lo += ["cond", cond_tag]
         if audio == "copy" and p["snd"] is not None:  # the sound itself and which stretch of it this piece holds
-            lo += ["copy", aud_id, p["astart"]]
+            lo += ["copy", aud_id, p["astart"], "whole latents"]
         elif audio == "source" and p["video"]:  # the stretch is the video's, already above
             lo += ["source", aud_id]
         if p["fpins"]:  # which frame of the render, and the picture itself; the size is in `common`
@@ -832,7 +832,22 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if audio != "copy" or p["snd"] is None:
             return samples, mask
         if "snd_lat" not in p:
-            p["snd_lat"] = VAEEncodeAudio.execute(vae=audio_vae, audio=p["snd"]).args[0]["samples"]
+            # Comfy's VAE encode crops whatever isn't a whole number of latents (800 samples at 32 kHz) off BOTH
+            # ends of what it is given, so a stretch of an odd length would lose up to 12 ms from its front and
+            # play that much early (measured: a 56-frame shot, 4.2 ms). So the stretch is brought to the VAE's
+            # rate here and made a whole number of latents long: with the sound that follows it where there is
+            # some, with silence where the sound has ended. Concat trims the extra latent.
+            import comfy.audio
+            rate = int(getattr(audio_vae, "audio_sample_rate", 32000))
+            hop = int(getattr(audio_vae, "downscale_ratio", 800))
+            more = sound_slice(ref_audio, p["astart"], p["render"] + math.ceil(hop / rate * FPS) + 1)
+            wf, sr = more["waveform"], more["sample_rate"]
+            if sr != rate:
+                wf = comfy.audio.resample(wf, sr, rate)
+            wf = wf[..., :-(-round(p["render"] / FPS * rate) // hop) * hop]
+            if wf.shape[-1] % hop:
+                wf = torch.nn.functional.pad(wf, (0, hop - wf.shape[-1] % hop))
+            p["snd_lat"] = VAEEncodeAudio.execute(vae=audio_vae, audio={"waveform": wf, "sample_rate": rate}).args[0]["samples"]
         from comfy_extras.nodes_lt import LTXVConcatAVLatent
         src = {"samples": samples}
         if mask is not None:
