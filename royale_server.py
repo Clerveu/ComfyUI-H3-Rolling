@@ -162,7 +162,7 @@ def register(routes):
             body = await request.json()
             with open(os.path.join(d, "royale.json"), "rb") as f:
                 man = json.loads(f.read())
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return fail("couldn't read the request or this run's royale.json")
         if not isinstance(body, dict) or not isinstance(man, dict):
             return fail("the request and this run's royale.json both have to be JSON objects")
@@ -172,9 +172,13 @@ def register(routes):
         except (OSError, ValueError):
             return fail("This run has no saved job, so a new render can't be started from it. Runs made from now on have one.", 409)
         try:
-            graph, extra = royale_jobs.build_job(job, man, int(body.get("arm", -1)), int(body.get("take", -1)),
+            arm_n, take_i = int(body.get("arm", -1)), int(body.get("take", -1))
+        except (ValueError, TypeError, OverflowError):
+            return fail("arm and take have to be whole numbers")
+        try:
+            graph, extra = royale_jobs.build_job(job, man, arm_n, take_i,
                                                  body.get("what"), body.get("arms", ""), body.get("mode", "run"))
-        except (ValueError, KeyError, TypeError, AttributeError) as e:
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e:
             return fail(str(e) if isinstance(e, ValueError) else f"this run's saved job or royale.json isn't in the shape expected ({type(e).__name__}: {e})")
         url = f"http://127.0.0.1:{request.url.port or 8188}/prompt"
         try:
@@ -202,11 +206,11 @@ def register(routes):
         d = _run_dir(request)
         try:
             data = await request.json()
-        except ValueError:
-            raise web.HTTPBadRequest()
+        except (ValueError, RecursionError):
+            return web.json_response({"error": "the ratings weren't readable JSON"}, status=400)
         if not isinstance(data, dict) or len(json.dumps(data)) > 200000:
-            raise web.HTTPBadRequest()
-        tmp = os.path.join(d, "votes.json.tmp")
+            return web.json_response({"error": "the ratings have to be one JSON object under 200 KB"}, status=400)
+        tmp = os.path.join(d, f"votes.json.{os.getpid()}.{id(request)}.tmp")  # its own name: two saves at once don't share one
         landed = False
         try:
             with open(tmp, "w", encoding="utf-8") as f:
@@ -227,5 +231,5 @@ def register(routes):
                 except OSError:
                     pass
         if not landed:
-            raise web.HTTPServiceUnavailable()
+            return web.json_response({"error": "couldn't save the ratings (votes.json is held open or the folder can't be written)"}, status=503)
         return web.json_response({"ok": True})

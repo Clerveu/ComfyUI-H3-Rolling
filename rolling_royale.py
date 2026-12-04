@@ -631,8 +631,8 @@ def _k():
         with open(_timing_file(), encoding="utf-8") as f:
             ks = json.load(f)["k"][-20:]
         if ks:
-            return statistics.median(ks), len(ks)
-    except (OSError, ValueError, KeyError):
+            return float(statistics.median(ks)), len(ks)
+    except (OSError, ValueError, KeyError, TypeError):  # a timing file of any odd shape just means the default
         pass
     return K_DEFAULT, 0
 
