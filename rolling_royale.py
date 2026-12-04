@@ -896,13 +896,13 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         loaded_n = sum(1 for p in pictures if p is not None)
         plan += "\n  RefMods (baseline, with all the media): " + ("; ".join(rolling_refmods.tags(
             rolling_refmods.rows(mod_groups, base["refmods"]), loaded_n, ref_video is not None,
-            rolling_timeline.sound_ref(base["audio"], ref_audio is not None)))
+            rolling_timeline.sound_tagged(base["audio"], ref_audio is not None, ref_video is not None)))
             or "all switched off")
     if base["audio"] != "generate" or any(a["S"]["audio"] != "generate" for a in arms):
         plan += "\n  audio (baseline): " + {
             "generate": "generate", "silent": "silent: the pieces generate makes, and no sound in the file",
             "reference": "reference: the wired sound is a voice to imitate",
-            "source": "source: the reference video's own sound, paired with it",
+            "source": "source: the reference video's own sound, paired with it; it is <Audio 1>",
             "copy": "copy: the wired sound is held and the picture is drawn to fit it"}[base["audio"]]
         if ref_audio is not None and any(a["S"]["audio"] in ("generate", "silent") for a in arms):
             plan += "\n  note: an arm on audio generate or silent doesn't use the sound wired into ref_audio"

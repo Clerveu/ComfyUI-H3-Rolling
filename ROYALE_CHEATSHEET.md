@@ -65,7 +65,7 @@ audio = generate | copy | reference | source | silent
     copy         the wired sound IS the take's sound, from the first frame. It is held and the picture is drawn to fit it.
                  A sound shorter than the video: H3 makes the rest.
     reference    the wired sound is <Audio 1>, a voice to imitate. Not copied.
-    source       the wired sound is the reference video's own soundtrack, handed over with it.
+    source       the wired sound is the reference video's own soundtrack, handed over with it. It is <Audio 1>.
     silent       the pieces generate makes, with no sound in the file. Renders nothing new.
 
 steps = 6 | 10 | 16

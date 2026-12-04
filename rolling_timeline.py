@@ -391,7 +391,7 @@ SOUND_MIN = 0.25  # seconds: a shorter leftover of the sound isn't worth encodin
 
 
 def read_audio(value):
-    v = str(value or "generate").strip().lower()
+    v = "generate" if value is None else str(value).strip().lower()
     if v not in AUDIO_MODES:
         raise ValueError(f"audio is one of {' | '.join(AUDIO_MODES)}, not \"{value}\"")
     return v
@@ -415,8 +415,15 @@ def check_audio(mode, has_sound, has_video):
 
 
 def sound_ref(mode, has_sound):
-    """Is the wired sound handed to the pieces as <Audio 1>?"""
+    """Is the wired sound handed to the pieces as a reference of its own?"""
     return bool(has_sound) and mode in ("reference", "copy")
+
+
+def sound_tagged(mode, has_sound, has_video):
+    """Does the wired sound take <Audio 1> in the prompt? As a reference of its own it does, and so does a
+    reference video's soundtrack: Comfy gives it an <Audio> label of its own, ahead of the video's. RefMod
+    voices are numbered after it."""
+    return sound_ref(mode, has_sound) or (mode == "source" and bool(has_sound) and bool(has_video))
 
 
 def sound_slice(sound, f0, n, loop_frames=None):
@@ -424,7 +431,7 @@ def sound_slice(sound, f0, n, loop_frames=None):
     that long and looping, the way the reference video it belongs to is. Without it the sound simply ends:
     a stretch that starts after the end (or with under SOUND_MIN of it left) is None, one that runs past the end
     comes back shorter."""
-    wf, sr = sound["waveform"], sound["sample_rate"]
+    wf, sr = sound["waveform"][:1], sound["sample_rate"]  # one sound, as Comfy's own reference encode takes it
     s0, s1 = round(f0 / FPS * sr), round((f0 + n) / FPS * sr)
     if loop_frames:
         L = round(loop_frames / FPS * sr)
@@ -566,7 +573,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     pics = [p for p in pictures if p is not None]
     for i, p in enumerate(pieces):
-        p["pics"], p["video"], p["audio"] = pick_media(p["media"], len(pics), ref_video is not None, as_ref, name(i))
+        p["pics"], p["video"], p["audio"] = pick_media(p["media"], len(pics), ref_video is not None,
+                                                       ref_audio is not None, name(i))
+        # a media list may name the audio whatever the mode is; it is a reference only when the mode makes it one
+        p["audio"] = p["audio"] and as_ref
         if audio == "copy" and p["snd"] is None:
             p["audio"] = False  # the sound has run out before this piece: nothing to hold, nothing to refer to
         for g in p["fpins"]:
@@ -598,7 +608,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     refmod_encoder = rolling_refmods.encoder() if mods is not None else None
     if mods:
         notes.append("RefMods, with all the media: " + "; ".join(
-            rolling_refmods.tags(mods, len(pics), ref_video is not None, as_ref)))
+            rolling_refmods.tags(mods, len(pics), ref_video is not None,
+                                 sound_tagged(audio, ref_audio is not None, ref_video is not None))))
     if keystone and pieces[0]["gi"] != 0:
         keystone = False
         solo_line += "; the keystone needs shot 1 and was left out of this solo run"
@@ -634,7 +645,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             got = [f"picture_{j + 1}" for j in p["pics"]] + ["video"] * p["video"] + ["audio"] * p["audio"]
             row += f" | media: {', '.join(got) or 'none'}"
         if audio == "copy" and (p["snd"] is None or p["snd"]["waveform"].shape[-1] < round(p["render"] / FPS * ref_audio["sample_rate"]) - 1):
-            row += " | the sound " + ("has ended: H3 makes this piece's" if p["snd"] is None else
+            row += " | the sound " + ("has ended: H3 makes this piece's, and it has no <Audio 1>" if p["snd"] is None else
                                       f"ends {p['snd']['waveform'].shape[-1] / ref_audio['sample_rate']:.2f}s into this piece: H3 makes the rest")
         if p["seed"] is not None:
             row += f" | seed {p['seed']}"
@@ -653,7 +664,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             + (f" | same seed: every piece renders on seed {seed}" if same_seed and P > 1 else "")
             + {"generate": "", "silent": " | audio silent: the pieces are the ones generate makes, and the file has no sound",
                "reference": " | audio reference: the wired sound is <Audio 1>, a voice to imitate",
-               "source": " | audio source: each piece gets the reference video's own sound for its stretch of the video",
+               "source": " | audio source: each piece gets the reference video's own sound for its stretch of the video, as <Audio 1>",
                "copy": " | audio copy: the wired sound is held from the first frame and the picture is drawn to fit it"}[audio]
             + (f" | upscale to {upscale_megapixels} MP with {up_model}, {upscale_steps} steps @ {upscale_denoise}"
                if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
@@ -826,8 +837,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         latent and is masked 0, so the sampler keeps it. Comfy's own VAE Encode Audio and Concat AV Latent do the
         work (Seed Hunter's forced-audio group); Concat trims a stretch that is too long and leaves the tail of a
         short one free for H3 to fill. Whatever mask the picture already has (a bridge's held frames, the
-        keystone) is kept. On a bridge this takes the place of the neighbours' held sound: it is the same sound.
-        Done again for the upscale pass, which would otherwise re-make the sound."""
+        keystone) is kept. On a bridge the stretch takes the place of the neighbours' held sound as far as it
+        reaches (it is the same sound); past its end the bridge keeps what it was already holding of its
+        neighbours. Done again for the upscale pass, which would otherwise re-make the sound."""
         p = pieces[i]
         if audio != "copy" or p["snd"] is None:
             return samples, mask
@@ -854,6 +866,17 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             src["noise_mask"] = mask
         z = p["snd_lat"]
         out = LTXVConcatAVLatent.execute(video_latent=src, audio_latent={"samples": z, "noise_mask": torch.zeros_like(z)}).args[0]
+        was_a = samples.unbind()[1]
+        if mask is not None and z.shape[-1] < was_a.shape[-1]:
+            # Concat drops the sound and sound mask that were there. Where the stretch ends short of the piece,
+            # put back what was held beyond it (a bridge's right-hand neighbour), so that stays locked
+            n = z.shape[-1]
+            v, a = out["samples"].unbind()[:2]
+            mv, ma = out["noise_mask"].unbind()[:2]
+            a, ma = a.clone(), ma.clone()
+            a[..., n:] = was_a[..., n:].to(a)
+            ma[..., n:] = mask.unbind()[1][..., n:].to(ma)
+            return NT((v, a)), NT((mv, ma))
         return out["samples"], out["noise_mask"]
 
     def upscale(samples):
