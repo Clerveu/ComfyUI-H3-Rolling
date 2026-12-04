@@ -8,8 +8,7 @@ so nothing is ever more than one generation from a fresh render.
 Every piece can have its own length, its own prompt (or a beat that goes into the shared prompt) and its
 own choice of the loaded media. Anything a piece doesn't say comes from the run's defaults.
 
-The timeline is plain data (see parse_timeline). simple_timeline() writes one from a few numbers; a UI
-can write one later without this file changing.
+The timeline is plain data (see parse_timeline); the storyboard box (storyboard.py) writes one.
 """
 import json
 import math
@@ -28,24 +27,6 @@ MIN_LEN = 22  # shortest piece: 17 + 5
 
 
 # ---------------------------------------------------------------- the timeline as data
-
-def simple_timeline(shots, shot_frames=None, bridge_frames=None):
-    """One prompt, N shots: shot, bridge, shot ... shot, every piece on the defaults."""
-    pieces = []
-    for k in range(max(1, int(shots))):
-        if k:
-            pieces.append({"kind": "bridge"})
-        pieces.append({"kind": "shot"})
-    out = {"pieces": pieces}
-    d = {}
-    if shot_frames:
-        d["shot_frames"] = int(shot_frames)
-    if bridge_frames:
-        d["bridge_frames"] = int(bridge_frames)
-    if d:
-        out["defaults"] = d
-    return out
-
 
 def parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames):
     """Timeline (dict, list of pieces, or JSON text of either) -> list of pieces with everything filled in:
@@ -292,6 +273,8 @@ def model_id(model):
     for k in pk[::max(1, len(pk) // 12)]:
         h.update(str(k).encode())
         _feed(h, patches[k])
+    # model_options carries more than it looks: Comfy's ModelSamplingMiniMaxH3 writes both shifts into
+    # transformer_options, which is how a video or audio shift reaches every piece's and place's fingerprint
     _feed(h, getattr(model, "model_options", {}))
     _feed(h, sorted(str(k) for k in (getattr(model, "object_patches", {}) or {})))
     return h.hexdigest()
@@ -944,7 +927,15 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     # shot 1: from the pictures alone
     fingerprint(0)
-    prev = render_shot(0, lambda: encode(pieces[0], None))
+    enc0 = []
+
+    def enc_first():  # asked for once by each stage that renders; the text encoder runs once
+        if not enc0:
+            enc0.append(encode(pieces[0], None))
+        return enc0[0]
+
+    prev = render_shot(0, enc_first)
+    enc0.clear()
     first.update(lo=prev["lo"], hi=prev["hi"])
     dec0 = decode(prev)
     still = None
@@ -981,8 +972,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         p = pieces[i]
         if use_cache and cached(i):
             continue
-        key = (p["text"], p["render"], tuple(p["pics"]), p["video"], p["audio"])
-        if key not in seen:  # pieces with the same words, length and media share one encode
+        key = (p["text"], p["render"], tuple(p["pics"]), p["vstart"] if p["video"] else None, p["audio"])
+        if key not in seen:  # pieces with the same words, length and media (the same stretch of the video) share one encode
             seen[key] = encode(p, still)
             _mark(f"encode piece {i + 1}/{P}")
         enc[i] = seen[key]

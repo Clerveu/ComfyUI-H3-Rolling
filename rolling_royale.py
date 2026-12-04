@@ -612,6 +612,10 @@ def diff_lines(S, base):
     for k in sorted(S["slots"]):
         if S["slots"][k] != base["slots"].get(k, ""):
             out.append(f"{{{k}}}: {S['slots'][k] or '(empty)'}")
+    # a line that asks for its own number of seeds is an arm even when nothing else differs: the baseline again
+    # on more (or fewer) seeds. Only when the line said so; the 3 seeds a slot arm gets by itself aren't listed.
+    if S.get("seeds_set") and S.get("seeds") != base.get("seeds"):
+        out.append(f"{S['seeds']} seed" + ("" if S["seeds"] == 1 else "s"))
     return out
 
 
@@ -654,9 +658,12 @@ def _remember(S, frames_list, seconds):
             d = json.load(f)
     except (OSError, ValueError):
         d = {"k": []}
-    d["k"] = (d.get("k", []) + [round(k, 3)])[-50:]
-    with open(_timing_file(), "w", encoding="utf-8") as f:
-        json.dump(d, f)
+    try:
+        d["k"] = (list(d.get("k") or []) + [round(k, 3)])[-50:]
+        with open(_timing_file(), "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    except (OSError, TypeError, AttributeError) as e:  # only the time estimate reads this; a take never fails over it
+        print(f"{TAG} couldn't save the timing for the estimate ({e})")
 
 
 def _hms(s):

@@ -101,13 +101,15 @@ def register(routes):
                 with open(os.path.join(root, rid, "royale.json"), "rb") as f:
                     raw = f.read()
                 m = json.loads(raw)
-            except (OSError, ValueError):
+                # one manifest that isn't the shape expected is left out; it never takes the whole list down
+                arms = [a for a in m.get("arms") or [] if isinstance(a, dict)]
+                takes = [t for a in arms for t in a.get("takes") or [] if isinstance(t, dict)]
+                out.append({"id": rid, "status": m.get("status"), "arms": len(arms), "takes": len(takes),
+                            "origin": m.get("origin"),
+                            "done": sum(t.get("status") == "done" for t in takes),
+                            "what": "; ".join(" | ".join(map(str, a.get("diff") or [])) for a in arms[1:])[:160]})
+            except (OSError, ValueError, AttributeError, TypeError):
                 continue
-            takes = [t for a in m.get("arms", []) for t in a.get("takes", [])]
-            out.append({"id": rid, "status": m.get("status"), "arms": len(m.get("arms", [])), "takes": len(takes),
-                        "origin": m.get("origin"),
-                        "done": sum(t.get("status") == "done" for t in takes),
-                        "what": "; ".join(" | ".join(a.get("diff") or []) for a in m.get("arms", [])[1:])[:160]})
         return web.json_response(out, headers={"Cache-Control": "no-store"})
 
     @routes.get("/h3royale/run/{run}/{file}")
@@ -162,6 +164,8 @@ def register(routes):
                 man = json.loads(f.read())
         except (OSError, ValueError):
             return fail("couldn't read the request or this run's royale.json")
+        if not isinstance(body, dict) or not isinstance(man, dict):
+            return fail("the request and this run's royale.json both have to be JSON objects")
         try:
             with open(os.path.join(d, "job.json"), "rb") as f:
                 job = json.loads(f.read())
@@ -170,8 +174,8 @@ def register(routes):
         try:
             graph, extra = royale_jobs.build_job(job, man, int(body.get("arm", -1)), int(body.get("take", -1)),
                                                  body.get("what"), body.get("arms", ""), body.get("mode", "run"))
-        except (ValueError, KeyError, TypeError) as e:
-            return fail(str(e))
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            return fail(str(e) if isinstance(e, ValueError) else f"this run's saved job or royale.json isn't in the shape expected ({type(e).__name__}: {e})")
         url = f"http://127.0.0.1:{request.url.port or 8188}/prompt"
         try:
             async with aiohttp.ClientSession() as s:
@@ -186,26 +190,42 @@ def register(routes):
                             msg += " | " + "; ".join(f"{k}: " + ", ".join(e.get("details", e.get("message", "")) for e in v.get("errors", []))
                                                      for k, v in nodes_err.items())[:600]
                         return fail("Comfy didn't take the job: " + msg)
-        except aiohttp.ClientError as e:
+        except (aiohttp.ClientError, ValueError) as e:
             return fail(f"couldn't reach Comfy's queue: {e}", 502)
+        if not isinstance(data, dict):
+            return fail("Comfy answered the queue request with something that isn't a job receipt", 502)
         return web.json_response({"ok": True, "prompt_id": data.get("prompt_id"), "number": data.get("number"),
                                   "node_id": str(job["node_id"])})
 
     @routes.post("/h3royale/run/{run}/votes")
     async def votes(request):
         d = _run_dir(request)
-        data = await request.json()
+        try:
+            data = await request.json()
+        except ValueError:
+            raise web.HTTPBadRequest()
         if not isinstance(data, dict) or len(json.dumps(data)) > 200000:
             raise web.HTTPBadRequest()
         tmp = os.path.join(d, "votes.json.tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=1)
-        for _ in range(40):
-            try:
-                os.replace(tmp, os.path.join(d, "votes.json"))
-                break
-            except PermissionError:
-                await asyncio.sleep(0.05)
-        else:
+        landed = False
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1)
+            for _ in range(40):
+                try:
+                    os.replace(tmp, os.path.join(d, "votes.json"))
+                    landed = True
+                    break
+                except PermissionError:
+                    await asyncio.sleep(0.05)
+        except OSError:
+            pass
+        finally:
+            if not landed:  # nothing half-written is left in the run folder
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        if not landed:
             raise web.HTTPServiceUnavailable()
         return web.json_response({"ok": True})
