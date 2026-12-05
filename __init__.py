@@ -436,7 +436,9 @@ PINS_TIP = ("Pictures locked onto frames, as JSON, from an API graph (the node h
             "where is first, last or a frame number (0 is the first frame, -1 the last). One picture per frame. "
             "On a storyboard a frame number counts inside one shot: shot 1, unless \"shot\": 2 puts it on another; "
             "first is shot 1's first frame and last is the video's last frame. \"ref\": false stops the pinned picture also being "
-            "handed over as a reference picture.")
+            "handed over as a reference picture. what can also be source (a clip of the source video: add \"start\" "
+            "and \"frames\", and where is the frame its first frame lands on) or audio / audio 2 (the sound wired into "
+            "ref_audio / ref_audio_2, from its start, pinned from that frame on).")
 AUDIO_TIP = ("What the sound wired into ref_audio is for, from an API graph (the node has no box for it yet): "
              "generate (H3 makes the sound; the wired sound isn't used), reference (it is an <Audio n> in the "
              "prompt, a voice to imitate), source (it is a video's own soundtrack: the source video's when one is wired, and then it goes "

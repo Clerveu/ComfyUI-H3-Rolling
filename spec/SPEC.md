@@ -30,7 +30,7 @@ place_prompt              stays a small box on the main node
 
 **LoRA rows.** Any number of rows. A row is on/off, file, strength. Picture / sound / words / blocks are behind the arrow at the row's end, sound included.
 
-**Pins.** A row reads `picture N` at `first frame | last frame | frame N`. A row can also be a clip of the source video: `source`, from its frame, how many frames, at a frame.
+**Pins.** A row reads `picture N` at `first frame | last frame | frame N`. A row can also be a clip of the source video (`source`, from its frame, how many frames, at a frame) or a wired sound (`audio` / `audio 2`, from a frame on).
 ```
 one picture per frame     a spot another pin holds is greyed out in the other rows' dropdowns and names who has it
 new row                   gets the next free spot: first frame, last frame, then a free frame number
@@ -162,6 +162,7 @@ source = continue [N]     the take carries on from it: its last N frames (22; or
 source = edit             video to video; needs source_mask (white = made again). Then any of: grow 16, feather 8, invert, no paste
 nothing said              edit when a mask is wired; else pins when a pin names it; else continue
 a pin of it               {"what": "source", "start": 10, "frames": 22, "where": 48}; on a storyboard line: > pin source first
+a pin of a sound          {"what": "audio", "where": 48} (or "audio 2"): that wired sound, from its start, from frame 48 on; line: > pin audio frame 48
 an edit's size            the source video's shape at the node's pixel count, never enlarged; every piece is its own stretch of the source
 an edit's length          no longer than the source video (refused in the plan, with the length that fits)
 paste                     after decoding, everything outside the mask is the source's own frames again. On unless "no paste". Changes no piece
@@ -205,7 +206,7 @@ settings:
   loras          [{file, on, strength, picture, sound, words, blocks}]   any length
   audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, family, encoder
   source           the setting as words ("continue 22", "edit grow 24"); "" when nothing was said
-  pieces[].pins[]  {frame, picture} for a picture, {frame, source: [first frame in the source video, frames]} for a clip
+  pieces[].pins[]  {frame, picture} for a picture, {frame, source: [first frame in the source video, frames]} for a clip, {frame, sound: "ref_audio"} for a sound
   lab            whatever lab.json overrode, written down
 ```
 Run list (`/h3royale/runs`): kept in an index the server updates when a run changes, not rebuilt from every manifest per call. Each row: `id, name, started, finished, status, arms, seeds, takes, done, failed, mode, still, what, notes`. `?q=` searches name, what, notes, arm labels and take notes. `?since=` returns only what changed, for the live list.

@@ -104,6 +104,8 @@ pin 1 = off | on | first frame | last frame | frame 48
     a pin of the source video     {"what": "source", "start": 10, "frames": 22, "where": 48}     frames 10-31 of it, from frame 48
     on a storyboard line          > pin source first        > pin source frame 48        (the whole source video, as a clip)
     a clip is                     1 frame, or 5, 22, 39 ... frames; anything else is cut down to the next of those
+    a pin of a sound              {"what": "audio", "where": 48}     the sound in ref_audio, from its start, from frame 48 on
+                                  "audio 2" is the one in ref_audio_2.     storyboard line: > pin audio frame 48
 
 steps = 6 | 10 | 16
     with turbo   8 to 12 (authors turn the turbo down to 0.5 - 0.85)
