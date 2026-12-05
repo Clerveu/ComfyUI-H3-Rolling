@@ -401,6 +401,9 @@ class H3RollingTimeline:
             tl, solo, notes, pins = {"pieces": built["pieces"]}, built["solo"], built["notes"], None
             for k, p in enumerate(built["pieces"]):
                 print(f"[H3 Rolling Timeline] piece {k + 1} ({p['kind']}) is sent:\n{p['prompt']}\n")
+        if lab.get("sparse"):  # for a test: the Royale's own sparse attention step on the wired model (not in the cache name)
+            importlib.reload(rolling_royale)
+            model = rolling_royale.with_sparse(model, rolling_royale._sparse(lab["sparse"]))
         return rolling_timeline.run_timeline(
             model, clip, vae, audio_vae, tl, prompt, beat, round(shot_seconds * rolling_core.FPS),
             round(bridge_seconds * rolling_core.FPS), width, height, steps, sampler_name, scheduler, seed,
