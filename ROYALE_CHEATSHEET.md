@@ -34,14 +34,14 @@ lora 2 sound = 0                         that LoRA shapes the picture and stays 
 lora 2 sound = 0 | 0.3 | 1               1 = left alone (a turbo or a sound LoRA wants 1)
 lora 2 picture = 0.5                     how much of it reaches the picture rows: the video, pinned frames, reference pictures
 lora 2 words = 0                         how much of it reaches the text rows
-loras sound = 0                          the sound number of every slot at once
+loras sound = 0                          the sound number of every row at once
     0 to 2                                each of the three
     lora 2 audio                          the same as lora 2 sound
-    on the node                           lora_2_audio under lora_2_on. picture, words and blocks have no box yet (API: lora_2_picture, lora_2_words, lora_2_blocks)
+    on the node                           behind the arrow on a LoRA row: picture, sound, words, blocks
     how                                   an arm that gives a LoRA one of the three off 1 puts it on through the H3 Modality LoRA Loader's own node
                                           (audio / video / text), exactly as that node does in any graph. Every other arm uses Comfy's loader
     why it matters                        the two loaders are not the same picture on the same seed, so such an arm differs from the rest by the
-                                          loader as well as by the number. The arm's label says so. Not together with blocks on the same LoRA
+                                          loader as well as by the number. The arm's label says so
     not with                              blocks on the same LoRA (refused)
 ```
 
@@ -52,6 +52,8 @@ refmod 1 voice = 1 | 2 | 3               above 1 = copies
 refmod 1 = 0.8                           look and voice
 refmod anna = off
 refmod pictures = every 4th | all        how many of a RefMod's pictures the reader is shown
+    not in one run with                   an encoder = arm: the take after the two has come out as a different roll of its seed (cause not
+                                          known). Separate runs, or a control line at the end to see that nothing moved
 ```
 
 **Sampling**
@@ -142,10 +144,10 @@ lock = off | on | strength 0.6 | strength 1 start 0 end 0.6
                               the drawing, and a list of spots worth a look. A copy is in the run's folder
     needs                     the Fun ControlNet Union patch in models/model_patches; a drawn lock also SAM3 (sam3.1_multiplex_fp16) in checkpoints
     not with                  upscaler = tiled
-    on the node               no box yet (API: lock, and the control_video socket)
+    on the node               structure lock, beside source video; and the control_video socket
 
 pin 1 = off | on | first frame | last frame | frame 48
-    pins are set on the node (JSON for now); an arm switches one off or moves it
+    pins are rows on the node (Pins); an arm switches one off or moves it
 pin hold = 0.9 | 0.999
     how clean H3 is shown the pictures it is handed. 0.999 = H3's own; lower mixes that much noise in, so they hold less hard
     one number for all       pinned pictures and clips AND reference pictures and videos: H3 has no separate one for pins
@@ -226,7 +228,7 @@ RefMod Stack      wired into mods; its tags come after the pictures
 mode = plan only  lists every arm and the exact tags, renders nothing
 ```
 
-**The place: H3 draws it** (the `place` switch, bottom of the node)
+**The place: H3 draws it** (the `place` switch on the node)
 ```
 place = on                               before any take, H3 draws the place by itself and every take of every arm gets that picture
 place_prompt                             the room, the light, where the camera sits, and "No people are visible in the scene."
@@ -257,24 +259,20 @@ keystone = on                            shot 1's first frame locked into the hi
 **On the node**
 ```
 seeds_per_arm = 2     every arm on seed and seed + 1000
-place, place_prompt, place_seed, same_seed     at the very bottom
-a LoRA slot switched off     not in the baseline; an arm can turn it on
-text boxes            drag the bottom right corner
+a LoRA row switched off     in the list, not in the baseline; an arm can turn it on
+prompt, storyboard    in the H3 Royale Words node
+pictures              picture_1 to picture_9: a new socket shows when the last one is wired
+h3_royale.json        in Comfy's user folder: where the caches are and how big, and keep_words (false = nothing typed is written anywhere)
 ```
 
 **Page keys**
 ```
 Space     play / pause          , .    one frame        [ ]    jump to a join
-Enter     A/B (two takes picked)       S    side by side / flip        F    flip
-R         one take full size           up / down    next / previous take    M    mute
-```
-
-**In A/B**
-```
-lock on a side      that side stays; the other one changes        L swaps the lock
-< >  or  up / down  next / previous take on the other side
-same seed (on)      < > only visit that seed's takes; past the last one, on to the next seed and its baseline
-same seed (off)     < > visit every take
-click a side        hear that side
-under each side     its thumbs, 0-10 and note
+arrows    move through the grid: left / right, up / down
+Enter     compare the picked takes     Esc    back
+S         side by side / flip          F    show the other side        L    swap which side stays
+G         swap the grid's rows and columns        I    what the take ran on
+M         the map (in compare; hold to peek)      /    search the runs
+0-9       score the take               + -    its first thumb up / down
+in a bracket        left / right arrow picks the winner
 ```

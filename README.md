@@ -1,10 +1,11 @@
 # ComfyUI H3 Rolling
 
-Three nodes for long MiniMax H3 videos that never copy a render forward more than once:
+Nodes for long MiniMax H3 videos that never copy a render forward more than once:
 
 - **H3 Rolling Timeline**: a long video from pictures and words. You type a storyboard, it renders the whole thing.
-- **H3 Rolling Royale**: the Timeline again, rendered several ways at once so you can compare settings, LoRAs or models on one scene, with a results page for watching the takes side by side.
-- **H3 Rolling Ref2VA**: the same idea driven by a source video (character swaps and the like).
+- **H3 Rolling Royale** (with its **H3 Royale Words** box): the Timeline again, rendered several ways at once so you can compare settings, LoRAs or models on one scene, with a results page for watching the takes side by side.
+- **H3 Rolling Ref2VA** (with **H3 Rolling Source** and **H3 Rolling Picture**): the older node, driven by a source video in chunks (character swaps and the like).
+- **H3 Notes**: a text box that saves itself, for notes kept in a workflow.
 
 ## Read this first
 
@@ -94,18 +95,24 @@ https://github.com/user-attachments/assets/4fde8d3b-f764-4930-b164-ce77bb65b806
 ## Install
 
 1. Clone or download this folder into `ComfyUI/custom_nodes/`.
-2. Restart ComfyUI.
+2. For the Royale workflow, also install the [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) pack: the workflow loads its pictures, videos and sounds through that pack's Media Loader and Reference Splitter.
+3. Restart ComfyUI.
 
-The nodes show up under **MiniMax H3/rolling**. A starter workflow is in `workflows/H3_Rolling_Timeline.json`.
+The nodes show up under **MiniMax H3/rolling**. Two starter workflows are in `workflows/`: `H3_Rolling_Royale.json` and `H3_Rolling_Timeline.json`. The Royale one is written by `workflows/make.py` from the node as Comfy serves it.
 
 ### Requirements
 
 - A ComfyUI recent enough to include native MiniMax H3 support.
-- The H3 models: a Ref2VA model, the text encoder, the video VAE and the audio VAE.
-- **ffmpeg on PATH** (recommended). Long renders are too big to hold in RAM, so the node streams them to disk with ffmpeg.
-- Optional: the [Minimax H3 Latent Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) pack for `upscale_pass`.
+- The H3 models, in Comfy's usual folders: a diffusion model ([MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3); a Reference to Video checkpoint for most of what is described here), the H3 text encoder, the video VAE and the audio VAE. The files this was made with are listed under "What it was tested with".
+- **ffmpeg on PATH.** Every Royale take is written with it, and the Timeline streams long renders to disk with it. Comfy's console says so at start if it is missing.
 
-Nothing else is required. Roy's and chanon's packs are not dependencies.
+| Pack | Needed for |
+|---|---|
+| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) | The Royale workflow (Media Loader, Reference Splitter) and RefMods (a RefMod Stack wired into `mods`). The Royale node itself takes ordinary picture, video and audio wires from any node. |
+| [Minimax H3 Latent Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) (optional) | The upscale pass. Its [model files](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) go in `models/latent_upscale_models`. |
+| [H3 Modality LoRA Loader](https://github.com/Dantemss/ComfyUI-H3-Modality-Lora-Loader) (optional) | A LoRA's picture / sound / words numbers (`lora 1 sound = 0`). |
+
+Without an optional pack, a run that asks for what it does is refused before anything renders, with the pack named. The Timeline node needs no other pack. Roy's and chanon's packs are not dependencies.
 
 ### What it was tested with
 
@@ -378,11 +385,13 @@ The **plan** output lists every piece with its frames, its pictures and any warn
 
 # H3 Rolling Royale
 
-The Timeline node, run several times over on the same scene and the same seeds, changing one thing each time. I built it because I kept asking "is this LoRA helping or is it the seed" and had no way to answer except rendering twice and squinting.
+The Timeline, run several times over on the same scene and the same seeds, changing one thing each time. I built it because I kept asking "is this LoRA helping or is it the seed" and had no way to answer except rendering twice and squinting.
 
 ## How it works
 
-The node has the Timeline's boxes (prompt, storyboard, pictures, lengths) plus its own model dropdown and four LoRA slots. Whatever the node is set to is the **baseline**. The **arms** box lists the other versions, one per line, and each line only says what is different from the baseline:
+Two nodes. **H3 Royale Words** holds the prompt and the storyboard. **H3 Rolling Royale** takes them, the text encoder, the two VAEs and whatever pictures, video and sounds you wire in, and shows every setting in one panel: the model, any number of LoRA rows, size, sampling, the upscale pass, pins, audio, the source video, the storyboard's lengths, the place, and the arms. It loads the model and LoRAs itself, so an arm can swap them.
+
+Whatever the node is set to is the **baseline**. **Arms** lists the other versions, one per line, and each line only says what is different from the baseline:
 
 ```
 steps = 8
@@ -396,45 +405,66 @@ model = Singularity
 - `;` puts several changes on one arm.
 - `|` is a sweep: one arm per value.
 - `cross:` in front of a line with two sweeps runs every combination.
-- `control` is the baseline again with the cache off, to see how much two identical runs differ.
+- `control` is the baseline again with the cache off, to see whether two identical runs differ.
 - Lines starting with `#` are ignored.
 
-Every arm renders on the same seed or seeds (`seeds_per_arm`), so two takes side by side differ only in the thing you changed. Pieces that two arms share render once and come back from a cache for the other, and adding an arm to a run you already made renders only that arm.
+Every arm renders on the same seed or seeds (`seeds_per_arm`; take 2 is seed + 1000), so two takes side by side differ only in the thing you changed. Pieces that two arms share render once and come back from a cache for the other, and adding an arm to a run you already made renders only that arm. An arm that changes nothing is left out as the baseline.
+
+`mode = plan only` lists the arms, the tags each picture and sound gets, and a time estimate, and renders nothing. A line that can't be run (a name that matches no file, a setting that needs a pack you don't have, two pins on one frame) is refused there, with the arm named.
 
 ## What a line can change
 
 ```
-model = <any unique part of a model's file name>
-lora 1 = on | off | 0.8        lora 1 strength = 0.8        lora 1 file = <part of a name>
-steps = 8        sampler = euler        scheduler = simple
-shift = 6 | 12        audio shift = 3 | 6
+model = <any unique part of a model's file name>        model kind = reference | image
+lora 1 = on | off | 0.8        lora 1 strength = 0.8        lora 1 file = <part of a name>        lora grain = 0.6
+lora 1 blocks = 0-24        lora 1 sound = 0        lora 1 picture = 0.5        lora 1 words = 0        loras sound = 0
+steps = 8        sampler = euler        scheduler = simple        eta = 0.5        s noise = 0.8
+shift = 6 | 12        audio shift = 3 | 6        attention = comfy kitchen        sparse attention = sla 10
 mp = 0.6        aspect = 9:16        size = 1024x576
 shot seconds = 7        bridge seconds = 3        hold = 5 | 22
 keystone = on | off        same seed = on | off
-upscale = on | off        upscale mp = 1.5        upscale steps = 2        upscale denoise = 0.4
+upscale = on | off        upscale mp = 1.5        upscale steps = 2        upscale denoise = 0.4        upscaler = 3d | 2d | tiled
+pictures = match | max        pin 1 = off | first frame | frame 48        pin hold = 0.9        pin hold sound = 0.9
+audio = generate | copy | reference | source        audio 2 = off | copy | reference | source        sound = on | off
+source = off | pins | continue 22 | edit        lock = off | on | strength 0.6
 encoder = <part of a text encoder's file name>
+refmod 1 look = 0.6        refmod 1 voice = 0        refmod anna = off        refmod pictures = every 4th | all
 seeds = 3
 a = some words
 ```
 
 LoRA strengths can be negative. The last line is a **slot**: write `{a}` in the prompt or storyboard, or `{a: the words the baseline uses}`, and an arm that says `a = other words` renders with those words in that spot.
 
-`mode = plan only` lists the arms and a time estimate without rendering anything.
+Every line and setting, each with an example, is in [ROYALE_CHEATSHEET.md](ROYALE_CHEATSHEET.md).
 
-Every line and setting, each with an example, is in [ROYALE_CHEATSHEET.md](ROYALE_CHEATSHEET.md): sampling, sizes, the upscale pass, slots, the place, keystone, and the keys on the results page.
+**One known corner.** With a RefMod wired, an `encoder =` arm followed by a `refmod pictures =` arm in the same run has made the take after them come out as a different roll of its seed. The cause isn't known. Keep those two kinds of arm in separate runs, or end the run with a `control` line: if the control matches the baseline, nothing in the run moved it.
 
 ## The results page
 
 Open `/h3royale` on your Comfy's address (for example `http://127.0.0.1:8188/h3royale`). It fills in while the run is going.
 
-- A grid of arms by seeds, all on one playhead, with frame stepping and markers where the pieces join.
-- A/B: two takes side by side or flipped in place. One side stays put while you step the other through the run.
-- Review mode: one take at a time at full size, arrow keys to move through the run.
-- Thumbs with names you choose, a 0-10 score, and a note under every take. A map colours every take by a thumb or by the score, laid out by whichever two settings you pick.
-- Buttons on a finished take to upscale just that one, or to start a new Royale from it with more arms.
-- "Load into workflow" puts an old run's settings back on the node.
+- The runs, newest first, with a search box; a run can be renamed, given a note, or deleted.
+- A grid of arms by seeds with a still in every cell, laid out by whichever settings you pick.
+- Compare: two takes side by side or flipped in place, on one playhead, with frame stepping and jumps to where the pieces join. One side stays put while you step the other through the run.
+- Thumbs with names you choose, a 0-10 score and a note on every take, kept in the run's folder. A map colours every take by a thumb or by the score.
+- Blind: the grid shuffled and unnamed, for rating without knowing which arm is which. Bracket: two takes at a time until there is a ranking, kept with the run.
+- What each piece of a take was sent (words, pictures by number, pins), and its joins as frames.
+- While a run is going: pause, stop after this take, stop now, and the order the remaining takes render in.
+- On a finished take: upscale just that one, or start a new Royale from it with more arms. "Load into workflow" puts a run's settings back on the node. Export writes several takes as one video, each under its label.
 
-Each run is a folder, `output/h3_royale/<time>/`, with one mp4 per take, a small proxy of each for the grid, and `royale.json`.
+Each run is a folder, `output/h3_royale/<time>/`, with one mp4 per take, `royale.json` (what ran) and `job.json` (the job as queued). The page from before this version is at `/h3royale/old`.
+
+## Caches and privacy
+
+One file, `h3_royale.json` in Comfy's user folder, made with its defaults the first time the pack loads:
+
+```
+keep_words        true     false: no prompt, storyboard, arm words, place words or plan text is written anywhere; every setting still is
+cache_dir         ""       where rendered pieces, masks and places are kept; empty = <user folder>/h3_royale_cache
+cache_gb          8        rendered pieces; the oldest go first
+mask_cache_gb     4
+places_keep_days  30
+```
 
 ## A place the model draws for itself
 
@@ -446,10 +476,6 @@ Turn on `place` and write a `place_prompt` describing an empty room or location.
 - **If something happens on every single take, one short take is the test.** Three seeds of a long video is for finding out whether a thing is real. Once it shows up every time, a 5 second version on one seed answers "is it there or not" in a few minutes.
 - **Test in a place where nothing can move.** I chased a "camera drift" for a while that was partly clouds drifting behind the subject and snapping back at the end of a bridge. A room with no windows fixed the test.
 - **The scheduler was the grain.** On my model `simple` against `beta` was the whole difference between a clean picture and a noisy one, under two different samplers. I would not have found that without the map.
-
-## Optional packs
-
-Nothing else is needed for the above. Two arms use other people's nodes if you have them: RefMod arms (`refmod 1 look = 0.6`) need a Fantastic H3 RefMod Stack wired into `mods`, and `lora 1 audio = 0` (keep a LoRA off the sound) needs the H3 Modality LoRA Loader pack.
 
 ---
 
