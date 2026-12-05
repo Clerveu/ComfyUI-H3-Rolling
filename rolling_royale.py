@@ -188,7 +188,7 @@ def _onoff(v):
 
 def apply_change(S, key, value, unets, loras, slots):
     """Change one setting in S (in place). Raises ValueError with what was wrong."""
-    m = re.fullmatch(r"lora (\d)(?: (strength|file|audio|sound))?", key)
+    m = re.fullmatch(r"lora (\d)(?: (strength|file|audio|sound|picture|words|blocks))?", key)
     if m:
         i = int(m.group(1)) - 1
         if not 0 <= i < len(S["loras"]):
@@ -197,7 +197,13 @@ def apply_change(S, key, value, unets, loras, slots):
         if m.group(2) == "strength":
             slot["strength"] = float(value)
         elif m.group(2) in ("audio", "sound"):
-            slot["audio"] = _lora_audio(value)
+            slot["audio"] = _lora_side(value, "sound")
+            return
+        elif m.group(2) in ("picture", "words"):
+            slot[m.group(2)] = _lora_side(value, m.group(2))
+            return
+        elif m.group(2) == "blocks":
+            slot["blocks"] = _lora_blocks(value)
             return
         elif m.group(2) == "file":
             slot["file"] = _match(value, loras, "LoRA")
@@ -209,8 +215,8 @@ def apply_change(S, key, value, unets, loras, slots):
         if slot["on"] and slot["file"] in ("", "none"):
             raise ValueError(f"lora {i + 1} is on and has no file (pick one on the node, or  lora {i + 1} file = ...)")
         return
-    if key in ("lora audio", "loras audio", "lora sound"):  # every slot at once
-        v = _lora_audio(value)
+    if key in ("lora audio", "loras audio", "lora sound", "loras sound"):  # every slot at once
+        v = _lora_side(value, "sound")
         for slot in S["loras"]:
             slot["audio"] = v
         return
@@ -296,6 +302,18 @@ def apply_change(S, key, value, unets, loras, slots):
         S["sound"] = rolling_timeline.read_onoff(value)
     elif key == "model kind":
         S["model_kind"] = rolling_timeline.read_kind(value)
+    elif key == "eta":
+        S["eta"] = rolling_timeline.read_number(value, "eta", 0, 10)
+    elif key in ("s noise", "s_noise"):
+        S["s_noise"] = rolling_timeline.read_number(value, "s noise", 0, 100)
+    elif key == "pin hold":
+        S["pin_hold"] = rolling_timeline.read_number(value, "pin hold", 0, 1)
+    elif key == "pin hold sound":
+        S["pin_hold_sound"] = rolling_timeline.read_number(value, "pin hold sound", 0, 1)
+    elif key == "upscaler":
+        S["upscaler"] = rolling_timeline.read_upscaler(value)
+    elif key == "sparse attention":
+        S["sparse"] = _sparse(value)
     elif key == "source":  # checked against what is wired when the plan is drawn up
         S["source"] = " ".join(value.lower().split())
     elif key == "seeds":
@@ -368,27 +386,179 @@ def _attention(value):
     raise ValueError("attention is  kitchen  or  default")
 
 
-def _lora_audio(value):
+def _lora_side(value, side="sound"):
+    """How much of a LoRA reaches one side (picture, sound or words): 0 keeps it off, 1 leaves it alone."""
     try:
         v = float(value)
     except (TypeError, ValueError):
-        raise ValueError("a LoRA's audio is a number: 0 keeps it off the sound, 1 leaves it alone")
-    if not 0 <= v <= 5:
-        raise ValueError("a LoRA's audio is between 0 and 5")
+        raise ValueError(f"a LoRA's {side} is a number: 0 keeps it off the {side}, 1 leaves it alone")
+    if not 0 <= v <= 2:
+        raise ValueError(f"a LoRA's {side} is between 0 and 2")
     return round(v, 4)
 
 
+H3_BLOCKS = 50
+BLOCK_KEY = re.compile(r"blocks[._](\d+)[._]")
+
+
+def _lora_blocks(value):
+    """Which of H3's 50 blocks a LoRA goes onto, as typed (0-24, or 0-9,40-49, or 12, or all) -> the same list
+    written one way ("0-9,40-49"), or None for every block."""
+    v = "".join(str(value if value is not None else "").lower().split())
+    if v in ("", "all", "none", f"0-{H3_BLOCKS - 1}"):
+        return None
+    got = set()
+    for part in v.split(","):
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+        a, b = (int(m.group(1)), int(m.group(2) or m.group(1))) if m else (1, 0)
+        if not m or a > b or b >= H3_BLOCKS:
+            raise ValueError(f"a LoRA's blocks are written 0-24, or 0-9,40-49, or all; H3 has blocks 0 to {H3_BLOCKS - 1} (got \"{value}\")")
+        got.update(range(a, b + 1))
+    if len(got) == H3_BLOCKS:
+        return None
+    out, run = [], None
+    for n in sorted(got):
+        if run and n == run[1] + 1:
+            run[1] = n
+        else:
+            run = [n, n]
+            out.append(run)
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in out)
+
+
+def _block_set(blocks):
+    return None if blocks is None else {n for part in blocks.split(",") for n in range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1)}
+
+
+def _in_blocks(key, blocks):
+    """Does this LoRA tensor (or module path) belong on the model, given the blocks asked for? Anything that
+    isn't inside one of the 50 blocks (the patch and output layers, the token refiner) always does."""
+    if blocks is None or "token_refiner" in key:
+        return True
+    m = BLOCK_KEY.search(key)
+    return m is None or int(m.group(1)) in blocks
+
+
+def lora_on(model, file, strength, blocks=None):
+    """One LoRA onto the model as weight patches: Comfy's own loader, and with `blocks` only the tensors of those
+    blocks (plus whatever isn't in a block)."""
+    import nodes
+    if blocks is None:
+        return nodes.LoraLoaderModelOnly().load_lora_model_only(model, file, strength)[0]
+    import comfy.sd
+    import comfy.utils
+    import folder_paths
+    sd = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("loras", file), safe_load=True)
+    want = _block_set(blocks)
+    keep = {k: v for k, v in sd.items() if _in_blocks(k, want)}
+    inside = sum(1 for k in sd if BLOCK_KEY.search(k) and "token_refiner" not in k)
+    print(f"{TAG} lora blocks: {os.path.splitext(os.path.basename(file))[0]} on blocks {blocks}: {len(keep)} of {len(sd)} tensors "
+          f"({len(sd) - inside} of them aren't in a block and always go on)")
+    if not inside:
+        raise ValueError(f"lora blocks: none of {os.path.basename(file)}'s tensors names a block, so it can't be cut by blocks")
+    return comfy.sd.load_lora_for_models(model, None, keep, strength, 0)[0]
+
+
+SPARSE_METHODS = {"sol-attn": ("tau", 1.3, 0.0, 4.0), "sla": ("keep_percent", 10.0, 0.5, 95.0), "vsa": ("keep_percent", 10.0, 0.5, 95.0)}
+SPARSE_SINKS = ("exact_kv", "exact_kv_and_rows", "off")
+SPARSE_OWN = {"start": 0.2, "end": 1.0, "sink": "exact_kv_and_rows", "dense": "", "extra": 256, "min": 12288}
+
+
+def _sparse_parts(value):
+    """sparse attention as typed -> None (off) or {"method", "n", "start", "end", "sink", "dense", "extra", "min"}:
+    Comfy's Model Sparse Attention node, its own defaults for whatever isn't said.
+        off | on (= sol-attn 1.3) | sol-attn 1.3 | sla 10 | vsa 10
+        then any of: start 0.2, end 1, sink exact_kv, dense 0,1,47-49, extra 256, min 12288"""
+    t = str(value if value is not None else "").lower().split()
+    if not t or t[0] in ("off", "none", "false", "no", "0"):
+        return None
+    if t[0] in ("on", "true", "yes"):
+        t[0] = "sol-attn"
+    method = {"sol": "sol-attn", "solattn": "sol-attn"}.get(t[0], t[0])
+    if method not in SPARSE_METHODS:
+        raise ValueError(f"sparse attention is off, or one of {' | '.join(SPARSE_METHODS)} with its number (sla 10), not \"{value}\"")
+    name, own, lo, hi = SPARSE_METHODS[method]
+    d = dict(SPARSE_OWN, method=method, n=own)
+    i = 1
+    try:
+        if i < len(t) and re.fullmatch(r"[\d.]+", t[i]):
+            d["n"], i = float(t[i]), i + 1
+        while i < len(t):
+            k = t[i]
+            if k not in SPARSE_OWN or i + 1 >= len(t):
+                raise ValueError
+            v = t[i + 1]
+            d[k] = float(v) if k in ("start", "end") else int(v) if k in ("extra", "min") else v
+            i += 2
+    except ValueError:
+        raise ValueError(f"sparse attention = {value}: after the method and its number come any of  start 0.2, end 1, "
+                         "sink exact_kv, dense 0,1,47-49, extra 256, min 12288")
+    if not lo <= d["n"] <= hi:
+        raise ValueError(f"sparse attention: {method}'s number ({name.replace('_', ' ')}) is from {lo:g} to {hi:g}")
+    if not (0 <= d["start"] <= 1 and 0 <= d["end"] <= 1):
+        raise ValueError("sparse attention: start and end are from 0 to 1")
+    if d["sink"] not in SPARSE_SINKS:
+        raise ValueError(f"sparse attention: sink is one of {' | '.join(SPARSE_SINKS)}")
+    if not re.fullmatch(r"(\d+(-\d+)?(,\d+(-\d+)?)*)?", d["dense"]):
+        raise ValueError("sparse attention: dense is a list of blocks with no spaces, like 0,1,47-49")
+    if not (0 <= d["extra"] <= 256 and d["min"] >= 0):
+        raise ValueError("sparse attention: extra is from 0 to 256, and min is 0 or more")
+    return d
+
+
+def _sparse(value):
+    """The same, written one way: "" for off, else "sla 10" plus whatever isn't the node's own default."""
+    d = _sparse_parts(value)
+    if d is None:
+        return ""
+    return f"{d['method']} {d['n']:g}" + "".join(f" {k} {d[k]:g}" if isinstance(d[k], float) else f" {k} {d[k]}"
+                                                 for k in SPARSE_OWN if d[k] != SPARSE_OWN[k])
+
+
+def with_sparse(model, text):
+    """The model through Comfy's Model Sparse Attention node, as it would be wired on a canvas."""
+    d = _sparse_parts(text)
+    if d is None:
+        return model
+    from comfy_extras.nodes_sparse_attention import BlockSparseAttention
+    return BlockSparseAttention.execute(
+        model, {"selection": d["method"], SPARSE_METHODS[d["method"]][0]: d["n"]}, d["start"], d["end"],
+        dense_blocks=d["dense"], min_tokens=d["min"], extra_tokens=d["extra"], sink_conditioning=d["sink"]).args[0]
+
+
+def settle_dials(S):
+    """The dials as they will be used: a number that is the sampler's or H3's own anyway becomes None (nothing
+    said), so such an arm is seen to be the baseline. Raises for a sampler that has no eta / s noise."""
+    d = rolling_timeline.sampler_dials(S["sampler"], S.get("eta"), S.get("s_noise"))
+    S["eta"], S["s_noise"] = d.get("eta"), d.get("s_noise")
+    h = rolling_timeline.read_holds(S.get("pin_hold"), S.get("pin_hold_sound"))
+    S["pin_hold"], S["pin_hold_sound"] = (h.get(k) for _, k, _ in rolling_timeline.PIN_HOLDS)
+    S["upscaler"] = rolling_timeline.read_upscaler(S.get("upscaler"))
+    S["sparse"] = _sparse(S.get("sparse"))
+    for l in S["loras"]:
+        l["audio"], l["picture"], l["words"] = (_lora_side(l.get(k, 1.0), w) for k, w in (("audio", "sound"), ("picture", "picture"), ("words", "words")))
+        l["blocks"] = _lora_blocks(l.get("blocks"))
+
+
 def chain_of(S):
-    """(model, ((file, strength, audio) of every LoRA that is on), attention). audio = how much of that LoRA reaches
-    the sound; 1 = left alone."""
-    return (S["model"], tuple((l["file"], round(float(l["strength"]), 4), round(float(l.get("audio", 1.0)), 4))
+    """(model, ((file, strength, audio, picture, words, blocks) of every LoRA that is on), attention, sparse
+    attention). audio / picture / words = how much of that LoRA reaches the sound, the picture and the text rows;
+    1 = left alone. blocks = which blocks it goes onto ("0-24"), None = all."""
+    return (S["model"], tuple((l["file"], round(float(l["strength"]), 4), round(float(l.get("audio", 1.0)), 4),
+                               round(float(l.get("picture", 1.0)), 4), round(float(l.get("words", 1.0)), 4), l.get("blocks"))
                               for l in S["loras"] if l["on"] and l["file"] not in ("", "none")),
-            S.get("attention", "default"))
+            S.get("attention", "default"), S.get("sparse", ""))
 
 
 def trimmed(S):
-    """True when any LoRA that is on is kept off the sound, wholly or partly."""
-    return any(a != 1.0 for _, _, a in chain_of(S)[1])
+    """True when any LoRA that is on is kept off one of the three sides, wholly or partly."""
+    return any((a, p, w) != (1.0, 1.0, 1.0) for _, _, a, p, w, _ in chain_of(S)[1])
+
+
+def sound_only(chain_loras):
+    """True when the only side any LoRA is trimmed on is the sound, and none is cut by blocks: what 'lora audio'
+    was before the other sides existed (its cache names are kept)."""
+    return all((p, w, b) == (1.0, 1.0, None) for _, _, _, p, w, b in chain_loras)
 
 
 # Comfy launch flags set for the length of a 'lora audio' take and put back after. With Comfy's model compiler
@@ -410,14 +580,22 @@ LORA_AUDIO_METHOD = "trim"
 TRIM_LAYERS = ("qkv_proj", "out_proj", "fc1", "fc2")
 
 
-def lora_audio_method():
+def lora_audio_method(chain_loras=()):
+    """modality is only for comparing the sound trim against the pack's own way; the picture and words sides and
+    block cuts are trim's."""
     m = _debug().get("method") or LORA_AUDIO_METHOD
-    return m if m in ("trim", "modality") else LORA_AUDIO_METHOD
+    return m if m in ("trim", "modality") and sound_only(chain_loras) else LORA_AUDIO_METHOD
 
 
-def _runs(mask):
-    """[(start, end)] of the rows whose mask isn't 1 (the sound rows), from the Modality loader's row mask."""
-    idx = (mask != 1.0).nonzero().flatten().tolist()
+# The marks the Modality loader's row mask is drawn with here: one number per side, so every row says which side it
+# is on. The pack's own table decides which rows are which (picture: the video rows, pinned frames and reference
+# pictures; words: the text rows; sound: the audio rows, pinned and reference sounds).
+SIDE_MARKS = {"picture": 1.0, "words": 2.0, "audio": 0.0}
+
+
+def _runs(mask, mark=0.0):
+    """[(start, end)] of the rows on one side, from the Modality loader's row mask."""
+    idx = (mask == mark).nonzero().flatten().tolist()
     runs = []
     for i in idx:
         if runs and runs[-1][1] == i:
@@ -444,11 +622,12 @@ def _compiler_paused():
         return _Nothing()
 
 
-def _trim_wrapper(prev_forward, ctx, a_cat, b_cat, factor):
-    """A Linear's forward, then  factor x (the LoRAs' part)  added on the sound rows only. factor = audio - 1, so
-    audio 0 takes the whole of it back off and audio 0.3 leaves 0.3 of it."""
+def _trim_wrapper(prev_forward, ctx, cats):
+    """A Linear's forward, then for each side in cats ([(mark, a_cat, b_cat)]) that side's sum of
+    (how much - 1) x (a LoRA's part), added on that side's rows only: 0 takes the whole of a LoRA back off the
+    side and 0.3 leaves 0.3 of it. The factors are already in a_cat."""
     import torch
-    factors, idx, seen = {}, {}, [None, ()]
+    factors, idx, seen = {}, {}, [None, {}]
 
     def wrapper(x):
         base = prev_forward(x)
@@ -456,14 +635,12 @@ def _trim_wrapper(prev_forward, ctx, a_cat, b_cat, factor):
         if mask is None or x.dim() != 2 or mask.shape[0] != x.shape[0]:
             return base
         if seen[0] is not mask:
-            seen[0], seen[1] = mask, _runs(mask)
+            seen[0], seen[1] = mask, {mark: _runs(mask, mark) for mark, _, _ in cats}
             idx.clear()
             if not getattr(ctx, "_h3_said", None) is mask:
                 ctx._h3_said = mask
-                print(f"{TAG} lora audio: {sum(e - s for s, e in seen[1])} sound rows in {len(seen[1])} stretch(es) "
-                      f"of {mask.shape[0]} rows")
-        if not seen[1]:
-            return base
+                print(f"{TAG} lora sides: of {mask.shape[0]} rows, " + ", ".join(
+                    f"{int((mask == m).sum())} {'sound' if n == 'audio' else n}" for n, m in SIDE_MARKS.items()))
         key = (x.device.type, x.device.index, x.dtype)
         rt = factors.get(key)
         if rt is None:
@@ -472,20 +649,23 @@ def _trim_wrapper(prev_forward, ctx, a_cat, b_cat, factor):
             # (the take ran out of "allowed memory" and the server exited), so they are made with it paused.
             factors.clear()
             with _compiler_paused():
-                rt = (a_cat.to(device=x.device, dtype=x.dtype).T.contiguous(),
-                      b_cat.to(device=x.device, dtype=x.dtype).T.contiguous())
+                rt = [(mark, a.to(device=x.device, dtype=x.dtype).T.contiguous(), b.to(device=x.device, dtype=x.dtype).T.contiguous())
+                      for mark, a, b in cats]
             factors[key] = rt
-        if len(seen[1]) == 1:
-            s, e = seen[1][0]
-            base[s:e].addmm_(x[s:e] @ rt[0], rt[1], alpha=factor)
-            return base
-        rows = idx.get(key[:2])  # several stretches: gather them and do the sum once
-        if rows is None:
-            idx.clear()
-            with _compiler_paused():
-                rows = torch.tensor([i for s, e in seen[1] for i in range(s, e)], device=x.device, dtype=torch.long)
-            idx[key[:2]] = rows
-        base.index_add_(0, rows, (x.index_select(0, rows) @ rt[0]) @ rt[1], alpha=factor)
+        for mark, ra, rb in rt:
+            runs = seen[1][mark]
+            if not runs:
+                continue
+            if len(runs) == 1:
+                s, e = runs[0]
+                base[s:e].addmm_(x[s:e] @ ra, rb)
+                continue
+            rows = idx.get((key[:2], mark))  # several stretches: gather them and do the sum once
+            if rows is None:
+                with _compiler_paused():
+                    rows = torch.tensor([i for s, e in runs for i in range(s, e)], device=x.device, dtype=torch.long)
+                idx[(key[:2], mark)] = rows
+            base.index_add_(0, rows, (x.index_select(0, rows) @ ra) @ rb)
         return base
 
     def clear():
@@ -497,10 +677,13 @@ def _trim_wrapper(prev_forward, ctx, a_cat, b_cat, factor):
 
 
 def trimmed_loras(model, chain_loras):
-    """chain_loras = (file, strength, audio) each. All of them go on the usual way; then, for each whose audio isn't 1,
-    (audio - 1) x its part is added on the sound rows of every attention and MLP layer. A LoRA at audio 1 isn't
-    touched again. Which rows are sound comes from the H3 Modality LoRA Loader's own layout code (its forward
-    wrapper and row mask), and so does the reading of the LoRA files."""
+    """chain_loras = (file, strength, audio, picture, words, blocks) each. All of them go on the usual way (weight
+    patches; one cut by blocks, only onto those blocks); then, for each side of each LoRA whose number isn't 1,
+    (number - 1) x its part is added on that side's rows of every attention and MLP layer. A LoRA at 1 on all three
+    isn't touched again. Which rows are which side comes from the H3 Modality LoRA Loader's own layout code (its
+    forward wrapper and row mask), and so does the reading of the LoRA files. The parts of a LoRA outside those
+    layers (the patch and output layers, the per-step scales, the token refiner) stay whole on every side; a line
+    says which."""
     import sys
     import torch
     import comfy.utils
@@ -508,19 +691,20 @@ def trimmed_loras(model, chain_loras):
     from comfy.patcher_extension import CallbacksMP
     cls = nodes.NODE_CLASS_MAPPINGS.get("H3ModalityLoraLoader")
     if cls is None:
-        raise ValueError("lora audio needs the H3 Modality LoRA Loader pack (ComfyUI-H3-Modality-Lora-Loader) "
-                         "in custom_nodes")
+        raise ValueError("lora picture / sound / words needs the H3 Modality LoRA Loader pack "
+                         "(ComfyUI-H3-Modality-Lora-Loader) in custom_nodes")
     ml = sys.modules[cls.__module__]
     m = model
-    for file, strength, _ in chain_loras:
-        m = nodes.LoraLoaderModelOnly().load_lora_model_only(m, file, strength)[0]
+    for file, strength, _, _, _, blocks in chain_loras:
+        m = lora_on(m, file, strength, blocks)
     dit = m.model.diffusion_model
     key_map = cls._build_key_map(dit)
     layers, left = {}, set()
-    for file, strength, audio in chain_loras:
-        if audio == 1.0 or not float(strength):
+    for file, strength, audio, picture, words, blocks in chain_loras:
+        sides = [(SIDE_MARKS[n], float(v) - 1.0) for n, v in (("audio", audio), ("picture", picture), ("words", words)) if v != 1.0]
+        if not sides or not float(strength):
             continue
-        strength = float(strength) * (float(audio) - 1.0)  # what to add on the sound rows to leave `audio` of it there
+        want = _block_set(blocks)
         sd = comfy.utils.load_torch_file(ml._get_lora_path(file), safe_load=True)
         for path, spec in ml._lora_module_paths(sd).items():
             path = key_map.get(path, path)
@@ -528,38 +712,47 @@ def trimmed_loras(model, chain_loras):
             if spec[0] != "lora" or name not in TRIM_LAYERS or ".token_refiner." in path:
                 if name not in TRIM_LAYERS and ".token_refiner." not in path:
                     left.add(name if spec[0] == "lora" else name + " (LoKr)")
+                elif ".token_refiner." in path:
+                    left.add("token refiner")
+                continue
+            if not _in_blocks(path, want):  # not on the model at all, so nothing to take back
                 continue
             _, down, up, alpha = spec
             rank = int(down.shape[0])
-            layers.setdefault(path, []).append((down.float() * (alpha / rank * float(strength) if rank else 0.0), up.float()))
+            for mark, by in sides:  # what to add on this side's rows to leave that much of it there
+                layers.setdefault(path, {}).setdefault(mark, []).append(
+                    (down.float() * (alpha / rank * float(strength) * by if rank else 0.0), up.float()))
     if left:
-        print(f"{TAG} lora audio: these parts of the LoRAs stay on the sound as they are: {', '.join(sorted(left))}")
+        print(f"{TAG} lora sides: these parts of the LoRAs stay whole on every side: {', '.join(sorted(left))}")
     if not layers:
         return m
     patched = m.clone()
     ctx = ml.MaskContext()
     clears = []
-    for path, parts in layers.items():
-        a_cat = torch.cat([d for d, _ in parts], dim=0)
-        b_cat = torch.cat([u for _, u in parts], dim=1)
+    for path, by_side in layers.items():
+        cats = [(mark, torch.cat([d for d, _ in parts], dim=0), torch.cat([u for _, u in parts], dim=1))
+                for mark, parts in by_side.items()]
         prev = patched.object_patches.get(path + ".forward")
         if prev is None:
             prev = cls._resolve_linear_forward(dit, path)
-        w = _trim_wrapper(prev, ctx, a_cat, b_cat, 1.0)
+        w = _trim_wrapper(prev, ctx, cats)
         clears.append(w.clear)
         patched.add_object_patch(path + ".forward", w)
     prev = patched.object_patches.get("diffusion_model.forward")
     if prev is None:
         prev = ml._pristine_forward(dit)
+    # the three numbers only mark each row's side (video, text, audio, in the pack's order)
     patched.add_object_patch("diffusion_model.forward", ml._make_forward_wrapper(
-        prev, ctx, dit, 1.0, 1.0, 0.0, need_rows=True, need_timestep=False))  # 0.0 only marks the sound rows
+        prev, ctx, dit, SIDE_MARKS["picture"], SIDE_MARKS["words"], SIDE_MARKS["audio"], need_rows=True, need_timestep=False))
 
     def _on_detach(patcher, unpatch_all, _clears=clears):
         for c in _clears:
             c()
     patched.add_callback(CallbacksMP.ON_DETACH, _on_detach)
-    said = ", ".join(f"{os.path.splitext(os.path.basename(f))[0]} at {a:g}" for f, _, a in chain_loras if a != 1.0)
-    print(f"{TAG} lora audio: {said}; {len(layers)} layers trimmed on the sound rows")
+    said = "; ".join(f"{os.path.splitext(os.path.basename(f))[0]}: " + ", ".join(
+        f"{n} {v:g}" for n, v in (("picture", p), ("sound", a), ("words", w)) if v != 1.0)
+        for f, _, a, p, w, _ in chain_loras if (a, p, w) != (1.0, 1.0, 1.0))
+    print(f"{TAG} lora sides: {said}; {len(layers)} layers trimmed")
     return patched
 
 
@@ -572,8 +765,8 @@ def modality_loras(model, chain_loras):
     if cls is None:
         raise ValueError("lora audio needs the H3 Modality LoRA Loader pack (ComfyUI-H3-Modality-Lora-Loader) "
                          "in custom_nodes")
-    stack = json.dumps([{"on": True, "lora": file, "str": strength} for file, strength, _ in chain_loras])
-    return cls().apply_stack(model, stack_data=stack, audio=float(min(a for _, _, a in chain_loras)), video=1.0, text=1.0)[0]
+    stack = json.dumps([{"on": True, "lora": x[0], "str": x[1]} for x in chain_loras])
+    return cls().apply_stack(model, stack_data=stack, audio=float(min(x[2] for x in chain_loras)), video=1.0, text=1.0)[0]
 
 
 def diff_lines(S, base):
@@ -619,6 +812,14 @@ def diff_lines(S, base):
         if a["on"] and a["file"] not in ("", "none") and float(a.get("audio", 1.0)) != (
                 float(b.get("audio", 1.0)) if b["on"] and b["file"] == a["file"] else 1.0):
             out.append(f"{os.path.splitext(os.path.basename(a['file']))[0]} audio {float(a.get('audio', 1.0)):g}")
+        if a["on"] and a["file"] not in ("", "none"):
+            same = b["on"] and b["file"] == a["file"]
+            nm = os.path.splitext(os.path.basename(a["file"]))[0]
+            for side in ("picture", "words"):
+                if float(a.get(side, 1.0)) != (float(b.get(side, 1.0)) if same else 1.0):
+                    out.append(f"{nm} {side} {float(a.get(side, 1.0)):g}")
+            if a.get("blocks") != (b.get("blocks") if same else None):
+                out.append(f"{nm} blocks {a.get('blocks') or 'all'}")
     for key, word, own in (("shift", "shift", SHIFTS[0]), ("audio_shift", "audio shift", SHIFTS[1])):
         if float(S.get(key, own)) != float(base.get(key, own)):
             out.append(f"{word} {float(S.get(key, own)):g}")
@@ -632,6 +833,14 @@ def diff_lines(S, base):
         out.append(f"source {S.get('source') or 'as wired'}")
     if S.get("model_kind", "reference") != base.get("model_kind", "reference"):
         out.append(f"model kind {S.get('model_kind', 'reference')}")
+    for key, word, own in (("eta", "eta", "the sampler's own"), ("s_noise", "s noise", "the sampler's own"),
+                           ("pin_hold", "pin hold", "H3's own"), ("pin_hold_sound", "pin hold sound", "H3's own")):
+        if S.get(key) != base.get(key):
+            out.append(f"{word} " + (own if S.get(key) is None else f"{S[key]:g}"))
+    if S.get("upscaler", "3d") != base.get("upscaler", "3d"):
+        out.append(f"upscaler {S.get('upscaler', '3d')}")
+    if S.get("sparse", "") != base.get("sparse", ""):
+        out.append(f"sparse attention {S.get('sparse') or 'off'}")
     out += rolling_refmods.diff(S.get("refmods"), base.get("refmods"))
     for i, (a, b) in enumerate(zip(S.get("pins") or [], base.get("pins") or []), 1):
         if a != b:
@@ -803,7 +1012,11 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     base["model_kind"] = rolling_timeline.read_kind(base.get("model_kind"))
     every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
     for l in base["loras"]:
-        l["audio"] = _lora_audio(l.get("audio", 1.0) if every is None else every)
+        l["audio"] = _lora_side(l.get("audio", 1.0) if every is None else every)
+    try:
+        settle_dials(base)
+    except ValueError as e:
+        raise ValueError(f"the node's own settings: {e}")
     resolve_size(base)
     base.update({"slots": dict(slots), "slot_changed": False, "seeds_set": False})
     base["refmod_pictures"] = _stack_pictures(base.get("refmod_pictures") or "every 4th")
@@ -826,6 +1039,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         try:
             for key, value in a["changes"]:
                 apply_change(S, key, value, unets, loras, slots)
+        except ValueError as e:
+            raise ValueError(f"arms line {a['line']} ({a['label']}): {e}")
+        try:
+            settle_dials(S)
         except ValueError as e:
             raise ValueError(f"arms line {a['line']} ({a['label']}): {e}")
         resolve_size(S)
@@ -930,6 +1147,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 a["pin_lines"] = a["pin_lines"] + ["keystone: left off, an edit already holds every shot to the source video"]
             rolling_timeline.check_edit(pieces, sv, source_mask, int(lab.get("runup", 17)),
                                         rolling_timeline.layout(pieces)[1], roles)
+            if S["upscale"]:  # a solo shot is a single shot
+                rolling_timeline.check_tiled(S["upscaler"], 1 if solo_i is not None and solo_i % 2 == 0 else len(pieces), edit)
             solo_first = None if solo_i is None else solo_i - solo_i % 2  # a solo run without shot 1 drops the keystone
             rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first and not edit,
                                             int(lab.get("runup", 17)))
@@ -987,6 +1206,14 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             plan += f"\n  sound (arm {a['n']}): " + ("; ".join(rolling_timeline.sound_lines(
                 kroles(a["S"]), wired, ref_video is not None and a["S"]["model_kind"] != "image", a["S"]["sound"], a["sv"],
                 a["pinned"], tags=a["S"]["model_kind"] != "image")) or "H3 makes it")
+    held = {}
+    for a in arms:  # one line for whichever hold any arm uses: what the number covers
+        held.update(rolling_timeline.read_holds(a["S"]["pin_hold"], a["S"]["pin_hold_sound"]))
+    for what, key, own in rolling_timeline.PIN_HOLDS:
+        if key in held:
+            plan += (f"\n  {what}: how clean H3 is shown every " + ("pinned and reference picture" if what == "pin hold" else "pinned and reference sound")
+                     + f" ({own:g} is its own; H3 has one number for pins and references alike). Frames held by a mask "
+                     "(a bridge's, the keystone, an edit, a copied sound) aren't touched")
     if slots:
         plan += "\n  slots: " + "; ".join(f"{{{s}}} = {v or '(empty)'}" for s, v in sorted(slots.items()))
     if place_on:
@@ -1060,14 +1287,18 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         tag = []
         if S.get("refmod_pictures", "every 4th") != "every 4th":
             tag.append(["refmod pictures", S["refmod_pictures"]])
-        if trimmed(S):  # the trimming is done by wrappers, which the model's own fingerprint only names
-            ch = chain_of(S)[1]
-            if len({a for _, _, a in ch}) == 1:  # one number for every LoRA: the tag as it was written on 11-28
-                tag.append(["lora audio", ch[0][2], [[f, s] for f, s, _ in ch]])
+        ch = chain_of(S)[1]
+        if trimmed(S) and sound_only(ch):  # the trimming is done by wrappers, which the model's own fingerprint only names
+            if len({x[2] for x in ch}) == 1:  # one number for every LoRA: the tag as it was written on 11-28
+                tag.append(["lora audio", ch[0][2], [[x[0], x[1]] for x in ch]])
             else:
-                tag.append(["lora audio", [list(x) for x in ch]])
-            if lora_audio_method() == "trim":
+                tag.append(["lora audio", [list(x[:3]) for x in ch]])
+            if lora_audio_method(ch) == "trim":
                 tag[-1].append("trim")
+        elif trimmed(S) or not sound_only(ch):  # another side, or a cut by blocks (the model's fingerprint samples its patches)
+            tag.append(["lora sides", [list(x) for x in ch], "trim"])
+        if S.get("sparse"):  # an attention override: a function, which the model's fingerprint only names
+            tag.append(["sparse attention", S["sparse"]])
         return tag or None
 
     def model_for(S):
@@ -1087,11 +1318,11 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             model_cache["base"] = nodes.UNETLoader().load_unet(S["model"], "default")[0]
             model_cache["unet"] = S["model"]
         m = model_cache["base"]
-        if any(a != 1.0 for _, _, a in ch[1]):
-            m = (trimmed_loras if lora_audio_method() == "trim" else modality_loras)(m, ch[1])
+        if any(x[2:5] != (1.0, 1.0, 1.0) for x in ch[1]):
+            m = (trimmed_loras if lora_audio_method(ch[1]) == "trim" else modality_loras)(m, ch[1])
         else:
-            for file, strength, _ in ch[1]:
-                m = nodes.LoraLoaderModelOnly().load_lora_model_only(m, file, strength)[0]
+            for x in ch[1]:
+                m = lora_on(m, x[0], x[1], x[5])
         if ch[2] == "comfy kitchen":  # what the core Model Attention Backend node does for 'comfy kitchen attention'
             import comfy.ldm.modules.attention as attn
             fn = attn.get_attention_function("comfy_kitchen_int8", None)
@@ -1099,6 +1330,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 raise ValueError("comfy kitchen attention isn't available in this Comfy (it needs an Nvidia or AMD card)")
             m = m.clone()
             m.set_model_optimized_attention(fn)
+        m = with_sparse(m, ch[3])
         model_cache["chain"], model_cache["model"] = ch, m
         return m
 
@@ -1110,7 +1342,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             base["height"], base["steps"], base["sampler"], base["scheduler"], s, base["ref_image_size"],
             pictures=scene_pictures, mods=rolling_refmods.rows(mod_groups, base["refmods"]) if mods is not None else None,
             stack_pictures=base.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(base),
-            model_kind=base["model_kind"])
+            model_kind=base["model_kind"], eta=base["eta"], s_noise=base["s_noise"], pin_hold=base["pin_hold"],
+            pin_hold_sound=base["pin_hold_sound"])
         name = f"place_{s}.png"
         try:
             shutil.copyfile(info["file"], os.path.join(folder, name))
@@ -1164,7 +1397,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 t0 = time.time()
                 rep = {}
                 dbg = _debug()
-                flags = dict(LORA_AUDIO_FLAGS) if trimmed(S) and lora_audio_method() == "modality" else {}
+                flags = dict(LORA_AUDIO_FLAGS) if trimmed(S) and lora_audio_method(chain_of(S)[1]) == "modality" else {}
                 if trimmed(S) or dbg.get("all"):
                     flags.update(dbg.get("args") or {})
                 was_args = _set_args(flags, quiet=not dbg)
@@ -1188,7 +1421,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
                         keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
                         source_video=source_video, source_mask=source_mask, source=S["source"],
-                        model_kind=S["model_kind"],
+                        model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
+                        pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"],
                         mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
                         stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
                         progress=on_progress)

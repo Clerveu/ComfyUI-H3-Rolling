@@ -328,6 +328,11 @@ class H3RollingTimeline:
         optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
         optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP})
         optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP})
+        optional["eta"] = ("STRING", {"forceInput": True, "tooltip": ETA_TIP + " Only when no sampler is wired in."})
+        optional["s_noise"] = ("STRING", {"forceInput": True, "tooltip": S_NOISE_TIP + " Only when no sampler is wired in."})
+        optional["pin_hold"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_TIP})
+        optional["pin_hold_sound"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_SOUND_TIP})
+        optional["upscaler"] = ("STRING", {"forceInput": True, "tooltip": UPSCALER_TIP})
         return {
             "required": {
                 "model": ("MODEL",),
@@ -369,6 +374,7 @@ class H3RollingTimeline:
             bridge_hold="5 frames", keystone=False, sampler=None, sigmas=None, ref_video=None, ref_audio=None,
             mods=None, pins=None, audio=None, ref_audio_2=None, audio_2=None, sound=None,
             source_video=None, source_mask=None, source=None, model_kind=None,
+            eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
             # not on the node any more; still honoured from an API graph or lab.json
             timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask", **pictures):
         from . import storyboard as storyboard_mod
@@ -405,6 +411,7 @@ class H3RollingTimeline:
             ref_video=ref_video, ref_audio=ref_audio, sampler=sampler, sigmas=sigmas, solo=solo, extra_notes=notes,
             hold=BRIDGE_HOLDS.get(bridge_hold, (5, 0)), keystone=keystone, frame_pins=pins,
             source_video=source_video, source_mask=source_mask, source=source, model_kind=model_kind,
+            eta=eta, s_noise=s_noise, pin_hold=pin_hold, pin_hold_sound=pin_hold_sound, upscaler=upscaler,
             mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None)
 
 
@@ -420,12 +427,19 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   lora 2 audio = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); lora audio = 0 is every slot
   audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
   sound = on | off                              whether the file gets sound (changes nothing that is rendered)
+  lora 2 picture = 0.5; lora 2 words = 0        how much of that LoRA reaches the picture rows / the text rows (1 = left alone)
+  lora 2 blocks = 0-24 | 25-49 | all            which of H3's 50 blocks that LoRA goes onto
+  eta = 0 | 0.5; s noise = 0.8                  the sampler's own two numbers (er_sde: 1 and 1)
+  pin hold = 0.9 | 0.999                        how clean H3 is shown pinned and reference pictures; pin hold sound for sounds
+  upscaler = 3d | 2d | tiled                    what the upscale pass runs
+  sparse attention = off | sla 10               Comfy's Model Sparse Attention
   control                                       the baseline again with the piece cache off
   # a note
 
 Settings: model, lora N (on / off / a strength), lora N strength, lora N file, lora N audio, lora audio, steps, sampler, scheduler,
 mp (megapixels), aspect (9:16), size (an exact 1024x576), shot seconds, bridge seconds, hold (5 / 22), upscale (on / off), upscale mp, upscale steps,
-upscale denoise, pictures (match / max), keystone, same seed, attention, shift, audio shift, audio, audio 2, sound, encoder (the text encoder file),
+upscale denoise, upscaler, pictures (match / max), keystone, same seed, attention, sparse attention, shift, audio shift, eta, s noise,
+pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, audio 2, sound, encoder (the text encoder file),
 refmod pictures (every 4th / all), refmod N (on / off / a weight), refmod N look, refmod N voice,
 seeds, and any slot letter.
 
@@ -472,6 +486,24 @@ KIND_TIP = ("Which family of H3 checkpoint the model is, from an API graph (the 
             "a picture pinned on the first or last frame goes in as that node's first or last frame, other pins go on "
             "through Add Guide, and reference pictures, the reference video, reference sounds and RefMods are left out "
             "(the plan says which). It can't be read off the model file. Not wired: reference.")
+ETA_TIP = ("The sampler's eta, from an API graph (the node has no box for it yet). On er_sde it is Comfy's ER-SDE "
+           "sampler node's: how much fresh noise each step adds, 1 is its own, 0 makes it a plain ODE. On another "
+           "sampler it is that sampler's own eta; a sampler without one is refused. Not wired: the sampler's own.")
+S_NOISE_TIP = ("The sampler's s_noise (how strong the noise it adds is; 1 is its own), from an API graph. A sampler "
+               "without one is refused. Not wired: the sampler's own.")
+PIN_HOLD_TIP = ("How clean H3 is shown the pictures it is handed, 0 to 1, from an API graph: 0.999 is H3's own; lower "
+                "mixes that much noise in, so they hold less hard. H3 has one number for every picture in the "
+                "conditioning, so it covers pinned pictures and clips and reference pictures and videos alike. Frames "
+                "held by a mask (a bridge's shared frames, the keystone, an edit) aren't touched.")
+PIN_HOLD_SOUND_TIP = ("The same for sounds, 0 to 1, from an API graph: 1 is H3's own. It covers a pinned sound and "
+                      "reference sounds. A copied sound is held by a mask and isn't touched.")
+UPSCALER_TIP = ("What the upscale pass runs, from an API graph: 3d (the 3D latent upscaler, then the polish steps on "
+                "the whole piece; what not wired means), 2d (the pack's 2D upscaler, then the same polish), or tiled "
+                "(the 3D upscaler, then the pack's Split Upscale does the polish in 512 px tiles, for sizes the card "
+                "can't polish whole; a single shot only, and not an edit).")
+SPARSE_TIP = ("Comfy's Model Sparse Attention on the model, from an API graph: off, on (sol-attn 1.3), sol-attn 1.3, "
+              "sla 10 or vsa 10; then any of start 0.2, end 1, sink exact_kv, dense 0,1,47-49, extra 256, min 12288. "
+              "Faster on long pieces; sla and vsa want weights trained for them. An arm can say sparse attention = sla 10.")
 PLACE_TIP = ("H3 draws the place itself. Before any take, the node renders one 3-second clip from place_prompt alone, with "
              "the baseline's model and settings and the scene's pictures and RefMods attached, and puts its middle frame "
              "in the first free picture slot for every take of every arm. Write {place} in the prompt or storyboard where "
@@ -589,6 +621,22 @@ class H3RollingRoyale:
         optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
         optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP + " An arm can say source = off, source = continue 5."})
         optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP + " An arm can say model kind = image."})
+        optional["eta"] = ("STRING", {"forceInput": True, "tooltip": ETA_TIP + " An arm can say eta = 0 | 0.5."})
+        optional["s_noise"] = ("STRING", {"forceInput": True, "tooltip": S_NOISE_TIP + " An arm can say s noise = 0.8."})
+        optional["pin_hold"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_TIP + " An arm can say pin hold = 0.9."})
+        optional["pin_hold_sound"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_SOUND_TIP + " An arm can say pin hold sound = 0.9."})
+        optional["upscaler"] = ("STRING", {"forceInput": True, "tooltip": UPSCALER_TIP + " An arm can say upscaler = 2d | tiled."})
+        optional["sparse_attention"] = ("STRING", {"forceInput": True, "tooltip": SPARSE_TIP})
+        for i in range(1, LORA_SLOTS + 1):  # the other two sides and the blocks of each LoRA slot; the sound's is the lora_N_audio box
+            optional[f"lora_{i}_picture"] = ("STRING", {"forceInput": True, "tooltip": (
+                f"How much of the LoRA in slot {i} reaches the picture rows (the video, pinned frames, reference pictures), 0 to 2, "
+                f"from an API graph. 1: left alone. Needs the H3 Modality LoRA Loader pack. An arm can say lora {i} picture = 0.5.")})
+            optional[f"lora_{i}_words"] = ("STRING", {"forceInput": True, "tooltip": (
+                f"How much of the LoRA in slot {i} reaches the text rows, 0 to 2, from an API graph. 1: left alone. "
+                f"An arm can say lora {i} words = 0.")})
+            optional[f"lora_{i}_blocks"] = ("STRING", {"forceInput": True, "tooltip": (
+                f"Which of H3's 50 blocks (0 to 49) the LoRA in slot {i} goes onto, from an API graph: 0-24, or 0-9,40-49, or all. "
+                f"Its parts that aren't in a block always go on. An arm can say lora {i} blocks = 0-24 | 25-49.")})
         # hidden: the whole job as queued (saved into the run folder so the results page can start a new run
         # from one of this run's takes), this node's id in it, and what the page sent along when it did
         return {"required": required, "optional": optional,
@@ -608,7 +656,8 @@ class H3RollingRoyale:
             place=False, place_prompt="", place_seed=-1, same_seed=False,
             lora_audio=None, ref_video=None, ref_audio=None, mods=None, pins=None, audio=None,
             ref_audio_2=None, audio_2=None, sound=None, source_video=None, source_mask=None, source=None,
-            model_kind=None, job_graph=None, node_id=None,
+            model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
+            sparse_attention=None, job_graph=None, node_id=None,
             extra=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
@@ -616,7 +665,10 @@ class H3RollingRoyale:
         base = {
             "model": model,
             "loras": [{"file": kw.get(f"lora_{i}", "none"), "strength": float(kw.get(f"lora_{i}_strength", 1.0)),
-                       "on": bool(kw.get(f"lora_{i}_on", False)), "audio": float(kw.get(f"lora_{i}_audio", 1.0))}
+                       "on": bool(kw.get(f"lora_{i}_on", False)), "audio": float(kw.get(f"lora_{i}_audio", 1.0)),
+                       "picture": 1.0 if kw.get(f"lora_{i}_picture") in (None, "") else kw[f"lora_{i}_picture"],
+                       "words": 1.0 if kw.get(f"lora_{i}_words") in (None, "") else kw[f"lora_{i}_words"],
+                       "blocks": kw.get(f"lora_{i}_blocks")}
                       for i in range(1, LORA_SLOTS + 1)],
             "steps": steps, "sampler": sampler_name, "scheduler": scheduler, "aspect": aspect_ratio, "mp": float(megapixels),
             "shot_seconds": shot_seconds, "bridge_seconds": bridge_seconds, "hold": BRIDGE_HOLDS.get(bridge_hold, (5, 0))[0],
@@ -626,6 +678,8 @@ class H3RollingRoyale:
             "refmod_pictures": refmod_pictures, "same_seed": bool(same_seed),
             "pins": storyboard_mod.read_pins(rolling_core._lab().get("pins", pins)),
             "audio_2": audio_2, "source": source, "model_kind": model_kind,
+            "eta": eta, "s_noise": s_noise, "pin_hold": pin_hold, "pin_hold_sound": pin_hold_sound,
+            "upscaler": upscaler, "sparse": sparse_attention,
         }
         base["audio"], base["sound"] = rolling_timeline.node_sound(audio, sound, soundtrack, ref_audio is not None)
         if lora_audio is not None:  # a job saved on 11-28 morning, when one number covered every slot

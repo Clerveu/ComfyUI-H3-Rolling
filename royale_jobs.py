@@ -57,6 +57,16 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
         l = loras[k - 1] if k <= len(loras) else {"file": "none", "strength": 1.0, "on": False}
         i[f"lora_{k}"], i[f"lora_{k}_strength"], i[f"lora_{k}_on"] = l["file"] or "none", float(l["strength"]), bool(l["on"])
         i[f"lora_{k}_audio"] = float(l.get("audio", S.get("lora_audio", 1.0)))
+        # the take's own other sides and blocks; an input left at its default is taken off the job
+        for side in ("picture", "words"):
+            if float(l.get(side, 1.0)) != 1.0:
+                i[f"lora_{k}_{side}"] = str(l[side])
+            else:
+                i.pop(f"lora_{k}_{side}", None)
+        if l.get("blocks"):
+            i[f"lora_{k}_blocks"] = l["blocks"]
+        else:
+            i.pop(f"lora_{k}_blocks", None)
     i["steps"], i["sampler_name"], i["scheduler"] = int(S["steps"]), S["sampler"], S["scheduler"]
     # the slots are written into the words, so the take's own wording is the new baseline
     slots = S.get("slots") or {}
@@ -87,6 +97,17 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
         i["model_kind"] = S["model_kind"]
     else:
         i.pop("model_kind", None)
+    # the take's own dials (an arm may have set one); nothing said is the default, and the input comes off the job
+    for key, name in (("eta", "eta"), ("s_noise", "s_noise"), ("pin_hold", "pin_hold"), ("pin_hold_sound", "pin_hold_sound"),
+                      ("sparse", "sparse_attention")):
+        if S.get(key) not in (None, ""):
+            i[name] = str(S[key])
+        else:
+            i.pop(name, None)
+    if S.get("upscaler", "3d") != "3d":
+        i["upscaler"] = S["upscaler"]
+    else:
+        i.pop("upscaler", None)
     # the place the old run was made in stays the place: its seed is pinned, since place_seed = -1 would follow
     # this take's own seed
     # a job saved before the node had these (12-02) doesn't carry them, and Comfy refuses a job with a box missing

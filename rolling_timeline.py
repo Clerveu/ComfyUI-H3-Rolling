@@ -365,6 +365,122 @@ def set_kind(pieces, kind, runup, loaded=(), has_video=False, roles=(None, None)
     return lines
 
 
+# ---------------------------------------------------------------- the dials
+# Settings that turn something H3 or Comfy already has. Each is None while nothing was said, and a value equal to
+# the one it would have had anyway counts as nothing said, so it changes no piece and no cache name.
+#   eta, s noise        the sampler's own two numbers. On er_sde they go through Comfy's ER-SDE sampler node (eta 0
+#                       makes it a plain ODE and switches its noise off). On another sampler they are handed to
+#                       it by name; a sampler that has no such number is refused.
+#   pin hold            how clean H3 is shown the pictures it is handed: 0.999 is H3's own. Below it, that
+#                       fraction of the picture and the rest noise. H3 keeps ONE number for every picture that
+#                       rides in the conditioning, so it covers pins (Add Guide's and Image to Video's), a bridge
+#                       held as keyframe guides, and reference pictures and videos alike. It does not touch what
+#                       is held by a mask: a bridge's shared frames, the keystone, an edit.
+#   pin hold sound      the same for sounds in the conditioning: a pinned sound, reference sounds. 1.0 is H3's own.
+#                       A copied sound is held by a mask and isn't touched.
+#   upscaler            what the upscale pass runs. 3d: the pack's 3D latent upscaler, then the polish steps on
+#                       the whole piece (as always). 2d: its 2D upscaler, then the same polish. tiled: the 3D
+#                       upscaler, then the pack's Split Upscale does the polish steps in tiles (512 px, in
+#                       stretches of 73 frames) for sizes the card can't polish whole. That sampler makes its own
+#                       masks, so tiled is for a single shot that isn't an edit; it also keeps the first stage's
+#                       sound as it is.
+
+PIN_HOLDS = (("pin hold", "minimax_visual_cond_noise_aug", 0.999), ("pin hold sound", "minimax_audio_cond_noise_aug", 1.0))
+UPSCALERS = ("3d", "2d", "tiled")
+
+
+def read_number(value, what, lo, hi):
+    """None when nothing was said; else the number, checked."""
+    if value in (None, ""):
+        return None
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} is a number from {lo:g} to {hi:g}, not \"{value}\"")
+    if not lo <= v <= hi:
+        raise ValueError(f"{what} is from {lo:g} to {hi:g}, not {v:g}")
+    return round(v, 6)
+
+
+def read_holds(pin_hold=None, pin_hold_sound=None):
+    """-> {conditioning key: value} for whichever was said and isn't H3's own number."""
+    out = {}
+    for (what, key, own), value in zip(PIN_HOLDS, (pin_hold, pin_hold_sound)):
+        v = read_number(value, what, 0, 1)
+        if v is not None and v != own:
+            out[key] = v
+    return out
+
+
+def hold_lines(holds):
+    out = []
+    for what, key, own in PIN_HOLDS:
+        if key in holds:
+            out.append(f"{what} {holds[key]:g} (H3's own is {own:g}): every " + (
+                "pinned and reference picture" if what == "pin hold" else "pinned and reference sound")
+                + " is shown to H3 that clean; H3 has one number for pins and references alike")
+    return out
+
+
+def read_upscaler(value):
+    v = "3d" if value in (None, "") else str(value).strip().lower()
+    if v not in UPSCALERS:
+        raise ValueError(f"upscaler is one of {' | '.join(UPSCALERS)}, not \"{value}\"")
+    return v
+
+
+def check_tiled(upscaler, n_pieces, edit):
+    """upscaler = tiled, checked before anything renders."""
+    if upscaler != "tiled":
+        return
+    if n_pieces > 1:
+        raise ValueError("upscaler = tiled is for a single shot: the tiled sampler makes its own masks, so a bridge "
+                         "would lose the frames it holds of its two shots. Use 3d or 2d on a storyboard, or solo one shot")
+    if edit:
+        raise ValueError("upscaler = tiled can't be used on an edit: the tiled sampler makes its own masks, and the "
+                         "edit's mask would be lost. Use 3d or 2d")
+
+
+def sampler_dials(sampler_name, eta=None, s_noise=None):
+    """-> {"eta": x, "s_noise": y}: only what was said and isn't the sampler's own number. Raises, in plain
+    words, for a sampler that has no such setting."""
+    said = {k: v for k, v in (("eta", read_number(eta, "eta", 0, 10)), ("s_noise", read_number(s_noise, "s noise", 0, 100)))
+            if v is not None}
+    if not said:
+        return {}
+    import inspect
+
+    import comfy.k_diffusion.sampling as kd
+    import comfy.samplers
+
+    def own_of(name):
+        if name == "er_sde":  # eta is the ER-SDE node's; the sampler itself only has s_noise
+            return {"eta": 1.0, "s_noise": 1.0}
+        fn = getattr(kd, f"sample_{name}", None)
+        if fn is None:
+            return {}
+        ps = inspect.signature(fn).parameters
+        return {k: float(ps[k].default) for k in ("eta", "s_noise") if k in ps and isinstance(ps[k].default, (int, float))}
+
+    own = own_of(sampler_name)
+    for k in said:
+        if k not in own:
+            have = [n for n in comfy.samplers.KSampler.SAMPLERS if k in own_of(n)]
+            raise ValueError(f"the sampler {sampler_name} has no {k.replace('_', ' ')}. Samplers that do: {', '.join(have)}")
+    return {k: v for k, v in said.items() if v != round(own[k], 6)}
+
+
+def dialed_sampler(sampler_name, dials):
+    """The sampler with its dials set (sampler_dials). On er_sde: Comfy's own ER-SDE node, as wired on a canvas."""
+    import comfy.samplers
+    if not dials:
+        return comfy.samplers.sampler_object(sampler_name)
+    if sampler_name == "er_sde":
+        from comfy_extras.nodes_custom_sampler import SamplerER_SDE
+        return SamplerER_SDE.execute("ER-SDE", 3, float(dials.get("eta", 1.0)), float(dials.get("s_noise", 1.0))).args[0]
+    return comfy.samplers.ksampler(sampler_name, dict(dials))
+
+
 # ---------------------------------------------------------------- the source video
 # A video the take is built on, wired into source_video (the reference video, ref_video, is something else: a
 # video the prompt points at as <Video 1>). `source` says what it is for:
@@ -579,7 +695,8 @@ def draw_label(arr, n, pieces, starts):
 # What is in a piece's fingerprint (run_timeline, `common` and `fingerprint`):
 #   every piece     the model as patched (weights, LoRA patches, options: both shifts live there), the text encoder,
 #                   the video VAE and the audio VAE (each by its weights, so it is the same for both nodes and
-#                   needs no file name), width, height, ref_image_size, the sampler, the sigmas
+#                   needs no file name), width, height, ref_image_size, the sampler, the sigmas; and, only when
+#                   said and not the default: the sampler's eta / s noise, pin hold / pin hold sound
 #   its own         kind, words as sent, frames rendered (run-up included), seed, its pictures, the reference video
 #                   and where its stretch starts, the reference sound, the still's source render
 #   when used       RefMods and their strengths; cond_tag (what the caller knows that the objects don't show: the
@@ -591,7 +708,7 @@ def draw_label(arr, n, pieces, starts):
 #   a bridge        how it holds (mask / keyframe, hold, drop), both neighbours' fingerprints, the next shot's run-up
 #   a later shot    the keystone's source, when the keystone is on
 #   second stage    the first stage's fingerprint, the upscaler model, size and sigmas, its seed, and the
-#                   neighbours' (or the keystone's) second-stage fingerprints
+#                   neighbours' (or the keystone's) second-stage fingerprints; the upscaler when it isn't 3d
 # A place picture (place_frame) is named the same way: every "every piece" entry, plus its words, frames, seed,
 # pictures, RefMods and cond_tag.
 
@@ -955,7 +1072,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
-                 model_kind=None):
+                 model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None):
+    # eta, s_noise, pin_hold, pin_hold_sound, upscaler: see "the dials" above. None = nothing said.
     # model_kind: reference | image, which Comfy node builds every piece's conditioning. See "the model kind" above.
     # source_video, source_mask, source: a video the take is built on, the mask of an edit, and what the video is
     # for (off | pins | continue N | edit ...). See "the source video" above.
@@ -1009,6 +1127,12 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     audio_2 = {None: "off", "clip": "source"}.get(roles[1], roles[1])
     kind = read_kind(model_kind)
     image = kind == "image"
+    dials = sampler_dials(sampler_name, eta, s_noise)
+    if dials and sampler is not None:
+        raise ValueError("eta and s noise are set on the sampler, and a sampler is wired in: set them on that node, "
+                         "or unplug it and the node builds the sampler from sampler_name")
+    holds = read_holds(pin_hold, pin_hold_sound)
+    up_kind = read_upscaler(upscaler)
     had_video, had_mods, wired_roles = ref_video is not None, bool(mods), roles
     if image:  # no references: see set_kind for the plan's line about what is left out
         roles, ref_video, mods = kind_roles(kind, roles), None, None
@@ -1182,15 +1306,21 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     if keystone and P > 1 and not runup:
         notes.append("keystone with no run-up: every later shot opens on shot 1's first frame, in view")
 
-    upscaler, up_model = None, None
+    upscaler, up_model, tiler = None, None, None
     if upscale_pass:
-        upscaler = nodes.NODE_CLASS_MAPPINGS.get("MinimaxH3LatentUpscaler3D")
+        upscaler = nodes.NODE_CLASS_MAPPINGS.get("MinimaxH3LatentUpscalerNode2D" if up_kind == "2d" else "MinimaxH3LatentUpscaler3D")
         if upscaler is None:
             raise ValueError("upscale_pass needs the Minimax H3 Latent Upscaler node pack")
         names = [m for m in sys.modules[upscaler.__module__].scan_models() if not m.startswith("(")]
         if not names:
             raise ValueError("no latent upscaler models found")
-        up_model = next((m for m in names if "3d" in m.lower()), names[0])
+        # the file whose name says the kind, else the first one there (the pack reads the build off the weights)
+        up_model = next((m for m in names if ("2d" if up_kind == "2d" else "3d") in m.lower()), names[0])
+        check_tiled(up_kind, P, edit)
+        if up_kind == "tiled":
+            tiler = [nodes.NODE_CLASS_MAPPINGS.get(n) for n in ("MMH3SplitUpscale", "MMH3TemporalSplitParamsV10", "MMH3SpatialSplitParamsV10")]
+            if None in tiler:
+                raise ValueError("upscaler = tiled needs the Split Upscale nodes of the Minimax H3 Latent Upscaler pack, and this copy of it has none")
 
     def ts(f):
         return f"{f / FPS:.2f}s"
@@ -1237,8 +1367,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                if sv["mode"] == "continue" else "")
             + "".join(" | " + x for x in sound_lines(roles, [x is not None for x in sounds], ref_video is not None, sound, sv,
                                                      {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}, tags=not image))
-            + (f" | upscale to {upscale_megapixels} MP with {up_model}, {upscale_steps} steps @ {upscale_denoise}"
-               if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
+            + (f" | upscale to {upscale_megapixels} MP with {up_model}" + ("" if up_kind == "3d" else " through the 2D upscaler" if up_kind == "2d" else ", polished in tiles")
+               + f", {upscale_steps} steps @ {upscale_denoise}" if upscaler else "")
+            + (" | sampler " + ", ".join(f"{k.replace('_', ' ')} {v:g}" for k, v in dials.items()) if dials else "")
+            + "".join(" | " + x for x in hold_lines(holds)) + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
                                                        + ["  " + x for x in pin_lines] + ["  note: " + n for n in notes]))
     print(f"{tag} {plan}")
 
@@ -1246,7 +1378,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     if sigmas is None:
         sigmas = comfy.samplers.calculate_sigmas(model_sampling, scheduler, steps).cpu()
     if sampler is None:
-        sampler = comfy.samplers.sampler_object(sampler_name)
+        sampler = dialed_sampler(sampler_name, dials)
     up_sigmas = None
     if upscaler:
         total = max(upscale_steps, int(upscale_steps / max(upscale_denoise, 1e-3)))
@@ -1259,10 +1391,18 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         try:
             common = [CACHE_VERSION, model_id(model), weights_id(clip), weights_id(vae), weights_id(audio_vae),
                       w, h, ref_image_size, sampler_id(sampler, sampler_name), [round(float(x), 6) for x in sigmas]]
+            # the dials, only when one was said: a sampler built with them is fingerprinted by its function's name
+            # alone, and the holds are two numbers on the conditioning
+            if dials:
+                common.append(["sampler dials", sorted(dials.items())])
+            if holds:
+                common.append(["holds", sorted(holds.items())])
             pic_ids = [_tensor_id(p) for p in pics]
             vid_id = _tensor_id(ref_video) if ref_video is not None else None
             aud_ids = [[_tensor_id(x["waveform"]), x["sample_rate"]] if x is not None else None for x in sounds]
             up_parts = ([upscale_megapixels, up_model, [round(float(x), 6) for x in up_sigmas]] if upscaler else None)
+            if upscaler and up_kind != "3d":
+                up_parts.append(up_kind)
             mod_ids = ([[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None)
             for p in pieces:  # the source video by the frames a piece actually uses, so another video with those frames is a hit
                 for g in p["fpins"]:
@@ -1398,6 +1538,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         return out.args
 
     def sample(cond, latent_samples, sig, noise_seed, mask=None):
+        if holds:  # one place: after Add Guide, Image to Video, a keyframe bridge and the RefMod encoder alike
+            cond = node_helpers.conditioning_set_values(cond, holds)
+            if lab.get("dial_probe"):  # for a test: what the conditioning carries as it goes to the sampler
+                print(f"{tag} dial probe: " + ", ".join(f"{k} = {cond[0][1].get(k)}" for k in holds))
         guider = Guider_Basic(model)
         guider.set_conds(cond)
         noise = comfy.sample.prepare_noise(latent_samples, noise_seed)
@@ -1541,11 +1685,39 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     def upscale(samples):
         video_lat, audio_lat = samples.unbind()
+        if up_kind == "2d":
+            # the 2D node only takes a factor and rounds each side by itself. The size is worked out the way the
+            # 3D node does it for megapixels (both sides to 32 px), the factor is the one that gives that height,
+            # and a width that rounds a cell off is brought to it
+            hh, ww = video_lat.shape[3], video_lat.shape[4]
+            th = max(2, round(math.sqrt(upscale_megapixels * 1024 * 1024 * hh / ww) / 32) * 2)
+            tw = max(2, round(math.sqrt(upscale_megapixels * 1024 * 1024 * ww / hh) / 32) * 2)
+            out = upscaler().run({"samples": video_lat}, up_model, th / hh, "cuda", "fp16")[0]["samples"]
+            if tuple(out.shape[3:]) != (th, tw):
+                out = torch.nn.functional.interpolate(out.float(), size=(out.shape[2], th, tw), mode="trilinear").to(out.dtype)
+            return NT((out, audio_lat))
         res = upscaler.execute(latent={"samples": video_lat}, model_name=up_model,
                                mode={"mode": "megapixels", "megapixels": upscale_megapixels}, align=32,
                                enable_temporal_chunking=True, force_unload=True, device="cuda", precision="fp16")
         res = getattr(res, "args", None) or res.result
         return NT((res[0]["samples"], audio_lat))
+
+    def polish(cond, big, noise_seed, mask):
+        """The second stage's steps: on the whole piece, or (upscaler = tiled) in tiles through the pack's Split
+        Upscale with its own two param nodes at their defaults. That sampler makes its own masks and keeps the
+        sound it is given; check_tiled has refused the takes where a mask of ours would be lost."""
+        if tiler is None:
+            return sample(cond, big, up_sigmas, noise_seed, mask)
+        from comfy_extras.nodes_custom_sampler import Noise_RandomNoise
+        split, t_par, s_par = tiler
+        if holds:
+            cond = node_helpers.conditioning_set_values(cond, holds)
+        out = split.execute(latent={"samples": big}, conditioning=cond, model=model, noise=Noise_RandomNoise(noise_seed),
+                            sampler=sampler, sigmas=up_sigmas,
+                            temporal_split_param=t_par.execute(73, 22, 0.999, "22", 24).args[0],
+                            spatial_split_param=s_par.execute(512, 512, 0.25, 0.50, 256, 1.0).args[0])
+        timing["secs"] = None
+        return out.args[0]["samples"].to(comfy.model_management.intermediate_device())
 
     def held(samples, a_lat, a_len, b_lat, bl, lead=0, hd=(PIN, 0), mask=None):
         """mask pins: the left shot's last 5 frames and the right shot's first 5 written straight into the
@@ -1651,7 +1823,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 if keystone and i > 0:
                     big, mask = keyed(big, first["hi"], mask)
                 big, mask = sounded(i, big, mask)
-                hi = sample(cond, big, up_sigmas, s_hi, mask)
+                hi = polish(cond, big, s_hi, mask)
                 keep(f_hi, hi)
                 fresh = True
                 _mark(f"{name(i)} upscale+polish")
@@ -1919,7 +2091,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         plan += "\n  " + line
         print(f"{tag} {line}")
     if report is not None:
-        report.update({"model_kind": kind, "audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
+        report.update({"dials": dict(dials), "holds": {w: holds[k] for w, k, _ in PIN_HOLDS if k in holds}, "upscaler": up_kind, "model_kind": kind, "audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
                        "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
                                    "hold": p.get("hold"),
                                    "pins": [{"frame": g["frame"], "sound": ("ref_audio", "ref_audio_2")[g["aud"]]} if "aud" in g else
@@ -1936,7 +2108,8 @@ PLACE_FRAMES = 73  # 3 seconds
 
 def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sampler_name, scheduler, seed,
                 ref_image_size, pictures=(), mods=None, stack_pictures="every 4th", cond_tag=None,
-                sampler=None, sigmas=None, frames=PLACE_FRAMES, model_kind=None):
+                sampler=None, sigmas=None, frames=PLACE_FRAMES, model_kind=None, eta=None, s_noise=None,
+                pin_hold=None, pin_hold_sound=None):
     """One picture of a place, made by H3 from words: a short clip rendered with the same model, pictures and
     RefMods as the scene it is for, and its middle frame. The caller puts that frame in a picture slot, and from
     there it is a reference picture like any other.
@@ -1960,7 +2133,9 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
                   [steps, scheduler] if sigmas is None else [round(float(x), 6) for x in sigmas], words, frames, int(seed),
                   [_tensor_id(p) for p in pics],
                   [[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None,
-                  stack_pictures, cond_tag, *(["kind", "image"] if read_kind(model_kind) == "image" else []))
+                  stack_pictures, cond_tag, *(["kind", "image"] if read_kind(model_kind) == "image" else []),
+                  *([["dials", sorted(sampler_dials(sampler_name, eta, s_noise).items()), sorted(read_holds(pin_hold, pin_hold_sound).items())]]
+                    if sampler_dials(sampler_name, eta, s_noise) or read_holds(pin_hold, pin_hold_sound) else []))
     except Exception as e:  # the same failure turns the piece cache off in run_timeline; here it means: draw it again
         print(f"{tag} place: couldn't fingerprint the inputs ({e}); drawing it fresh, and it won't be found again")
         key = _fp("place, not fingerprinted", time.time(), words, int(seed))
@@ -1974,7 +2149,8 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
             model, clip, vae, audio_vae, {"pieces": [{"kind": "shot", "frames": frames, "prompt": words}]}, words, "",
             frames, frames, w, h, steps, sampler_name, scheduler, int(seed), ref_image_size, sound=False,
             pictures=list(pictures), sampler=sampler, sigmas=sigmas, keystone=False, mods=mods,
-            stack_pictures=stack_pictures, cond_tag=cond_tag, model_kind=model_kind)
+            stack_pictures=stack_pictures, cond_tag=cond_tag, model_kind=model_kind, eta=eta, s_noise=s_noise,
+            pin_hold=pin_hold, pin_hold_sound=pin_hold_sound)
         if out.shape[0] != frames:
             raise ValueError(f"the place clip came back as {out.shape[0]} frames, not {frames}; no frame was taken")
         arr = (out[frames // 2].float().clamp(0, 1) * 255).round().byte().cpu().numpy()
