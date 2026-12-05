@@ -682,21 +682,41 @@ def _compiler_paused():
 
 
 def _trim_wrapper(prev_forward, ctx, cats, name=""):
-    """A Linear's forward, then for each side in cats ([(mark, a_cat, b_cat)]) that side's sum of
-    (how much - 1) x (a LoRA's part), added on that side's rows only: 0 takes the whole of a LoRA back off the
-    side and 0.3 leaves 0.3 of it. The factors are already in a_cat."""
+    """A Linear's forward, then for each side in cats ([(mark, a_cat, b_cat)]) that side's share of the LoRAs'
+    part added on that side's rows only (the factors are already in a_cat: for a trimmed LoRA (number - 1), which
+    takes that much back off; for a live one the number itself).
+
+    The layer is usually handed the whole packed sequence. Comfy's sparse attention hands the attention's first
+    layer the sequence in slices of 4,096 rows, in order; a call with fewer rows than the sequence is taken to be
+    the next slice, and a call that would run past the end starts over at row 0. ctx.ran collects the kinds of
+    layer that were actually reached, so a take can say when one never was."""
     import torch
-    factors, idx, seen = {}, {}, [None, {}]
+    factors, idx, seen, pos = {}, {}, [None, {}], [0]
+    kind = name.rsplit(".", 1)[-1]
+
+    def add(base, x, mark, ra, rb, runs, key):
+        if not runs:
+            return
+        if len(runs) == 1:
+            s, e = runs[0]
+            base[s:e].addmm_(x[s:e] @ ra, rb)
+            return
+        rows = idx.get(key)  # several stretches: gather them and do the sum once
+        if rows is None:
+            with _compiler_paused():
+                rows = torch.tensor([i for s, e in runs for i in range(s, e)], device=x.device, dtype=torch.long)
+            idx[key] = rows
+        base.index_add_(0, rows, (x.index_select(0, rows) @ ra) @ rb)
 
     def wrapper(x):
         base = prev_forward(x)
         mask = ctx.mask
-        if mask is None or x.dim() != 2 or mask.shape[0] != x.shape[0]:
+        if mask is None or x.dim() != 2 or x.shape[0] > mask.shape[0]:
             odd = getattr(ctx, "_h3_odd", None)
             if odd is None:
                 odd = ctx._h3_odd = set()
-            what = (name.rsplit(".", 1)[-1], tuple(x.shape), None if mask is None else int(mask.shape[0]))
-            if what not in odd and len(odd) < 12:  # said once per kind of call: for a live LoRA this call goes without it
+            what = (kind, tuple(x.shape), None if mask is None else int(mask.shape[0]))
+            if what not in odd and len(odd) < 12:  # said once per kind of call: this call goes without the LoRAs' share
                 odd.add(what)
                 print(f"{TAG} lora sides: {name} was called with rows that aren't the packed sequence "
                       f"({what[1]}, the sequence is {what[2]} rows); nothing was added there")
@@ -704,10 +724,14 @@ def _trim_wrapper(prev_forward, ctx, cats, name=""):
         if seen[0] is not mask:
             seen[0], seen[1] = mask, {mark: _runs(mask, mark) for mark, _, _ in cats}
             idx.clear()
+            pos[0] = 0
             if not getattr(ctx, "_h3_said", None) is mask:
                 ctx._h3_said = mask
                 print(f"{TAG} lora sides: of {mask.shape[0]} rows, " + ", ".join(
                     f"{int((mask == m).sum())} {'sound' if n == 'audio' else n}" for n, m in SIDE_MARKS.items()))
+        ran = getattr(ctx, "ran", None)
+        if ran is not None:
+            ran.add(kind)
         key = (x.device.type, x.device.index, x.dtype)
         rt = factors.get(key)
         if rt is None:
@@ -719,20 +743,23 @@ def _trim_wrapper(prev_forward, ctx, cats, name=""):
                 rt = [(mark, a.to(device=x.device, dtype=x.dtype).T.contiguous(), b.to(device=x.device, dtype=x.dtype).T.contiguous())
                       for mark, a, b in cats]
             factors[key] = rt
+        total, n = mask.shape[0], x.shape[0]
+        if n == total:
+            pos[0] = 0
+            for mark, ra, rb in rt:
+                add(base, x, mark, ra, rb, seen[1][mark], (key[:2], mark))
+            return base
+        # a slice of the sequence: rows off to off + n
+        off = pos[0] if pos[0] + n <= total else 0
+        pos[0] = (off + n) % total
+        if not getattr(ctx, "_h3_sliced", False):
+            ctx._h3_sliced = True
+            print(f"{TAG} lora sides: {kind} is handed the sequence in slices of {n} rows (sparse attention does that); each slice gets its own rows' share")
         for mark, ra, rb in rt:
-            runs = seen[1][mark]
-            if not runs:
-                continue
-            if len(runs) == 1:
-                s, e = runs[0]
-                base[s:e].addmm_(x[s:e] @ ra, rb)
-                continue
-            rows = idx.get((key[:2], mark))  # several stretches: gather them and do the sum once
-            if rows is None:
-                with _compiler_paused():
-                    rows = torch.tensor([i for s, e in runs for i in range(s, e)], device=x.device, dtype=torch.long)
-                idx[(key[:2], mark)] = rows
-            base.index_add_(0, rows, (x.index_select(0, rows) @ ra) @ rb)
+            for s, e in seen[1][mark]:
+                s, e = max(s, off) - off, min(e, off + n) - off
+                if e > s:
+                    base[s:e].addmm_(x[s:e] @ ra, rb)
         return base
 
     def clear():
@@ -800,6 +827,8 @@ def trimmed_loras(model, chain_loras):
         return m
     patched = m.clone()
     ctx = ml.MaskContext()
+    ctx.ran, ctx.wrapped = set(), {path.rsplit(".", 1)[-1] for path in layers}
+    patched.h3_sides = ctx  # so a take can say when a wrapped kind of layer was never reached (sides_note)
     clears = []
     for path, by_side in layers.items():
         cats = [(mark, torch.cat([d for d, _ in parts], dim=0), torch.cat([u for _, u in parts], dim=1))
@@ -810,6 +839,12 @@ def trimmed_loras(model, chain_loras):
         w = _trim_wrapper(prev, ctx, cats, path)
         clears.append(w.clear)
         patched.add_object_patch(path + ".forward", w)
+        if path.rsplit(".", 1)[-1] == "fc2":
+            # Comfy runs a block's MLP as one fused step, linear_input_act(fc2, fc1(x), "swiglu"), and with a
+            # quantized weight that step works on the weight itself and never calls fc2's forward, so a wrapper on
+            # it would never run (true of every int8 checkpoint; seen 12-05). This is Comfy's own switch for
+            # "this layer has processing of its own, call it".
+            patched.add_object_patch(path + ".comfy_force_forward", True)
     prev = patched.object_patches.get("diffusion_model.forward")
     if prev is None:
         prev = ml._pristine_forward(dit)
@@ -826,6 +861,20 @@ def trimmed_loras(model, chain_loras):
         for f, _, a, p, w, _, live in chain_loras if live or a != 1.0)
     print(f"{TAG} lora sides: {said}; {len(layers)} layers wrapped")
     return patched
+
+
+def sides_note(ctx):
+    """After a take: the kinds of wrapped layer that were never called through their wrapper, as one line (or
+    None). A LoRA's share on that kind of layer was not split by side: a trimmed LoRA stayed whole there, and a
+    live one was missing there. ctx: what trimmed_loras left on its model as h3_sides."""
+    if ctx is None:
+        return None
+    missing = sorted(ctx.wrapped - ctx.ran)
+    if not missing:
+        return None
+    return ("lora sides: " + ", ".join(missing) + " never ran through its wrapper in this take, so the LoRAs' share "
+            "on " + ("that layer" if len(missing) == 1 else "those layers") + " was not split by side (a trimmed LoRA "
+            "stayed whole there, a live one was left out there). This Comfy calls that layer some other way")
 
 
 def modality_loras(model, chain_loras):
@@ -1226,6 +1275,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             if S["upscale"]:  # the upscaler's own model file is there; a solo shot is a single shot
                 rolling_timeline.pick_upscaler(S["upscaler"])
                 rolling_timeline.check_tiled(S["upscaler"], 1 if solo_i is not None and solo_i % 2 == 0 else len(pieces), edit)
+            if S["sparse"].startswith("vsa") and trimmed(S):
+                raise ValueError("sparse attention = vsa hands the attention its rows in another order, so a LoRA can't be "
+                                 "split by side under it (lora N picture / sound / words). Use sla or sol-attn, or leave the LoRA whole")
             solo_first = None if solo_i is None else solo_i - solo_i % 2  # a solo run without shot 1 drops the keystone
             rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first and not edit,
                                             int(lab.get("runup", 17)))
@@ -1351,7 +1403,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     mpath = os.path.join(folder, "royale.json")
     _write(mpath, man)
 
-    model_cache = {"unet": None, "base": None, "chain": None, "model": None}
+    model_cache = {"unet": None, "base": None, "chain": None, "model": None, "sides": None}
     clip_cache = {"name": None, "clip": None}
 
     def clip_for(S):
@@ -1381,9 +1433,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             else:
                 tag.append(["lora audio", [list(x[:3]) for x in ch]])
             if lora_audio_method(ch) == "trim":
-                tag[-1].append("trim")
+                tag[-1].append("trim 2")  # 2: since 12-05 the trim reaches the MLP's second layer on int8 models too
         elif trimmed(S) or not sound_only(ch):  # a live LoRA, or a cut by blocks (the model's fingerprint samples its patches)
-            tag.append(["lora sides", [list(x) for x in ch], "live"])
+            tag.append(["lora sides", [list(x) for x in ch], "live 2"])
         if S.get("sparse"):  # an attention override: a function, which the model's fingerprint only names
             tag.append(["sparse attention", S["sparse"]])
         return tag or None
@@ -1394,7 +1446,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             return model_cache["model"]
         # a different chain: let go of the patched copy before the next one loads (two patched copies of a
         # 20 GB model on the card at once is the 3x slowdown from the October bench)
-        model_cache["model"] = model_cache["chain"] = None
+        model_cache["model"] = model_cache["chain"] = model_cache["sides"] = None
         if model_cache["unet"] != S["model"]:
             model_cache["base"] = None
         mm.unload_all_models()
@@ -1407,6 +1459,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         m = model_cache["base"]
         if any(x[6] or x[2] != 1.0 for x in ch[1]):
             m = (trimmed_loras if lora_audio_method(ch[1]) == "trim" else modality_loras)(m, ch[1])
+            model_cache["sides"] = getattr(m, "h3_sides", None)  # kept here: the attention steps below clone the model
         else:
             for x in ch[1]:
                 m = lora_on(m, x[0], x[1], x[5])
@@ -1519,6 +1572,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         royale_proxy.make_proxy(os.path.join(folder, name))
                     except Exception as e:
                         print(f"{TAG} no proxy for {name}: {e}")
+                    note = sides_note(model_cache.get("sides"))
+                    if note and rep.get("used", {}).get("rendered"):
+                        print(f"{TAG} {note}")
+                        take_plan += "\n  note: " + note
                     used = rep.get("used", {})
                     take.update({"status": "done", "seconds": round(secs, 1), "frames": rep.get("frames"),
                                  "width": rep.get("width"), "height": rep.get("height"), "pieces": rep.get("pieces"),
