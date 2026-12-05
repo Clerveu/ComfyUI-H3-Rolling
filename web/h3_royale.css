@@ -58,7 +58,7 @@
 .h3r .row[data-key=seed] input[type=number] { width:128px; }
 
 /* the words node: two boxes sharing the node's height, the bar between them moves the split */
-.h3r.h3w { display:flex; flex-direction:column; height:100%; min-width:300px; min-height:280px; padding-bottom:6px; }
+.h3r.h3w { display:flex; flex-direction:column; align-items:stretch; height:100%; min-width:300px; min-height:280px; padding-bottom:6px; }
 .h3r.h3w .area { display:flex; flex-direction:column; min-height:60px; }
 .h3r.h3w .area textarea { flex:1; resize:none; min-height:0; }
 .h3r.h3w .split { height:9px; margin:1px 4px; cursor:row-resize; border-radius:4px; flex:none; position:relative; }
