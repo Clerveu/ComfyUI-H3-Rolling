@@ -412,16 +412,19 @@ class H3RollingTimeline:
             "height": ("INT", {"default": 480, "min": 256, "max": 2048, "step": 32}),
         }
         required.update(royale_fields.native_inputs(lists={"upscale_models": [royale_fields.AUTO] + _packs()[1]}))
-        return {"required": required, "optional": optional}
+        # hidden: the job as queued and this node's id in it, so the piece cache can tell what was wired into `model`
+        return {"required": required, "optional": optional, "hidden": {"job_graph": "PROMPT", "node_id": "UNIQUE_ID"}}
 
     def run(self, model, clip, vae, audio_vae, prompt, storyboard="", width=864, height=480, sampler=None, sigmas=None,
             ref_video=None, ref_audio=None, ref_audio_2=None, mods=None, source_video=None, source_mask=None,
             control_video=None,
             # not on the node; honoured from an API graph or lab.json
-            timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask", **kw):
+            timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask",
+            job_graph=None, node_id=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (royale_fields, royale_config, rolling_core, rolling_refmods, rolling_timeline, storyboard_mod):
             importlib.reload(mod)
+        wired = rolling_timeline.wired_id(job_graph, node_id, "model")
         st = royale_fields.defaults()
         st.update({k: kw.pop(k) for k in list(kw) if k in royale_fields.BY_KEY})
         pictures, said = kw, royale_fields.said
@@ -463,7 +466,8 @@ class H3RollingTimeline:
             model_kind=said(st["model_kind"]), eta=said(st["eta"]), s_noise=said(st["s_noise"]),
             pin_hold=said(st["pin_hold"]), pin_hold_sound=said(st["pin_hold_sound"]), upscaler=said(st["upscaler"]),
             upscale_model=said(st["upscale_model"]), control_video=control_video, lock=said(st["lock"]),
-            mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None)
+            mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None,
+            cond_tag=[["wired model", wired]] if wired else None)
 
 
 class H3RoyaleWords:
