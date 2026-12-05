@@ -115,7 +115,9 @@ encoder                                  text encoder
 keystone
 same seed
 seeds
-audio                                                            NEW   generate | copy | reference | source | silent
+audio                                                            NEW   generate | copy | reference | source      (silent still works: generate, sound off)
+audio 2                                                          NEW   off | copy | reference | source: what the second sound (ref_audio_2) is for. One copy and one source at most between the two
+sound                                                            NEW   on | off: whether the file gets sound. Changes no piece
 pin hold                                                         NEW   how hard a pinned picture holds (0.999)
 pin hold sound                                                   NEW
 a ... z                                                          a slot's words
@@ -151,11 +153,19 @@ pin 1 = last frame                       move it: first frame | last frame | fra
 source = off                             this arm ignores the source video                           NEW
 ```
 
+**Which `<Audio n>` a sound is**
+```
+the reference video's own sound     first, always (Comfy labels it ahead of its video)
+reference and copied sounds        next, ref_audio before ref_audio_2
+RefMod voices                      last
+a piece without one of them        its tags are renumbered; words naming a sound the piece isn't handed stop the run in the plan
+```
+
 **Three that change what you type**
 ```
 lora 2 = 0               now means off
 take 2 (storyboard)      rolls on its own spacing (seed + 7919), so it no longer lands on the royale's seed 2
-soundtrack               gone; it's  audio = generate | silent  (plus copy, reference, source)
+soundtrack               gone; it's  audio = generate | copy | reference | source,  audio 2 for the second sound,  and  sound = on | off
 ```
 
 **Ranges**: a widget and its arm accept the same range. `lora N sound` is 0 to 2 in both.
@@ -177,7 +187,7 @@ arms[].takes[]:
   pieces[]       + "sent": what this piece was sent (words, pictures, what was locked)   only when words are kept
 settings:
   loras          [{file, on, strength, picture, sound, words, blocks}]   any length
-  audio, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, family, encoder
+  audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, family, encoder
   lab            whatever lab.json overrode, written down
 ```
 Run list (`/h3royale/runs`): kept in an index the server updates when a run changes, not rebuilt from every manifest per call. Each row: `id, name, started, finished, status, arms, seeds, takes, done, failed, mode, still, what, notes`. `?q=` searches name, what, notes, arm labels and take notes. `?since=` returns only what changed, for the live list.
