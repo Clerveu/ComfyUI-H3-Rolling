@@ -388,10 +388,19 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=Fa
             (mine.add if i == 0 else mine.discard)(stand_in)
         my_pins = []
         if p["kind"] == "shot":
-            my_pins = list(run_pins.get(i // 2, [])) + read_pins(p.get("pins"))
+            try:
+                my_pins = list(run_pins.get(i // 2, [])) + read_pins(p.get("pins"))
+            except ValueError as e:
+                raise ValueError(f"{where}: {e}")
             for g in my_pins:
-                if not g["ref"]:
-                    mine.discard(pin_slot(g))
+                if g["on"] and not g["ref"]:
+                    n = pin_slot(g)
+                    mine.discard(n)
+                    # left as typed, the tag would point at whichever picture takes its number
+                    if f"<Picture {n}>" in still_words(prompt, i == 0) + still_words(p["text"] or beat, i == 0):
+                        raise ValueError(f"{where}: picture {n} is pinned with \"ref\": false, so this shot isn't handed "
+                                         f"it as a reference, and its words still say <Picture {n}>. Take the tag out "
+                                         "of the words, or let the pinned picture stay a reference")
         elif p.get("pins"):
             notes.append(f"{where}: a pin goes on a shot (>); on a bridge it does nothing")
         mine = sorted(mine)

@@ -40,7 +40,9 @@ def parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames):
      "pieces": [{"kind": "shot"}, {"kind": "bridge", "seconds": 4, "beat": "she walks to the couch"},
                 {"kind": "shot", "prompt": "a whole prompt", "media": ["picture_1", "video"]}]}
 
-    Per piece, all optional: pins (a shot only: pictures locked onto its frames, see plan_pins), pin (a bridge only: mask or keyframe), frames or seconds, beat (goes where {beat} is in the shared prompt) or prompt
+    Per piece, all optional: pins (a shot only: pictures locked onto its frames, see plan_pins; a pin names a
+    picture by its slot on the node, picture 3 = picture_3, where media and <Picture N> here count the pictures
+    that are plugged in), pin (a bridge only: mask or keyframe), frames or seconds, beat (goes where {beat} is in the shared prompt) or prompt
     (a whole prompt of its own, may also use {beat}), media ("all" or a list of picture_N / video / audio),
     seed. The arguments are the run's defaults; a "defaults" block in the timeline overrides them.
     """
@@ -149,6 +151,39 @@ def renumber_pictures(text, idx, n_pics, where):
     return re.sub(r"<Picture (\d+)>", sub, text)
 
 
+def set_holds(pieces, hold, pin_mode, lab):
+    """Every bridge gets its own "hold", "drop" and "mode": the run's (hold, drop) and pin_mode, as lab.json
+    overrides them, unless the bridge says otherwise. A bridge held as keyframe guides holds 5 and re-makes
+    nothing. One place, so a plan made ahead of the render (the Royale's) reads them exactly as a take does.
+    -> (hold, drop, pin_mode) for the run."""
+    pin_mode = lab.get("pin_mode", pin_mode)
+    hold, drop = int(lab.get("hold_frames", hold[0])), int(lab.get("drop_tail", hold[1]))
+    if pin_mode != "mask":
+        hold, drop = PIN, 0
+    for i in range(1, len(pieces), 2):
+        p = pieces[i]
+        h, d = (hold, drop) if p["hold_set"] is None else (int(p["hold_set"][0]), int(p["hold_set"][1]))
+        p["mode"] = p["pin"] or pin_mode
+        if p["mode"] != "mask":
+            h, d = PIN, 0
+        if (h - 5) % 17 or h < 5 or d % 17 or d < 0:
+            raise ValueError(f"bridge {(i + 1) // 2}: hold {h} / drop {d}: hold is 5, 22, 39 ... and drop is a multiple of 17")
+        p["hold"], p["drop"] = h, d
+    return hold, drop, pin_mode
+
+
+def keystone_clash(pieces, keystone, runup):
+    """With the keystone on and no run-up, frame 0 of every later shot is the keystone's: a pin there is refused.
+    pieces: after plan_pins. A piece's place in the whole timeline is its "gi" (a solo run) or its index."""
+    if not keystone or runup:
+        return
+    for i, p in enumerate(pieces):
+        g = p.get("gi", i)
+        if g % 2 == 0 and g > 0 and p["fpins"] and p["fpins"][0]["frame"] == 0:
+            raise ValueError(f"shot {g // 2 + 1}: {p['fpins'][0]['words']} is where the keystone goes when there is no "
+                             "run-up; turn one of them off")
+
+
 def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0)):
     """Pins: a picture locked onto one frame of a shot (H3's keyframe guide, Comfy's Add Guide node).
 
@@ -174,7 +209,12 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0)):
         nm, ln, at = f"shot {i // 2 + 1}", p["frames"], {}
         nxt = pieces[i + 1] if i + 1 < len(pieces) else None
         drop = 0 if nxt is None else int(nxt["drop"]) if "drop" in nxt else int((nxt.get("hold_set") or hold)[1])
-        for g in extra.get(i // 2, []) + [x for x in storyboard.read_pins(p.get("pins")) if x["on"]]:
+        try:
+            own = [x for x in storyboard.read_pins(p.get("pins")) if x["on"]]
+        except ValueError as e:
+            raise ValueError(f"{nm}: {e}")
+        prv = pieces[i - 1] if i else None
+        for g in extra.get(i // 2, []) + own:
             slot, w = storyboard.pin_slot(g), g["where"]
             if slot not in loaded:
                 raise ValueError(f"{nm}: {storyboard.pin_words(g)}: nothing is plugged into picture_{slot}")
@@ -183,17 +223,28 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0)):
                 raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the shot is {ln} frames, 0 to {ln - 1}")
             if f >= ln - drop:
                 raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the bridge after this shot draws its last {drop} "
-                                 f"frames itself (hold 22), so a pin there would never be seen. Pin frame {ln - drop - 1} "
-                                 "or earlier, or use hold 5 on that bridge")
+                                 f"frames itself{' (hold 22)' if drop == 17 else ''}, so a pin there would never be "
+                                 f"seen. Pin frame {ln - drop - 1} or earlier, or use hold 5 on that bridge")
             if f in at:
                 raise ValueError(f"{nm}: picture {at[f]} and picture {slot} are both pinned at frame {f}"
                                  + (" (its first frame)" if f == 0 else " (its last frame)" if f == ln - 1 else "")
                                  + "; a frame holds one picture")
             at[f] = slot
+            # a bridge held as keyframe guides is cross-faded onto its shots over the 5 frames they share, so a
+            # pin in those frames is shown mixed with the bridge's own drawing of it
+            mixed = ((prv is not None and prv.get("mode", "mask") != "mask" and f < PIN)
+                     or (nxt is not None and nxt.get("mode", "mask") != "mask" and f >= ln - PIN))
             p["fpins"].append({"slot": slot, "frame": f, "ref": g["ref"],
                                "words": f"picture {slot} at " + ("the first frame" if f == 0 else f"the last frame ({f})"
-                                                                 if f == ln - 1 else f"frame {f}")})
+                                                                 if f == ln - 1 else f"frame {f}")
+                                        + (" (cross-faded with the keyframe bridge beside it)" if mixed else "")})
         p["fpins"].sort(key=lambda g: g["frame"])
+        if not p.get("final") and any(not g["ref"] for g in p["fpins"]):
+            # a pinned picture that isn't also a reference, and words that still name it: the same refusal the
+            # render would give, here, before anything renders (the storyboard box checks its own pieces)
+            pics, _, _ = pick_media(p["media"], len(loaded), True, True, nm)
+            gone = {loaded.index(g["slot"]) for g in p["fpins"] if not g["ref"]}
+            renumber_pictures(p["text"], [j for j in pics if j not in gone], len(loaded), nm)
         if p["fpins"]:
             lines.append(f"{nm} pins: " + ", ".join(g["words"] for g in p["fpins"]))
     return lines
@@ -569,18 +620,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     slot_at = [n + 1 for n, x in enumerate(pictures) if x is not None]  # loaded picture k is slot slot_at[k]
     P = len(pieces)
     N = (P + 1) // 2
-    hold, drop = int(lab.get("hold_frames", hold[0])), int(lab.get("drop_tail", hold[1]))
-    if pin_mode != "mask":
-        hold, drop = PIN, 0
-    # Every bridge has its own hold and drop: the run's setting, unless the bridge says otherwise.
-    for i in range(1, P, 2):
-        p = pieces[i]
-        h, d = (hold, drop) if p["hold_set"] is None else (int(p["hold_set"][0]), int(p["hold_set"][1]))
-        if (p["pin"] or pin_mode) != "mask":
-            h, d = PIN, 0
-        if (h - 5) % 17 or h < 5 or d % 17 or d < 0:
-            raise ValueError(f"bridge {(i + 1) // 2}: hold {h} / drop {d}: hold is 5, 22, 39 ... and drop is a multiple of 17")
-        p["hold"], p["drop"] = h, d
+    hold, drop, pin_mode = set_holds(pieces, hold, pin_mode, lab)
     pin_lines = plan_pins(pieces, frame_pins, slot_at)
     for i, p in enumerate(pieces):
         if i % 2:
@@ -678,10 +718,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     if keystone and pieces[0]["gi"] != 0:
         keystone = False
         solo_line += "; the keystone needs shot 1 and was left out of this solo run"
-    for i, p in enumerate(pieces):
-        if p["fpins"] and keystone and p["gi"] > 0 and not p["lead"] and p["fpins"][0]["frame"] == 0:
-            raise ValueError(f"{name(i)}: {p['fpins'][0]['words']} is where the keystone goes when there is no "
-                             "run-up; turn one of them off")
+    keystone_clash(pieces, keystone, runup)
     if keystone and P > 1 and not runup:
         notes.append("keystone with no run-up: every later shot opens on shot 1's first frame, in view")
 

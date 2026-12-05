@@ -873,10 +873,16 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         S = a["S"]
         try:  # a pin that can't be placed, or a sound setting with nothing wired for it, stops the run here
             rolling_timeline.check_audio(S["audio"], ref_audio is not None, ref_video is not None)
-            tl, p_text, _, _, tl_pins = timeline_for(S, seed)
+            tl, p_text, solo_i, _, tl_pins = timeline_for(S, seed)
             pieces, _ = rolling_timeline.parse_timeline(tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
                                                         round(S["bridge_seconds"] * rolling_core.FPS))
-            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded, HOLDS[S["hold"]])
+            # holds, the keystone and the run-up as a take will have them, lab.json included
+            lab = rolling_core._lab()
+            rolling_timeline.set_holds(pieces, HOLDS[S["hold"]], "mask", lab)
+            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded)
+            solo_first = None if solo_i is None else solo_i - solo_i % 2  # a solo run without shot 1 drops the keystone
+            rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first,
+                                            int(lab.get("runup", 17)))
         except ValueError as e:
             raise ValueError(f"arm {a['n']} ({a['label']}): {e}")
         a["frames_list"] = [p["frames"] + (17 if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]

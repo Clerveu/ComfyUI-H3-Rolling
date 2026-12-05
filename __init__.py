@@ -423,7 +423,8 @@ LORA_SLOTS = 4
 PINS_TIP = ("Pictures locked onto frames, as JSON, from an API graph (the node has no rows for it yet): "
             "[{\"what\": \"picture 1\", \"where\": \"first\"}, {\"what\": \"picture 2\", \"where\": \"last\"}]. "
             "where is first, last or a frame number (0 is the first frame, -1 the last). One picture per frame. "
-            "\"shot\": 2 puts it on that shot of a storyboard; \"ref\": false stops the pinned picture also being "
+            "On a storyboard a frame number counts inside one shot: shot 1, unless \"shot\": 2 puts it on another; "
+            "first is shot 1's first frame and last is the video's last frame. \"ref\": false stops the pinned picture also being "
             "handed over as a reference picture.")
 AUDIO_TIP = ("What the take's sound is and what the sound wired into ref_audio is for, from an API graph (the node "
              "has no box for it yet): generate (H3 makes the sound; a wired sound isn't used), silent (the same "
