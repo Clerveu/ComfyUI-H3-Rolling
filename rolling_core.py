@@ -710,7 +710,7 @@ def _build_control(frames, lock):
     covered = float(m.mean())
     print(f"[H3 Rolling] structure lock: tracked '{lock.get('track', 'person')}', person mask covers "
           f"{covered * 100:.1f}% of the frame on average (grown {lock.get('grow', 40)} px)")
-    _write_lock_preview(frames, m, ctrl, flagged, checks)
+    lock["preview_file"] = _write_lock_preview(frames, m, ctrl, flagged, checks)
     return ctrl, checks
 
 
@@ -893,6 +893,7 @@ def _write_lock_preview(frames, mask, ctrl, flagged=(), checks=""):
         with open(path[:-4] + ".txt", "w", encoding="utf-8") as fh:
             fh.write(checks + "\n")
     print(f"[H3 Rolling] structure-lock preview written to {path}")
+    return path
 
 
 _T = [0.0]

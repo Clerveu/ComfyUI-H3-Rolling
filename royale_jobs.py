@@ -93,6 +93,10 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
         i["source"] = S["source"]
     else:
         i.pop("source", None)
+    if S.get("lock"):  # the take's own structure lock setting, when its arm or the node said
+        i["lock"] = S["lock"]
+    else:
+        i.pop("lock", None)
     if S.get("model_kind", "reference") != "reference":  # the take's own model kind (an arm may have switched it)
         i["model_kind"] = S["model_kind"]
     else:

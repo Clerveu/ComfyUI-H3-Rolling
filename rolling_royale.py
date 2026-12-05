@@ -323,6 +323,8 @@ def apply_change(S, key, value, unets, loras, slots):
         S["sparse"] = _sparse(value)
     elif key == "source":  # checked against what is wired when the plan is drawn up
         S["source"] = " ".join(value.lower().split())
+    elif key == "lock":  # checked against what is wired when the plan is drawn up
+        S["lock"] = " ".join(value.split())
     elif key == "seeds":
         S["seeds"], S["seeds_set"] = max(1, int(value)), True
     elif re.fullmatch(r"[a-z]", key):
@@ -951,6 +953,8 @@ def diff_lines(S, base):
         out.append("sound on" if S.get("sound", True) else "sound off")
     if (S.get("source") or "") != (base.get("source") or ""):
         out.append(f"source {S.get('source') or 'as wired'}")
+    if (S.get("lock") or "") != (base.get("lock") or ""):
+        out.append(f"lock {S.get('lock') or 'as wired'}")
     if S.get("model_kind", "reference") != base.get("model_kind", "reference"):
         out.append(f"model kind {S.get('model_kind', 'reference')}")
     for key, word, own in (("eta", "eta", "the sampler's own"), ("s_noise", "s noise", "the sampler's own"),
@@ -1097,7 +1101,7 @@ def _set_args(values, quiet=False):
 
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
-               place=None, ref_audio_2=None, source_video=None, source_mask=None):
+               place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None):
     # place: {"on", "words", "seed"} from the node (see "The place" at the top of this file).
     # mods: a RefMod bundle from a RefMod Stack (rolling_refmods). refmod_weights: the weights a run started
     # from a take hands over, by name, in place of the stack's own.
@@ -1129,6 +1133,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                                             source_video is not None)
 
     base["source"] = " ".join(str(base.get("source") or "").lower().split())
+    base["lock"] = " ".join(str(base.get("lock") or "").split())
     base["model_kind"] = rolling_timeline.read_kind(base.get("model_kind"))
     lora_live = base.pop("lora_live", None)  # a run started from a take: the LoRA files that were live in it
     every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
@@ -1271,6 +1276,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 a["pin_lines"] = a["pin_lines"] + ["keystone: left off, an edit already holds every shot to the source video"]
             rolling_timeline.check_edit(pieces, sv, source_mask, int(lab.get("runup", 17)),
                                         rolling_timeline.layout(pieces)[1], roles)
+            a["lk"] = rolling_timeline.read_lock(S["lock"], control_video, source_video)
+            rolling_timeline.check_lock(a["lk"], S["upscaler"], S["upscale"])
             if S["upscale"]:  # the upscaler's own model file is there; a solo shot is a single shot
                 rolling_timeline.pick_upscaler(S["upscaler"])
                 rolling_timeline.check_tiled(S["upscaler"], 1 if solo_i is not None and solo_i % 2 == 0 else len(pieces), edit)
@@ -1320,6 +1327,25 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         plan += f"\n  source video ({source_video.shape[0]} frames): " + "; ".join(
             ("baseline" if a["n"] == 0 else f"arm {a['n']}") + f" {a['source'] or 'off'}"
             for a in arms if a["n"] == 0 or (not a["control"] and a["source"] != arms[0]["source"]))
+    # the structure lock: a drawn one is drawn here, once for the arms that share it, before anything renders (and in
+    # a plan only run too: its preview is how the tracking is checked before a long render)
+    lock_previews = []
+    if any(a["lk"] for a in arms):
+        seen = []
+        for a in arms:
+            lk = a["lk"]
+            words = rolling_timeline.lock_words(lk) or "off"
+            if a["n"] == 0 or (not a["control"] and words != seen[0]):
+                plan += f"\n  {'baseline' if a['n'] == 0 else 'arm ' + str(a['n'])}: " + (
+                    rolling_timeline.lock_line(lk, control_video.shape[0] if lk["from"] == "wire" else source_video.shape[0])
+                    if lk else "structure lock off")
+            seen.append(words)
+            if lk and lk["from"] == "source":
+                _, checks, preview = rolling_timeline.lock_control(lk, control_video, source_video)
+                if preview and preview not in lock_previews:
+                    lock_previews.append(preview)
+                    plan += "\n    " + checks.replace("\n", "\n    ") + f"\n    lock preview: {preview}"
+
     def kroles(S):
         return rolling_timeline.kind_roles(S["model_kind"], roles_of(S))
 
@@ -1385,6 +1411,15 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     if place_on:
         man["place"] = {"words": place["words"], "seed": place_seed, "slot": place_slot + 1}
         man["places"] = []
+    if lock_previews:  # the tracked person in red beside the drawing H3 is steered by: a copy in the run's folder
+        import shutil
+        man["lock_previews"] = []
+        for k, src_file in enumerate(lock_previews):
+            try:
+                shutil.copyfile(src_file, os.path.join(folder, f"lock_preview_{k + 1}.mp4"))
+                man["lock_previews"].append(f"lock_preview_{k + 1}.mp4")
+            except OSError as e:
+                print(f"{TAG} couldn't copy the lock preview into the run folder ({e}); it is at {src_file}")
     if origin:
         man["origin"] = origin
     if job:  # the job as queued, so the results page can start a new run from one of these takes
@@ -1554,6 +1589,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
                         keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
                         source_video=source_video, source_mask=source_mask, source=S["source"],
+                        control_video=control_video, lock=S["lock"],
                         model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
                         pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"],
                         mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,

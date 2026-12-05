@@ -11,7 +11,7 @@ choice of the loaded media, its own seed, and pictures pinned to its frames. Any
 comes from the run's defaults.
 
 In this file, in order: the timeline as data (parse_timeline; the storyboard box in storyboard.py writes one),
-pins (plan_pins), the source video (read_source, set_source), frame labels, the piece cache and what a fingerprint holds, what each wired sound is for and whether the file gets sound,
+pins (plan_pins), the source video (read_source, set_source), the structure lock (read_lock, lock_control), frame labels, the piece cache and what a fingerprint holds, what each wired sound is for and whether the file gets sound,
 run_timeline itself, and place_frame (a picture of a place drawn by H3).
 """
 import json
@@ -650,6 +650,137 @@ def check_edit(pieces, sv, mask, runup, total, roles=()):
                              "source video), so nothing there would be made again")
 
 
+# ---------------------------------------------------------------- the structure lock
+#
+# Comfy's Fun ControlNet for H3 (Apply MiniMax H3 Fun ControlNet): a model patch that is shown a control video
+# (edges, a pose, depth) and steers the take along it, while the prompt and the references draw it.
+#
+#   control_video   frames made anywhere, wired in. They run along the timeline from frame 0, a later shot's
+#                   run-up included, the way an edit's source video does; each piece is patched with its own stretch
+#   the lock        with no control video wired, `lock = on` draws one from the source video: SAM3 tracks who is
+#                   being replaced, the rest of the frame becomes a Canny edge drawing and the tracked person's
+#                   grown silhouette is blanked out of it (rolling_core._build_control, the old node's). The scene,
+#                   the framing and the camera follow the source; the person is drawn freely
+#   lock            off | on, then any of: strength 0.8, start 0.1, end 0.7 (the control net's own three numbers);
+#                   and for a drawn lock: track "woman in red", grow 40, people 2
+#   nothing said    on at strength 1 when a control video is wired; off when none is
+#
+# Comfy's node fits the control video to the latent it is asked about (resized, cropped about the centre), so
+# the upscale pass is steered by the same stretch at its own size with nothing done here.
+
+LOCK_PATCH = "minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors"
+LOCK_OWN = {"strength": 1.0, "start": 0.0, "end": 1.0, "track": "person", "grow": 40, "people": 2}
+# kept across the reload each queue does: the last control video drawn, and the patch file
+_LOCK_MEMO = globals().get("_LOCK_MEMO") or {}
+
+
+def read_lock(value, control_video=None, source_video=None):
+    """The lock setting against what is wired -> None (no control net on this take) or
+    {"from": "wire" | "source", "strength", "start", "end", "track", "grow", "people"}."""
+    said = {}
+    if isinstance(value, dict):
+        said = dict(value)
+    else:
+        text = " ".join(str(value or "").split())
+        if text[:1] == "{":
+            said = json.loads(text)
+        elif text:
+            rest = text
+            m = re.search(r"\btrack\s+(\"[^\"]*\"|'[^']*'|\S+)", rest, re.I)
+            if m:
+                said["track"] = m.group(1).strip("\"'")
+                rest = rest[:m.start()] + rest[m.end():]
+            for key in ("strength", "start", "end", "grow", "people"):
+                m = re.search(rf"\b{key}\s+(\S+)", rest, re.I)
+                if m:
+                    said[key] = m.group(1)
+                    rest = rest[:m.start()] + rest[m.end():]
+            rest = rest.lower().split()
+            if rest and rest[0] in ("on", "off"):
+                said["mode"] = rest.pop(0)
+            if rest:
+                raise ValueError(f"lock = {text}: \"{' '.join(rest)}\" isn't part of it. It is off or on, then any of: "
+                                 "strength 0.8, start 0.1, end 0.7, track \"who\", grow 40, people 2")
+    mode = str(said.pop("mode", "") or ("on" if said else "")).lower()
+    if mode not in ("", "on", "off"):
+        raise ValueError(f"lock is off or on, not \"{mode}\"")
+    unknown = set(said) - set(LOCK_OWN)
+    if unknown:
+        raise ValueError(f"lock: {', '.join(sorted(unknown))} isn't one of its settings ({', '.join(LOCK_OWN)})")
+    if mode == "off" or (not mode and control_video is None):
+        return None
+    lk = {"from": "wire" if control_video is not None else "source",
+          "strength": read_number(said.get("strength", 1.0), "lock strength", 0, 10),
+          "start": read_number(said.get("start", 0.0), "lock start", 0, 1),
+          "end": read_number(said.get("end", 1.0), "lock end", 0, 1),
+          "track": str(said.get("track") or LOCK_OWN["track"]).strip(),
+          "grow": int(read_number(said.get("grow", 40), "lock grow", 0, 400)),
+          "people": int(read_number(said.get("people", 2), "lock people", 1, 8))}
+    if lk["start"] >= lk["end"]:
+        raise ValueError(f"lock: start {lk['start']:g} has to come before end {lk['end']:g} (0 is the first step, 1 the last)")
+    if lk["from"] == "wire" and any(k in said for k in ("track", "grow", "people")):
+        raise ValueError("lock: track, grow and people shape the drawing the node makes from the source video, and a control "
+                         "video is wired in, so nothing is drawn. Unplug control_video, or leave those three out")
+    if lk["from"] == "source" and source_video is None:
+        raise ValueError("lock = on draws its control video from the source video, and none is wired: wire source_video, or "
+                         "a control video of your own into control_video")
+    return lk if lk["strength"] else None
+
+
+def lock_words(lk):
+    """The lock as the words that set it; "" when there is none."""
+    if lk is None:
+        return ""
+    out = ["on"] + [f"{k} {lk[k]:g}" for k in ("strength", "start", "end") if lk[k] != LOCK_OWN[k]]
+    if lk["from"] == "source":
+        out += [f"track \"{lk['track']}\""] * (lk["track"] != LOCK_OWN["track"]) + [
+            f"{k} {lk[k]}" for k in ("grow", "people") if lk[k] != LOCK_OWN[k]]
+    return " ".join(out)
+
+
+def lock_line(lk, n_frames=None):
+    """One plan line for a lock."""
+    what = ("the wired control video" if lk["from"] == "wire" else
+            f"an edge drawing of the source video with \"{lk['track']}\" tracked and blanked out (grown {lk['grow']} px, "
+            f"up to {lk['people']})") + (f", {n_frames} frames" if n_frames else "")
+    return (f"structure lock: {what}, strength {lk['strength']:g}"
+            + ("" if (lk["start"], lk["end"]) == (0.0, 1.0) else f", steps {lk['start']:g} to {lk['end']:g} of the way")
+            + "; each piece is steered by its own stretch")
+
+
+def check_lock(lk, upscaler, upscale_pass):
+    if lk is not None and upscale_pass and upscaler == "tiled":
+        raise ValueError("upscaler = tiled polishes in tiles, and the control net would be shown the whole control video "
+                         "squeezed into each tile: use 3d or 2d with a lock, or lock = off")
+
+
+def lock_control(lk, control_video, source_video):
+    """The control video a lock steers by -> (frames [N, H, W, 3], uint8 or float; the tracking's check list; the
+    preview file). A drawn one is kept until another is drawn, so the arms and takes of a run share it."""
+    if lk["from"] == "wire":
+        return control_video, "", None
+    from . import rolling_core
+    key = (_tensor_id(source_video), lk["track"], lk["grow"], lk["people"])
+    if _LOCK_MEMO.get("key") != key:
+        _LOCK_MEMO.pop("ctrl", None)
+        spec = {"track": lk["track"], "grow": lk["grow"], "max_objects": lk["people"]}
+        ctrl, checks = rolling_core._build_control(source_video, spec)
+        _LOCK_MEMO.update(key=key, ctrl=(ctrl[..., :3].clamp(0, 1) * 255).round().to(torch.uint8), checks=checks,
+                          preview=spec.get("preview_file"))
+    return _LOCK_MEMO["ctrl"], _LOCK_MEMO["checks"], _LOCK_MEMO["preview"]
+
+
+def lock_patch():
+    """The control net's own weights, loaded once and kept."""
+    if _LOCK_MEMO.get("patch_name") != LOCK_PATCH:
+        from comfy_extras.nodes_model_patch import ModelPatchLoader
+        import folder_paths
+        if LOCK_PATCH not in folder_paths.get_filename_list("model_patches"):
+            raise ValueError(f"the structure lock needs {LOCK_PATCH} in models/model_patches")
+        _LOCK_MEMO.update(patch=ModelPatchLoader().load_model_patch(LOCK_PATCH)[0], patch_name=LOCK_PATCH)
+    return _LOCK_MEMO["patch"]
+
+
 def layout(pieces):
     """Start frame of every piece, and the total. A bridge starts hold + drop frames before its left shot
     ends (it holds `hold` frames and re-makes the shot's last `drop`) and ends `hold` frames into its right
@@ -1102,7 +1233,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
-                 model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None):
+                 model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
+                 control_video=None, lock=None):
+    # control_video, lock: a control video for Comfy's Fun ControlNet, and its setting. See "the structure lock" above.
     # eta, s_noise, pin_hold, pin_hold_sound, upscaler: see "the dials" above. None = nothing said.
     # model_kind: reference | image, which Comfy node builds every piece's conditioning. See "the model kind" above.
     # source_video, source_mask, source: a video the take is built on, the mask of an edit, and what the video is
@@ -1236,6 +1369,39 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if keystone:
             keystone = False
             notes.append("keystone: left off, an edit already holds every shot to the source video")
+
+    lk = read_lock(lock, control_video, source_video)
+    check_lock(lk, up_kind, upscale_pass)
+    ctrl = lock_checks = lock_preview = None
+    if lk is not None:
+        ctrl, lock_checks, lock_preview = lock_control(lk, control_video, source_video)
+        if ctrl.shape[0] < F + (runup if P > 1 else 0):
+            notes.append(f"structure lock: the control video is {ctrl.shape[0]} frames and the take is longer; its last "
+                         "frame is held from there on")
+
+    def ctrl_part(p):
+        """The stretch of the control video that goes with this piece, held on its last frame past its end."""
+        idx = torch.arange(p["astart"], p["astart"] + p["render"]).clamp(0, ctrl.shape[0] - 1)
+        seg = ctrl[idx][..., :3]
+        return seg.float() / 255 if seg.dtype == torch.uint8 else seg
+
+    cur = {"i": None}  # the piece being rendered: sample() asks model_of for its model
+
+    def model_of(i):
+        """The model piece i is sampled with: under a lock, a copy patched with the control net and the piece's own
+        stretch of the control video (Comfy's own Apply node); otherwise the model as handed in."""
+        if lk is None or i is None:
+            return model
+        if lab.get("lock_probe"):  # for a test: which frames of the control video this piece is steered by
+            p = pieces[i]
+            idx = torch.arange(p["astart"], p["astart"] + p["render"]).clamp(0, ctrl.shape[0] - 1)
+            print(f"{tag} lock probe, {p['name']}: control frames {int(idx[0])}-{int(idx[-1])} ({p['render']} of them), "
+                  f"strength {lk['strength']:g}, id {_tensor_id(ctrl_part(p))[:8]}")
+        from comfy_extras.nodes_minimax_h3 import MiniMaxH3FunControlNetApply
+        out = MiniMaxH3FunControlNetApply.execute(model=model, model_patch=lock_patch(), vae=vae, strength=lk["strength"],
+                                                  start_percent=lk["start"], end_percent=lk["end"],
+                                                  control_video=ctrl_part(pieces[i]))
+        return (getattr(out, "args", None) or out.result)[0]
 
     def fitted(snd, f0, n):
         """The sound from video frame f0, n frames of it, at the audio VAE's rate and a whole number of latents
@@ -1393,8 +1559,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             + (f" | upscale to {upscale_megapixels} MP with {up_model}" + (", polished in tiles" if up_kind == "tiled" else "")
                + f", {upscale_steps} steps @ {upscale_denoise}" if upscaler else "")
             + (" | sampler " + ", ".join(f"{k.replace('_', ' ')} {v:g}" for k, v in dials.items()) if dials else "")
-            + "".join(" | " + x for x in hold_lines(holds)) + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
+            + "".join(" | " + x for x in hold_lines(holds))
+            + ("" if lk is None else " | " + lock_line(lk, ctrl.shape[0])) + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
                                                        + ["  " + x for x in pin_lines] + ["  note: " + n for n in notes]))
+    if lock_checks:
+        plan += "\n  " + lock_checks.replace("\n", "\n  ") + (f"\n  lock preview: {lock_preview}" if lock_preview else "")
     print(f"{tag} {plan}")
 
     model_sampling = model.get_model_object("model_sampling")
@@ -1431,6 +1600,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 for g in p["fpins"]:
                     if g.get("clip"):
                         g["cid"] = _tensor_id(source_video[g["clip"][0]:g["clip"][0] + g["clip"][1]])
+                if lk is not None:  # by the frames the piece is steered with, wherever they came from
+                    p["ctl"] = _tensor_id(ctrl_part(p))
                 if edit:
                     p["eid"] = [_tensor_id(source_video[p["astart"]:p["astart"] + p["render"]]), _tensor_id(mask_part(p))]
         except Exception as e:
@@ -1485,6 +1656,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                             [p["lead"] + g["frame"], pic_ids[g["pic"]]] + ([g["i2v"]] if g.get("i2v") else []) if not g.get("clip") else
                             [p["lead"] + g["frame"], "clip", g["cid"], [aud_ids[clip_k], g["clip"][0]] if g["snd"] is not None else None]
                             for g in p["fpins"]]]
+        if lk is not None:  # a model patch: the model's own fingerprint is taken before it goes on
+            lo += ["control", LOCK_PATCH, p["ctl"], lk["strength"], lk["start"], lk["end"]]
         if edit:  # the stretch and its mask, and how the mask is shaped. The size is in `common`; paste comes after decoding
             lo += ["edit", p["eid"], sv["grow"], sv["feather"], sv["invert"]]
         if i % 2:
@@ -1565,7 +1738,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             cond = node_helpers.conditioning_set_values(cond, holds)
             if lab.get("dial_probe"):  # for a test: what the conditioning carries as it goes to the sampler
                 print(f"{tag} dial probe: " + ", ".join(f"{k} = {cond[0][1].get(k)}" for k in holds))
-        guider = Guider_Basic(model)
+        guider = Guider_Basic(model_of(cur["i"]))
         guider.set_conds(cond)
         noise = comfy.sample.prepare_noise(latent_samples, noise_seed)
         show = latent_preview.prepare_callback(model, sig.shape[-1] - 1, {})
@@ -1811,6 +1984,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         """enc is only needed (and only made) when something has to be rendered."""
         f_lo, f_hi = fps[i]
         s_lo, s_hi = seeds(i)
+        cur["i"] = i
         fresh = fresh_lo = False
         lo = load(f_lo)
         if lo is None:
@@ -1853,6 +2027,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     def render_bridge(i, enc, a, b):
         f_lo, f_hi = fps[i]
         s_lo, s_hi = seeds(i)
+        cur["i"] = i
         bl = pieces[i]["frames"]
         masked = pin_of(i) == "mask"
         hd = (pieces[i]["hold"], pieces[i]["drop"])
@@ -2110,7 +2285,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         plan += "\n  " + line
         print(f"{tag} {line}")
     if report is not None:
-        report.update({"dials": dict(dials), "holds": {w: holds[k] for w, k, _ in PIN_HOLDS if k in holds}, "upscaler": up_kind, "model_kind": kind, "audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
+        report.update({"lock": lock_words(lk), "lock_preview": lock_preview, "dials": dict(dials), "holds": {w: holds[k] for w, k, _ in PIN_HOLDS if k in holds}, "upscaler": up_kind, "model_kind": kind, "audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
                        "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
                                    "hold": p.get("hold"),
                                    "pins": [{"frame": g["frame"], "sound": ("ref_audio", "ref_audio_2")[g["aud"]]} if "aud" in g else

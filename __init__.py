@@ -327,6 +327,8 @@ class H3RollingTimeline:
         optional["source_video"] = ("IMAGE", {"tooltip": SOURCE_VIDEO_TIP})
         optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
         optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP})
+        optional["control_video"] = ("IMAGE", {"tooltip": CONTROL_VIDEO_TIP})
+        optional["lock"] = ("STRING", {"forceInput": True, "tooltip": LOCK_TIP})
         optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP})
         optional["eta"] = ("STRING", {"forceInput": True, "tooltip": ETA_TIP + " Only when no sampler is wired in."})
         optional["s_noise"] = ("STRING", {"forceInput": True, "tooltip": S_NOISE_TIP + " Only when no sampler is wired in."})
@@ -374,7 +376,7 @@ class H3RollingTimeline:
             bridge_hold="5 frames", keystone=False, sampler=None, sigmas=None, ref_video=None, ref_audio=None,
             mods=None, pins=None, audio=None, ref_audio_2=None, audio_2=None, sound=None,
             source_video=None, source_mask=None, source=None, model_kind=None,
-            eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
+            eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None, control_video=None, lock=None,
             # not on the node any more; still honoured from an API graph or lab.json
             timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask", **pictures):
         from . import storyboard as storyboard_mod
@@ -415,6 +417,7 @@ class H3RollingTimeline:
             hold=BRIDGE_HOLDS.get(bridge_hold, (5, 0)), keystone=keystone, frame_pins=pins,
             source_video=source_video, source_mask=source_mask, source=source, model_kind=model_kind,
             eta=eta, s_noise=s_noise, pin_hold=pin_hold, pin_hold_sound=pin_hold_sound, upscaler=upscaler,
+            control_video=control_video, lock=lock,
             mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None)
 
 
@@ -483,6 +486,14 @@ SOURCE_TIP = ("What the source video is for, from an API graph (the node has no 
               "22 frames are pinned from the first frame; 5, 22, 39 ... work); edit (video to video: each piece starts "
               "from its own stretch of it and the mask's white is made again; then: grow 16, feather 8, invert, no "
               "paste). Not wired: edit when a mask is wired, else pins when a pin names it, else continue.")
+CONTROL_VIDEO_TIP = ("A control video for the structure lock (Comfy's H3 Fun ControlNet): edges, a pose or depth, made by any "
+                     "node. It runs along the take from its first frame and steers every piece with its own stretch, while "
+                     "the prompt and the references draw the picture. Needs the Fun ControlNet Union patch in models/model_patches.")
+LOCK_TIP = ("The structure lock, from an API graph (the node has no box for it yet): off, or on, then any of strength 0.8, "
+            "start 0.1, end 0.7. With a control video wired it is on unless this says off. With none wired, on draws one "
+            "from the source video: SAM3 tracks who is being replaced (track \"woman in red\"; person if not said), the rest "
+            "of the frame becomes an edge drawing and the tracked person is blanked out of it (grow 40, people 2), so the "
+            "scene, framing and camera follow the source and the person is drawn freely. A preview is written.")
 KIND_TIP = ("Which family of H3 checkpoint the model is, from an API graph (the node has no box for it yet): reference "
             "(ref2va checkpoints: the prompt points at pictures, a video and sounds, through Comfy's Reference to Video) "
             "or image (fl2va checkpoints: text to video and image to video, through Comfy's Image to Video). With image, "
@@ -625,6 +636,8 @@ class H3RollingRoyale:
         optional["source_video"] = ("IMAGE", {"tooltip": SOURCE_VIDEO_TIP})
         optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
         optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP + " An arm can say source = off, source = continue 5."})
+        optional["control_video"] = ("IMAGE", {"tooltip": CONTROL_VIDEO_TIP})
+        optional["lock"] = ("STRING", {"forceInput": True, "tooltip": LOCK_TIP + " An arm can say lock = off, lock = strength 0.6 | 1."})
         optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP + " An arm can say model kind = image."})
         optional["eta"] = ("STRING", {"forceInput": True, "tooltip": ETA_TIP + " An arm can say eta = 0 | 0.5."})
         optional["s_noise"] = ("STRING", {"forceInput": True, "tooltip": S_NOISE_TIP + " An arm can say s noise = 0.8."})
@@ -662,7 +675,7 @@ class H3RollingRoyale:
             lora_audio=None, ref_video=None, ref_audio=None, mods=None, pins=None, audio=None,
             ref_audio_2=None, audio_2=None, sound=None, source_video=None, source_mask=None, source=None,
             model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
-            sparse_attention=None, job_graph=None, node_id=None,
+            sparse_attention=None, control_video=None, lock=None, job_graph=None, node_id=None,
             extra=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
@@ -682,7 +695,7 @@ class H3RollingRoyale:
             "keystone": bool(keystone), "attention": attention, "shift": float(shift), "audio_shift": float(audio_shift),
             "refmod_pictures": refmod_pictures, "same_seed": bool(same_seed),
             "pins": storyboard_mod.read_pins(rolling_core._lab().get("pins", pins)),
-            "audio_2": audio_2, "source": source, "model_kind": model_kind,
+            "audio_2": audio_2, "source": source, "model_kind": model_kind, "lock": lock,
             "eta": eta, "s_noise": s_noise, "pin_hold": pin_hold, "pin_hold_sound": pin_hold_sound,
             "upscaler": upscaler, "sparse": sparse_attention,
         }
@@ -698,7 +711,7 @@ class H3RollingRoyale:
         report, folder = rolling_royale.run_royale(
             clip, vae, audio_vae, prompt, storyboard, arms, base, shots, seed, frame_labels, mode,
             [kw.get(f"picture_{i}") for i in range(1, 10)], ref_video=ref_video, ref_audio=ref_audio,
-            ref_audio_2=ref_audio_2, source_video=source_video, source_mask=source_mask,
+            ref_audio_2=ref_audio_2, source_video=source_video, source_mask=source_mask, control_video=control_video,
             job=job, origin=extra.get("h3royale_origin"), mods=mods,
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),
             place={"on": bool(place), "words": place_prompt or "", "seed": int(place_seed)})
