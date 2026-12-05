@@ -76,7 +76,7 @@ which <Audio n> a sound is
     then                      reference and copied sounds, ref_audio before ref_audio_2
     then                      RefMod voices
     the plan says it          "sound (baseline): ref_audio is <Audio 2>, a voice to imitate; ..."
-    a piece without one       its tags are renumbered; words that name a sound the piece doesn't have stop the run in the plan
+    a piece without one       its other tags are renumbered. A copied sound that has ended: its tag is left pointing at nothing
 
 sound = on | off
     whether the file gets sound. Off renders nothing new: the same pieces, no sound stream.

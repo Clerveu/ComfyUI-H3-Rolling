@@ -588,11 +588,13 @@ def sound_order(roles, has_video, auds=None, video=True):
     return out + [k for k, r in enumerate(roles) if r in ("reference", "copy") and (auds is None or k in auds)]
 
 
-def sound_words(text, roles, has_video, auds, video, ended, where):
+def sound_words(text, roles, has_video, auds, video, ended, where, voices=0):
     """A piece's words with its sound tags renumbered. The words name sounds as they are numbered when a piece
     has all of them (sound_order); H3 numbers them among the ones the piece is handed, and RefMod voices after
-    those. A tag for a sound this piece doesn't have is refused: left as typed it would point at nothing, or at
-    whichever sound took its number. ended: the copied sound has run out before this piece."""
+    those. A tag for a sound the piece's own media list leaves out is refused, as a picture's is. A tag for the
+    copied sound in a piece that starts after that sound has ended (ended) is let through pointing at nothing:
+    it gets the number after the last sound the piece has (voices = how many RefMod voices follow), which with
+    no other sound is the tag as typed."""
     full, mine = sound_order(roles, has_video), sound_order(roles, has_video, auds, video)
     if mine == full:
         return text
@@ -606,9 +608,7 @@ def sound_words(text, roles, has_video, auds, video, ended, where):
             k = full[n - 1]
             name = "ref_audio" if k == 0 else "ref_audio_2"
             if roles[k] == "copy" and ended:
-                raise ValueError(f"{where}: its words say <Audio {n}>, the copied sound ({name}), and that sound has ended "
-                                 "before this piece starts. Give this piece words of its own without the tag, make the "
-                                 "sound as long as the video, or make the video shorter")
+                return f"<Audio {len(mine) + voices + 1}>"
             raise ValueError(f"{where}: its words say <Audio {n}> ({name}) and this piece's media leaves that "
                              + ("video" if roles[k] == "source" else "sound") + " out")
         return f"<Audio {pos[n]}>"
@@ -642,8 +642,8 @@ def sound_left(sound, f0):
 
 
 def check_sound_words(pieces, roles, sounds, has_video, n_pics, runup):
-    """The refusals sound_words makes, for a plan drawn up ahead of the render (the Royale's): every piece's sound
-    tags against what that piece will be handed. pieces: after set_holds."""
+    """The refusal sound_words makes (a tag for a sound the piece's media list leaves out), for a plan drawn up
+    ahead of the render (the Royale's). pieces: after set_holds."""
     starts, _ = layout(pieces)
     cp = next((k for k, r in enumerate(roles) if r == "copy"), None)
     for i, p in enumerate(pieces):
@@ -806,7 +806,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 p["pics"].remove(g["pic"])
         if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
             p["text"] = renumber_pictures(p["text"], p["pics"], len(pics), name(i))
-        p["text"] = sound_words(p["text"], roles, ref_video is not None, p["auds"], p["video"], ended, name(i))
+        p["text"] = sound_words(p["text"], roles, ref_video is not None, p["auds"], p["video"], ended, name(i),
+                                sum(1 for m, _ in mods or () if m.kind == "audio"))
         p["still"] = i > 0 and "{still}" in p["text"]
         if len(p["pics"]) + p["still"] > 9:
             raise ValueError(f"{name(i)}: H3 takes 9 pictures and this piece has {len(p['pics'])} plus the still")

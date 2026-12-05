@@ -158,7 +158,7 @@ source = off                             this arm ignores the source video      
 the reference video's own sound     first, always (Comfy labels it ahead of its video)
 reference and copied sounds        next, ref_audio before ref_audio_2
 RefMod voices                      last
-a piece without one of them        its tags are renumbered; words naming a sound the piece isn't handed stop the run in the plan
+a piece without one of them        its other tags are renumbered. A copied sound that has ended before a piece: its tag is left pointing at nothing
 ```
 
 **Three that change what you type**
