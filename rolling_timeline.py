@@ -447,6 +447,9 @@ def pick_upscaler(kind):
         got = next((m for m in names if "2d" in m.lower()), None)
     else:
         got = next((m for m in names if "3d" in m.lower()), None) or next((m for m in names if "2d" not in m.lower()), None)
+    if two and not hasattr(node, "execute"):
+        raise ValueError("upscaler = 2d: this copy of the Minimax H3 Latent Upscaler pack has its first 2D node, which can't "
+                         "load the pack's own 2D model. Update the pack (its 2D node was rewritten in November 2026)")
     if got is None:
         raise ValueError(f"upscaler = {kind} needs a {'2D' if two else '3D'} latent upscaler model in models/latent_upscale_models "
                          f"(a file with {'2d' if two else '3d'} in its name; the pack's own is minimax_h3_latent_upscaler_"
@@ -1705,17 +1708,13 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     def upscale(samples):
         video_lat, audio_lat = samples.unbind()
-        if up_kind == "2d":
-            # the 2D node only takes a factor and rounds each side by itself. The size is worked out the way the
-            # 3D node does it for megapixels (both sides to 32 px), the factor is the one that gives that height,
-            # and a width that rounds a cell off is brought to it
-            hh, ww = video_lat.shape[3], video_lat.shape[4]
-            th = max(2, round(math.sqrt(upscale_megapixels * 1024 * 1024 * hh / ww) / 32) * 2)
-            tw = max(2, round(math.sqrt(upscale_megapixels * 1024 * 1024 * ww / hh) / 32) * 2)
-            out = upscaler().run({"samples": video_lat}, up_model, th / hh, "cuda", "fp16")[0]["samples"]
-            if tuple(out.shape[3:]) != (th, tw):
-                out = torch.nn.functional.interpolate(out.float(), size=(out.shape[2], th, tw), mode="trilinear").to(out.dtype)
-            return NT((out, audio_lat))
+        if up_kind == "2d":  # the 2D node, its megapixels mode and its own defaults (sharpness 1, 32-frame chunks)
+            res = upscaler.execute(latent={"samples": video_lat}, model_name=up_model,
+                                   mode={"mode": "megapixels", "megapixels": upscale_megapixels}, align=32,
+                                   force_unload=True, device="cuda", precision="fp16", sharpness=1,
+                                   temporal_chunking={"temporal_chunking": "chunked", "chunk_frames": 32})
+            res = getattr(res, "args", None) or res.result
+            return NT((res[0]["samples"], audio_lat))
         res = upscaler.execute(latent={"samples": video_lat}, model_name=up_model,
                                mode={"mode": "megapixels", "megapixels": upscale_megapixels}, align=32,
                                enable_temporal_chunking=True, force_unload=True, device="cuda", precision="fp16")
