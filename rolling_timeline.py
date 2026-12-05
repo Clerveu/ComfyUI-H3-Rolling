@@ -152,7 +152,7 @@ def renumber_pictures(text, idx, n_pics, where):
 
 
 def set_holds(pieces, hold, pin_mode, lab):
-    """Every bridge gets its own "hold", "drop" and "mode": the run's (hold, drop) and pin_mode, as lab.json
+    """Every bridge gets its own "hold" and "drop": the run's (hold, drop) and pin_mode, as lab.json
     overrides them, unless the bridge says otherwise. A bridge held as keyframe guides holds 5 and re-makes
     nothing. One place, so a plan made ahead of the render (the Royale's) reads them exactly as a take does.
     -> (hold, drop, pin_mode) for the run."""
@@ -163,8 +163,7 @@ def set_holds(pieces, hold, pin_mode, lab):
     for i in range(1, len(pieces), 2):
         p = pieces[i]
         h, d = (hold, drop) if p["hold_set"] is None else (int(p["hold_set"][0]), int(p["hold_set"][1]))
-        p["mode"] = p["pin"] or pin_mode
-        if p["mode"] != "mask":
+        if (p["pin"] or pin_mode) != "mask":
             h, d = PIN, 0
         if (h - 5) % 17 or h < 5 or d % 17 or d < 0:
             raise ValueError(f"bridge {(i + 1) // 2}: hold {h} / drop {d}: hold is 5, 22, 39 ... and drop is a multiple of 17")
@@ -213,7 +212,6 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0)):
             own = [x for x in storyboard.read_pins(p.get("pins")) if x["on"]]
         except ValueError as e:
             raise ValueError(f"{nm}: {e}")
-        prv = pieces[i - 1] if i else None
         for g in extra.get(i // 2, []) + own:
             slot, w = storyboard.pin_slot(g), g["where"]
             if slot not in loaded:
@@ -223,21 +221,16 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0)):
                 raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the shot is {ln} frames, 0 to {ln - 1}")
             if f >= ln - drop:
                 raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the bridge after this shot draws its last {drop} "
-                                 f"frames itself{' (hold 22)' if drop == 17 else ''}, so a pin there would never be "
+                                 f"frames itself{' (hold 22)' if (nxt.get('hold'), drop) == (22, 17) else ''}, so a pin there would never be "
                                  f"seen. Pin frame {ln - drop - 1} or earlier, or use hold 5 on that bridge")
             if f in at:
                 raise ValueError(f"{nm}: picture {at[f]} and picture {slot} are both pinned at frame {f}"
                                  + (" (its first frame)" if f == 0 else " (its last frame)" if f == ln - 1 else "")
                                  + "; a frame holds one picture")
             at[f] = slot
-            # a bridge held as keyframe guides is cross-faded onto its shots over the 5 frames they share, so a
-            # pin in those frames is shown mixed with the bridge's own drawing of it
-            mixed = ((prv is not None and prv.get("mode", "mask") != "mask" and f < PIN)
-                     or (nxt is not None and nxt.get("mode", "mask") != "mask" and f >= ln - PIN))
             p["fpins"].append({"slot": slot, "frame": f, "ref": g["ref"],
                                "words": f"picture {slot} at " + ("the first frame" if f == 0 else f"the last frame ({f})"
-                                                                 if f == ln - 1 else f"frame {f}")
-                                        + (" (cross-faded with the keyframe bridge beside it)" if mixed else "")})
+                                                                 if f == ln - 1 else f"frame {f}")})
         p["fpins"].sort(key=lambda g: g["frame"])
         if not p.get("final") and any(not g["ref"] for g in p["fpins"]):
             # a pinned picture that isn't also a reference, and words that still name it: the same refusal the
