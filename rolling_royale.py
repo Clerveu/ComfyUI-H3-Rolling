@@ -678,9 +678,10 @@ def _remember(S, frames_list, seconds):
     k = (seconds - PIECE_OVERHEAD * len(frames_list)) / u
     if not 0.2 < k < 60:
         return
+    ks = (_timings() + [round(k, 3)])[-50:]  # read before the file is opened for writing, which empties it
     try:  # the file is rewritten whole from the numbers that could be read, so an odd one is replaced
         with open(_timing_file(), "w", encoding="utf-8") as f:
-            json.dump({"k": (_timings() + [round(k, 3)])[-50:]}, f)
+            json.dump({"k": ks}, f)
     except (OSError, TypeError, ValueError) as e:  # only the time estimate reads this; a take never fails over it
         print(f"{TAG} couldn't save the timing for the estimate ({e})")
 
