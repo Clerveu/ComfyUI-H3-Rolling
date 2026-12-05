@@ -379,7 +379,8 @@ def set_kind(pieces, kind, runup, loaded=(), has_video=False, roles=(None, None)
 #   pin hold sound      the same for sounds in the conditioning: a pinned sound, reference sounds. 1.0 is H3's own.
 #                       A copied sound is held by a mask and isn't touched.
 #   upscaler            what the upscale pass runs. 3d: the pack's 3D latent upscaler, then the polish steps on
-#                       the whole piece (as always). 2d: its 2D upscaler, then the same polish. tiled: the 3D
+#                       the whole piece (as always). 2d: its 2D upscaler and that upscaler's own model file, then
+#                       the same polish. tiled: the 3D
 #                       upscaler, then the pack's Split Upscale does the polish steps in tiles (512 px, in
 #                       stretches of 73 frames) for sizes the card can't polish whole. That sampler makes its own
 #                       masks, so tiled is for a single shot that isn't an edit; it also keeps the first stage's
@@ -427,6 +428,32 @@ def read_upscaler(value):
     if v not in UPSCALERS:
         raise ValueError(f"upscaler is one of {' | '.join(UPSCALERS)}, not \"{value}\"")
     return v
+
+
+def pick_upscaler(kind):
+    """-> (the pack's upscaler node, the model file) for upscaler = 3d | 2d | tiled. The file has to be of the
+    node's own build: a 3D file through the 2D node (or the other way round) loads without a word and gives noise
+    (seen 12-04, in Comfy's own graph too). So it goes by the file's name: 2d needs one that says 2d, 3d and tiled
+    one that says 3d or, failing that, one that doesn't say 2d."""
+    import sys
+
+    import nodes
+    two = kind == "2d"
+    node = nodes.NODE_CLASS_MAPPINGS.get("MinimaxH3LatentUpscalerNode2D" if two else "MinimaxH3LatentUpscaler3D")
+    if node is None:
+        raise ValueError("the upscale pass needs the Minimax H3 Latent Upscaler node pack")
+    names = [m for m in sys.modules[node.__module__].scan_models() if not m.startswith("(")]
+    if two:
+        got = next((m for m in names if "2d" in m.lower()), None)
+    else:
+        got = next((m for m in names if "3d" in m.lower()), None) or next((m for m in names if "2d" not in m.lower()), None)
+    if got is None:
+        raise ValueError(f"upscaler = {kind} needs a {'2D' if two else '3D'} latent upscaler model in models/latent_upscale_models "
+                         f"(a file with {'2d' if two else '3d'} in its name; the pack's own is minimax_h3_latent_upscaler_"
+                         f"{'2d' if two else '3d'}_conv_v1_fp16.safetensors). "
+                         + (f"There: {', '.join(names)}. " if names else "The folder is empty. ")
+                         + "A file of the other build loads and gives noise, so it isn't used")
+    return node, got
 
 
 def check_tiled(upscaler, n_pieces, edit):
@@ -1308,14 +1335,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     upscaler, up_model, tiler = None, None, None
     if upscale_pass:
-        upscaler = nodes.NODE_CLASS_MAPPINGS.get("MinimaxH3LatentUpscalerNode2D" if up_kind == "2d" else "MinimaxH3LatentUpscaler3D")
-        if upscaler is None:
-            raise ValueError("upscale_pass needs the Minimax H3 Latent Upscaler node pack")
-        names = [m for m in sys.modules[upscaler.__module__].scan_models() if not m.startswith("(")]
-        if not names:
-            raise ValueError("no latent upscaler models found")
-        # the file whose name says the kind, else the first one there (the pack reads the build off the weights)
-        up_model = next((m for m in names if ("2d" if up_kind == "2d" else "3d") in m.lower()), names[0])
+        upscaler, up_model = pick_upscaler(up_kind)
         check_tiled(up_kind, P, edit)
         if up_kind == "tiled":
             tiler = [nodes.NODE_CLASS_MAPPINGS.get(n) for n in ("MMH3SplitUpscale", "MMH3TemporalSplitParamsV10", "MMH3SpatialSplitParamsV10")]
@@ -1367,7 +1387,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                if sv["mode"] == "continue" else "")
             + "".join(" | " + x for x in sound_lines(roles, [x is not None for x in sounds], ref_video is not None, sound, sv,
                                                      {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}, tags=not image))
-            + (f" | upscale to {upscale_megapixels} MP with {up_model}" + ("" if up_kind == "3d" else " through the 2D upscaler" if up_kind == "2d" else ", polished in tiles")
+            + (f" | upscale to {upscale_megapixels} MP with {up_model}" + (", polished in tiles" if up_kind == "tiled" else "")
                + f", {upscale_steps} steps @ {upscale_denoise}" if upscaler else "")
             + (" | sampler " + ", ".join(f"{k.replace('_', ' ')} {v:g}" for k, v in dials.items()) if dials else "")
             + "".join(" | " + x for x in hold_lines(holds)) + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
