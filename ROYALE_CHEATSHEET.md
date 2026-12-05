@@ -24,11 +24,27 @@ lora 2 = off
 lora 2 = 0.6                             on, at 0.6
 lora 1 strength = 0.2 | 0.5 | 0.8        strength only
 lora 3 file = detailer
-lora 2 audio = 0                         (needs the H3 Modality LoRA Loader pack) that LoRA shapes the picture and stays off the sound: each seed keeps its own voice
-lora 2 audio = 0 | 0.3 | 1               1 = left alone (a turbo or a sound LoRA wants 1)
-lora audio = 0                           every slot at once
-    lora_2_audio on the node              the same dial for the baseline, under lora_2_on: set it once, every arm inherits it
-    any slot below 1                      adds about 2 seconds a take, whatever its length
+lora 2 blocks = 0-24 | 25-49             which of H3's 50 blocks (0 to 49) that LoRA goes onto
+lora 2 blocks = 0-9,40-49                a list works; all = every block
+```
+
+**A LoRA by side** (needs the H3 Modality LoRA Loader pack)
+```
+lora 2 sound = 0                         that LoRA shapes the picture and stays off the sound: each seed keeps its own voice
+lora 2 sound = 0 | 0.3 | 1               1 = left alone (a turbo or a sound LoRA wants 1)
+lora 2 picture = 0.5                     how much of it reaches the picture rows: the video, pinned frames, reference pictures
+lora 2 words = 0                         how much of it reaches the text rows
+loras sound = 0                          the sound number of every slot at once
+    0 to 2                                each of the three
+    lora 2 audio                          the same as lora 2 sound
+    on the node                           lora_2_audio under lora_2_on. picture, words and blocks have no box yet (API: lora_2_picture, lora_2_words, lora_2_blocks)
+    live                                  a LoRA with any of the three off 1, in the baseline or any arm, is added live in EVERY arm of the run:
+                                          its attention and MLP layers stay out of the weights and each side's rows get their share as it renders
+    why it matters                        on an int8 model live is not the same picture as the LoRA patched in, so that run's baseline is not
+                                          the take the same settings give in a run without the dial. The plan says which LoRAs are live
+    exact                                 0 on every side is the model without the LoRA; 0.5 on every side is the LoRA at half strength
+    stays whole                           the parts of a LoRA outside the blocks' attention and MLP layers (the token refiner, mostly)
+    not with                              sparse attention = vsa (refused); a LoKr file (refused)
 ```
 
 **RefMods** (needs a Fantastic H3 RefMod Stack wired into `mods`; by place in the stack, or by name)
@@ -58,6 +74,13 @@ shift = 6 | 9 | 12
 
 audio shift = 3 | 6
     the same idea, for the sound. 3 = H3's own. Not tested here yet.
+
+eta = 0 | 0.5 | 1
+    the sampler's own. On er_sde: how much fresh noise each step adds. 1 = its own, 0 = none (a plain ODE)
+s noise = 0.8 | 1
+    how strong that noise is. 1 = its own
+    another sampler        its own eta / s noise if it has them (euler_ancestral, dpmpp_sde ...); refused if it doesn't (euler)
+    said at its default    nothing changes, and the arm is left out as the baseline
 
 audio = generate | copy | reference | source
     what the sound wired into ref_audio is for
@@ -108,6 +131,12 @@ source = off | pins | continue 22 | edit
 
 pin 1 = off | on | first frame | last frame | frame 48
     pins are set on the node (JSON for now); an arm switches one off or moves it
+pin hold = 0.9 | 0.999
+    how clean H3 is shown the pictures it is handed. 0.999 = H3's own; lower mixes that much noise in, so they hold less hard
+    one number for all       pinned pictures and clips AND reference pictures and videos: H3 has no separate one for pins
+    not touched              what a mask holds: a bridge's shared frames, the keystone, an edit
+pin hold sound = 0.9 | 1
+    the same for sounds: a pinned sound, reference sounds. 1 = H3's own. A copied sound isn't touched
     a pin of the source video     {"what": "source", "start": 10, "frames": 22, "where": 48}     frames 10-31 of it, from frame 48
     on a storyboard line          > pin source first        > pin source frame 48        (the whole source video, as a clip)
     a clip is                     1 frame, or 5, 22, 39 ... frames; anything else is cut down to the next of those
@@ -120,6 +149,16 @@ steps = 6 | 10 | 16
 
 attention = kitchen | default
     kitchen      faster, a slightly different take on the same seed
+sparse attention = off | sla 10 | sol-attn 1.3 | vsa 10
+    Comfy's Model Sparse Attention: faster on long pieces. on = sol-attn 1.3
+    sol-attn 1.3           no training needed; higher is sparser
+    sla 10                 keeps 10% of the key blocks; wants weights or a LoRA trained for it (Seed Hunter runs sla 10)
+    vsa 10                 FastH3 checkpoints only
+    then any of            start 0.2    end 1    sink exact_kv    dense 0,1,47-49    extra 256    min 12288
+    example                sparse attention = sla 10 start 0.2
+    min 12288              shorter sequences stay dense: a short test take may not use it at all (min 0 forces it)
+    not repeatable         the same seed twice gives two slightly different takes (Comfy's own node, run twice: about
+                           half as far apart as sparse is from dense). A cached take stays as it is
 encoder = nvfp4 | int8
     the reader: reads the prompt, looks at the references, works out who is who
     nvfp4        4-bit, the usual one        int8    8-bit, less squeezed, slower to load
@@ -141,6 +180,13 @@ upscale = on
 upscale mp = 1.0 | 1.5
 upscale steps = 2 | 4
 upscale denoise = 0.3 | 0.5
+upscaler = 3d | 2d | tiled
+    3d           the pack's 3D latent upscaler, then the polish steps on the whole piece. What not said means
+    2d           its 2D upscaler (and that upscaler's own model file), then the same polish
+    tiled        the 3D upscaler, then the polish in 512 px tiles (the pack's Split Upscale), for sizes the card can't polish whole
+                 a single shot only (a storyboard is refused: the tiles would lose the frames a bridge holds), and not an edit
+                 the sound stays the first stage's
+    model files  models/latent_upscale_models: one with 3d in its name, one with 2d. A file of the other kind is refused
 ```
 
 **Other**

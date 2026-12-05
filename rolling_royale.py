@@ -222,7 +222,7 @@ def apply_change(S, key, value, unets, loras, slots):
         if slot["on"] and slot["file"] in ("", "none"):
             raise ValueError(f"lora {i + 1} is on and has no file (pick one on the node, or  lora {i + 1} file = ...)")
         return
-    if key in ("lora audio", "loras audio", "lora sound", "loras sound"):  # every slot at once
+    if key in ("loras sound", "lora audio", "lora sound"):  # every slot at once
         v = _lora_side(value, "sound")
         for slot in S["loras"]:
             slot["audio"] = v

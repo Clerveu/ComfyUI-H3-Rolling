@@ -94,10 +94,10 @@ sampler                                  sampler name
 scheduler
 shift                                    video shift
 audio shift
-eta                                                              NEW
-s noise                                                          NEW
+eta                                                              NEW   the sampler's own, where it has one
+s noise                                                          NEW   the same
 attention                                attention backend
-sparse attention                                                 NEW
+sparse attention                                                 NEW   off | on | sol-attn 1.3 | sla 10 | vsa 10, then start / end / sink / dense / extra / min
 megapixels               mp
 aspect ratio             aspect
 size                                     resolution
@@ -119,8 +119,8 @@ seeds
 audio                                                            NEW   generate | copy | reference | source      (silent still works: generate, sound off)
 audio 2                                                          NEW   off | copy | reference | source: what the second sound (ref_audio_2) is for. One copy and one source at most between the two
 sound                                                            NEW   on | off: whether the file gets sound. Changes no piece
-pin hold                                                         NEW   how hard a pinned picture holds (0.999)
-pin hold sound                                                   NEW
+pin hold                                                         NEW   0 to 1: how clean H3 is shown pinned AND reference pictures (0.999)
+pin hold sound                                                   NEW   0 to 1: the same for pinned and reference sounds (1)
 a ... z                                                          a slot's words
 ```
 
@@ -138,6 +138,51 @@ lora 2 sound = 0               how much reaches the sound       also: lora 2 aud
 lora 2 words = 0.5             how much reaches the text side                                        NEW
 lora 2 blocks = 0-24           which of the 50 blocks; all = every block                             NEW
 loras sound = 0                every row                        also: lora audio, lora sound         gone: loras audio
+```
+
+**The dials** (built in 3e; each is nothing said at its default: no new piece, no new cache name, and an arm that only says a default is left out as the baseline)
+```
+eta, s noise              on er_sde through Comfy's ER-SDE sampler node (eta 1, s noise 1 are its own; eta 0 is a plain ODE).
+                          On another sampler, handed to it by name; a sampler that has no such number is refused in the plan.
+                          The Timeline node refuses them when a sampler is wired in (they belong on that node)
+pin hold                  the conditioning value minimax_visual_cond_noise_aug. H3 keeps ONE number for every picture in the
+                          conditioning, so it covers pins (Add Guide's and Image to Video's), a bridge held as keyframe guides,
+                          and reference pictures and videos. Set once on every piece's conditioning as it goes to the sampler.
+                          It does not touch what a mask holds: a bridge's shared frames, the keystone, an edit
+pin hold sound            minimax_audio_cond_noise_aug: a pinned sound and reference sounds. A copied sound is held by a mask
+upscaler = 3d             the pack's 3D latent upscaler, then the polish steps on the whole piece
+upscaler = 2d             its 2D upscaler node (the rewritten one; megapixels mode), then the same polish
+upscaler = tiled          the 3D upscaler, then the pack's Split Upscale does the polish steps in tiles (512 px, 73-frame
+                          stretches, its two param nodes' defaults). It makes its own masks and keeps the sound it is given:
+                          a single shot only, and not an edit (refused in the plan)
+its model file            by name: 2d needs a file with 2d in it, 3d and tiled one with 3d (or at least not 2d). A file of the
+                          other build loads without a word and gives noise, so it is refused
+sparse attention          Comfy's Model Sparse Attention node on the model, its own defaults for whatever isn't said. Not
+                          repeatable on one seed (the node's own doing); the plan says so
+```
+
+**A LoRA by side** (built in 3e)
+```
+lora N picture / sound / words     0 to 2; how much of that LoRA reaches the picture rows (video, pinned frames, reference
+                          pictures), the sound rows, the text rows. The H3 Modality LoRA Loader pack's layout code says which rows are which
+live                      a LoRA with any of the three off 1, in the baseline or any arm, is added live in EVERY arm of the run
+                          that has it on: its attention and MLP layers (qkv_proj, out_proj, fc1, fc2 of the 50 blocks) stay out
+                          of the weights, and each side's rows get strength x that side's number of it as it renders
+why not patch and take back     on an int8 checkpoint Comfy re-quantizes a patched weight, and the patched layer is not the base
+                          layer plus the LoRA (measured: the patch moved a layer's output by about 300 where the LoRA's own part
+                          was about 2, not lined up). The sound number was done by taking the LoRA back off from 11-28 to 12-05
+exact                     0 on every side is the model without the LoRA; 0.5 on every side is the LoRA live at half strength
+the baseline              is live too, so it is not the take the same settings give in a run without the dial. The plan says so
+stays whole               a LoRA's parts outside those layers (the token refiner, patch and output layers) are patched in as always
+refused                   a LoKr file; sparse attention = vsa with a live LoRA (it hands the attention its rows in another order)
+fc2                       Comfy runs a block's MLP as one fused step that never calls fc2's forward on a quantized weight; a live
+                          LoRA sets Comfy's own comfy_force_forward on it. A take says so if a wrapped kind of layer never ran
+lora N blocks             0-24, or 0-9,40-49, or all: only that LoRA's tensors in those blocks go on. What isn't in a block
+                          (the token refiner) always goes on
+fingerprint               cond_tag ["lora sides", every on-LoRA as (file, strength, sound, picture, words, blocks, live), "live 2"],
+                          whenever one is live or cut by blocks
+manifest                  settings.loras[]: audio (the sound number; `sound` once Phase 4's rows rename it), picture, words, blocks, live
+a run from a take         carries the take's live LoRAs (extra_pnginfo.h3royale_base.lora_live), so its baseline is the same piece
 ```
 
 **Words** (two new kinds beside slots)
@@ -224,7 +269,7 @@ arms[].takes[]:
   proxy          "arm00_seed1.proxy.mp4"      said outright instead of guessed from the name
   pieces[]       + "sent": what this piece was sent (words, pictures, what was locked)   only when words are kept
 settings:
-  loras          [{file, on, strength, picture, sound, words, blocks}]   any length
+  loras          [{file, on, strength, picture, sound, words, blocks, live}]   any length (the sound number's key is `audio` until Phase 4's rows)
   audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, model_kind, encoder
   model_kind       "reference" | "image" (one name for the node's box, the arm and the manifest; this list said `family` before 3d)
   source           the setting as words ("continue 22", "edit grow 24"); "" when nothing was said
