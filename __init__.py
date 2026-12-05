@@ -327,6 +327,7 @@ class H3RollingTimeline:
         optional["source_video"] = ("IMAGE", {"tooltip": SOURCE_VIDEO_TIP})
         optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
         optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP})
+        optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP})
         return {
             "required": {
                 "model": ("MODEL",),
@@ -367,7 +368,7 @@ class H3RollingTimeline:
             upscale_pass=False, upscale_megapixels=1.5, upscale_steps=2, upscale_denoise=0.4, frame_labels=False,
             bridge_hold="5 frames", keystone=False, sampler=None, sigmas=None, ref_video=None, ref_audio=None,
             mods=None, pins=None, audio=None, ref_audio_2=None, audio_2=None, sound=None,
-            source_video=None, source_mask=None, source=None,
+            source_video=None, source_mask=None, source=None, model_kind=None,
             # not on the node any more; still honoured from an API graph or lab.json
             timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask", **pictures):
         from . import storyboard as storyboard_mod
@@ -403,7 +404,7 @@ class H3RollingTimeline:
             frame_labels=frame_labels, pictures=[pictures.get(f"picture_{i}") for i in range(1, 10)],
             ref_video=ref_video, ref_audio=ref_audio, sampler=sampler, sigmas=sigmas, solo=solo, extra_notes=notes,
             hold=BRIDGE_HOLDS.get(bridge_hold, (5, 0)), keystone=keystone, frame_pins=pins,
-            source_video=source_video, source_mask=source_mask, source=source,
+            source_video=source_video, source_mask=source_mask, source=source, model_kind=model_kind,
             mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None)
 
 
@@ -465,6 +466,12 @@ SOURCE_TIP = ("What the source video is for, from an API graph (the node has no 
               "22 frames are pinned from the first frame; 5, 22, 39 ... work); edit (video to video: each piece starts "
               "from its own stretch of it and the mask's white is made again; then: grow 16, feather 8, invert, no "
               "paste). Not wired: edit when a mask is wired, else pins when a pin names it, else continue.")
+KIND_TIP = ("Which family of H3 checkpoint the model is, from an API graph (the node has no box for it yet): reference "
+            "(ref2va checkpoints: the prompt points at pictures, a video and sounds, through Comfy's Reference to Video) "
+            "or image (fl2va checkpoints: text to video and image to video, through Comfy's Image to Video). With image, "
+            "a picture pinned on the first or last frame goes in as that node's first or last frame, other pins go on "
+            "through Add Guide, and reference pictures, the reference video, reference sounds and RefMods are left out "
+            "(the plan says which). It can't be read off the model file. Not wired: reference.")
 PLACE_TIP = ("H3 draws the place itself. Before any take, the node renders one 3-second clip from place_prompt alone, with "
              "the baseline's model and settings and the scene's pictures and RefMods attached, and puts its middle frame "
              "in the first free picture slot for every take of every arm. Write {place} in the prompt or storyboard where "
@@ -581,6 +588,7 @@ class H3RollingRoyale:
         optional["source_video"] = ("IMAGE", {"tooltip": SOURCE_VIDEO_TIP})
         optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
         optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP + " An arm can say source = off, source = continue 5."})
+        optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP + " An arm can say model kind = image."})
         # hidden: the whole job as queued (saved into the run folder so the results page can start a new run
         # from one of this run's takes), this node's id in it, and what the page sent along when it did
         return {"required": required, "optional": optional,
@@ -600,7 +608,7 @@ class H3RollingRoyale:
             place=False, place_prompt="", place_seed=-1, same_seed=False,
             lora_audio=None, ref_video=None, ref_audio=None, mods=None, pins=None, audio=None,
             ref_audio_2=None, audio_2=None, sound=None, source_video=None, source_mask=None, source=None,
-            job_graph=None, node_id=None,
+            model_kind=None, job_graph=None, node_id=None,
             extra=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
@@ -617,7 +625,7 @@ class H3RollingRoyale:
             "keystone": bool(keystone), "attention": attention, "shift": float(shift), "audio_shift": float(audio_shift),
             "refmod_pictures": refmod_pictures, "same_seed": bool(same_seed),
             "pins": storyboard_mod.read_pins(rolling_core._lab().get("pins", pins)),
-            "audio_2": audio_2, "source": source,
+            "audio_2": audio_2, "source": source, "model_kind": model_kind,
         }
         base["audio"], base["sound"] = rolling_timeline.node_sound(audio, sound, soundtrack, ref_audio is not None)
         if lora_audio is not None:  # a job saved on 11-28 morning, when one number covered every slot

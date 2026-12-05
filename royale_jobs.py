@@ -83,6 +83,10 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
         i["source"] = S["source"]
     else:
         i.pop("source", None)
+    if S.get("model_kind", "reference") != "reference":  # the take's own model kind (an arm may have switched it)
+        i["model_kind"] = S["model_kind"]
+    else:
+        i.pop("model_kind", None)
     # the place the old run was made in stays the place: its seed is pinned, since place_seed = -1 would follow
     # this take's own seed
     # a job saved before the node had these (12-02) doesn't carry them, and Comfy refuses a job with a box missing

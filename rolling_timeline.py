@@ -287,6 +287,84 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None, wired=(False, Fa
     return lines + left_out
 
 
+# ---------------------------------------------------------------- the model kind
+# H3 checkpoints come in two families that take their inputs through different Comfy nodes. `model kind` says
+# which node builds every piece's conditioning:
+#   reference   Reference to Video (ref2va checkpoints): the prompt points at pictures, a video and sounds by
+#               tag. Pins go on through Add Guide. This is what nothing said means.
+#   image       Image to Video (fl2va checkpoints): a prompt, and optionally a first and a last frame. A picture
+#               pinned on the very first or the very last frame a piece renders goes in through that node's own
+#               first_frame / last_frame (the first is stretched to the size, the last cropped to fit, and the
+#               text encoder is shown both). Every other pin (another frame, a clip of the source video, a
+#               sound) goes on through Add Guide as it does for reference. There are no references: wired
+#               pictures that aren't pinned, the reference video, a sound that is a reference or that video's
+#               own, RefMods and {still} are left out, with a line in the plan. A <Picture n>, <Video n> or
+#               <Audio n> in a piece's words is refused. A copied sound, the source video (pins, continue,
+#               edit), bridges, the keystone and the upscale pass work as they do for reference.
+# The two families' checkpoints have the same weights by name and shape, so the kind can't be read off the model.
+
+MODEL_KINDS = ("reference", "image")
+
+
+def read_kind(value):
+    v = "reference" if value in (None, "") else " ".join(str(value).lower().split())
+    v = {"ref2va": "reference", "fl2va": "image"}.get(v, v)
+    if v not in MODEL_KINDS:
+        raise ValueError(f"model kind is reference (ref2va checkpoints) or image (fl2va checkpoints), not \"{value}\"")
+    return v
+
+
+def kind_roles(kind, roles):
+    """What each sound is for once the model kind is counted: image has no references, so only a copied sound
+    and the source video's own are left."""
+    return list(roles) if kind != "image" else [r if r in ("copy", "clip") else None for r in roles]
+
+
+def set_kind(pieces, kind, runup, loaded=(), has_video=False, roles=(None, None), has_mods=False):
+    """model kind = image, settled on the pieces (after plan_pins): marks each picture pin that sits on the
+    very first or very last frame its shot renders with "i2v": "first" | "last" (a later shot renders `runup`
+    frames before the ones that are shown, so its first shown frame is not the render's first), refuses a
+    reference tag in any piece's words, and returns the plan's lines: how those pins go in and what is left out.
+    One place, so the Royale's plan reads it exactly as a take does. reference: nothing to do, no lines."""
+    if kind != "image":
+        return []
+    lines, pinned = [], set()
+    for i, p in enumerate(pieces):
+        nm = f"shot {i // 2 + 1}" if i % 2 == 0 else f"bridge {(i + 1) // 2}"
+        m = re.search(r"<(?:Picture|Video|Audio) \d+>", p["text"])
+        if m:
+            raise ValueError(f"{nm}: its words say {m.group(0)}, and model kind = image hands H3 no references "
+                             "(Image to Video takes a prompt, a first frame and a last frame). Take the tag out, "
+                             "pin the picture to the first or last frame, or use model kind = reference")
+        lead = runup if (i % 2 == 0 and i > 0) else 0
+        ways = []
+        for g in p.get("fpins") or []:
+            if g["slot"] is None:
+                continue
+            pinned.add(g["slot"])
+            f = lead + g["frame"]
+            if f == 0 and "first" not in [g2.get("i2v") for g2 in p["fpins"]]:
+                g["i2v"] = "first"
+                ways.append(f"picture {g['slot']} is Image to Video's first frame (stretched to the size)")
+            elif f == p["frames"] + lead - 1:
+                g["i2v"] = "last"
+                ways.append(f"picture {g['slot']} is Image to Video's last frame (cropped to fit)")
+        if ways:
+            lines.append(f"{nm}: " + ", ".join(ways))
+    out = [f"picture_{n}" for n in loaded if n not in pinned]
+    if has_video:
+        out.append("the reference video")
+    out += [("ref_audio", "ref_audio_2")[k] + (" as a voice" if r == "reference" else " as the reference video's sound")
+            for k, r in enumerate(roles) if r in ("reference", "source")]
+    if has_mods:
+        out.append("the RefMods")
+    if any("{still}" in p["text"] for p in pieces):
+        out.append("{still}")
+    lines.insert(0, "model kind = image: every piece is built by Image to Video, which takes no references"
+                 + (". Left out: " + ", ".join(out) if out else ""))
+    return lines
+
+
 # ---------------------------------------------------------------- the source video
 # A video the take is built on, wired into source_video (the reference video, ref_video, is something else: a
 # video the prompt points at as <Video 1>). `source` says what it is for:
@@ -802,9 +880,9 @@ def sound_words(text, roles, has_video, auds, video, ended, where, voices=0):
     return re.sub(r"<Audio (\d+)>", sub, text)
 
 
-def sound_lines(roles, has, has_video, sound=True, sv=None, pinned=()):
+def sound_lines(roles, has, has_video, sound=True, sv=None, pinned=(), tags=True):
     """The plan's words for the sound settings, one phrase each. sv: the source video, settled (set_source).
-    pinned: the sounds (0, 1) a pin names."""
+    pinned: the sounds (0, 1) a pin names. tags: False for model kind = image, where no sound has an <Audio n>."""
     full = sound_order(roles, has_video)
     out = []
     for k, r in enumerate(roles):
@@ -815,7 +893,8 @@ def sound_lines(roles, has, has_video, sound=True, sv=None, pinned=()):
         elif r == "source":
             out.append(f"{name} is the reference video's own sound: each piece gets it for its stretch of the video, as {tag}")
         elif r == "copy":
-            out.append(f"{name} is copied: held from the first frame, the picture drawn to fit it; each piece's stretch is its {tag}")
+            out.append(f"{name} is copied: held from the first frame, the picture drawn to fit it"
+                       + (f"; each piece's stretch is its {tag}" if tags else ""))
         elif r == "clip":
             out.append(f"{name} is the source video's own sound: " + (
                 "source = off, so it isn't used" if sv is None or not sv["on"] else
@@ -875,7 +954,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  frame_labels=False, pictures=(), ref_video=None, ref_audio=None, sampler=None, sigmas=None,
                  solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
-                 same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None):
+                 same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
+                 model_kind=None):
+    # model_kind: reference | image, which Comfy node builds every piece's conditioning. See "the model kind" above.
     # source_video, source_mask, source: a video the take is built on, the mask of an edit, and what the video is
     # for (off | pins | continue N | edit ...). See "the source video" above.
     # audio: generate | reference | source | copy, what ref_audio is for. audio_2: off | reference | source | copy,
@@ -915,7 +996,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     from comfy.ldm.minimax.model import FRAME_RESCALE
     from comfy_extras.nodes_audio import VAEEncodeAudio, vae_decode_audio
     from comfy_extras.nodes_custom_sampler import Guider_Basic
-    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ReferenceToVideo
+    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ImageToVideo, MiniMaxH3ReferenceToVideo
 
     NT = comfy.nested_tensor.NestedTensor
     tag = "[H3 Rolling Timeline]"
@@ -926,6 +1007,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     roles = sound_roles(audio, audio_2, ref_audio is not None, ref_audio_2 is not None, ref_video is not None,
                         source_video is not None)
     audio_2 = {None: "off", "clip": "source"}.get(roles[1], roles[1])
+    kind = read_kind(model_kind)
+    image = kind == "image"
+    had_video, had_mods, wired_roles = ref_video is not None, bool(mods), roles
+    if image:  # no references: see set_kind for the plan's line about what is left out
+        roles, ref_video, mods = kind_roles(kind, roles), None, None
     cp = next((k for k, r in enumerate(roles) if r == "copy"), None)   # which sound is the take's own, if one is
     src = next((k for k, r in enumerate(roles) if r == "source"), None)
     clip_k = next((k for k, r in enumerate(roles) if r == "clip"), None)  # which is the source video's own sound
@@ -943,6 +1029,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     hk = cp if cp is not None else clip_k if edit else None
     copied = sounds[hk] if hk is not None else None
     pin_lines = plan_pins(pieces, frame_pins, slot_at, sv=sv, wired=[x is not None for x in sounds])
+    pin_lines += set_kind(pieces, kind, int(lab.get("runup", 17)), slot_at, had_video, wired_roles, had_mods)
     for i, p in enumerate(pieces):
         if i % 2:
             need, why = 2 * p["hold"] + p["drop"] + 5, f"holds {p['hold']} frames at each end" + (
@@ -1034,7 +1121,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     pics = [p for p in pictures if p is not None]
     for i, p in enumerate(pieces):
-        p["pics"], p["video"], p["auds"] = pick_media(p["media"], len(pics), ref_video is not None,
+        p["pics"], p["video"], p["auds"] = pick_media(p["media"], len(pics), had_video,
                                                       [x is not None for x in sounds], name(i))
         # a media list may name a sound whatever it is for; it is a reference only when its setting makes it one.
         # A copied sound that has run out before this piece: nothing to hold, nothing to refer to
@@ -1052,6 +1139,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             g["pic"] = slot_at.index(g["slot"])
             if not g["ref"] and not p["final"] and g["pic"] in p["pics"]:  # pinned, and not also a reference
                 p["pics"].remove(g["pic"])
+        if image:  # nothing is handed over as a reference, and set_kind has refused any tag
+            p["pics"], p["video"], p["auds"], p["still"] = [], False, [], False
+            p["text"] = with_still(p["text"], None)
+            continue
         if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
             p["text"] = renumber_pictures(p["text"], p["pics"], len(pics), name(i))
         p["text"] = sound_words(p["text"], roles, ref_video is not None, p["auds"], p["video"], ended, name(i),
@@ -1076,7 +1167,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         N = (P + 1) // 2
         starts, F = layout(pieces)
         # the plan lists the pins of the pieces this run makes, not of the whole storyboard
-        pin_lines = [f"{p['name']} pins: " + ", ".join(g["words"] for g in p["fpins"]) for p in pieces if p["fpins"]]
+        pin_lines = [f"{p['name']} pins: " + ", ".join(g["words"] for g in p["fpins"]) for p in pieces if p["fpins"]] + [
+            x for x in pin_lines if image and (x.startswith("model kind") or x.split(":")[0] in [p["name"] for p in pieces])]
     use_still = any(p["still"] for p in pieces)
     refmod_encoder = rolling_refmods.encoder() if mods is not None else None
     if mods:
@@ -1144,7 +1236,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                if edit else f" | carries on from the source video: its last {sv['tail']} frames are pinned from shot 1's first frame"
                if sv["mode"] == "continue" else "")
             + "".join(" | " + x for x in sound_lines(roles, [x is not None for x in sounds], ref_video is not None, sound, sv,
-                                                     {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}))
+                                                     {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}, tags=not image))
             + (f" | upscale to {upscale_megapixels} MP with {up_model}, {upscale_steps} steps @ {upscale_denoise}"
                if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
                                                        + ["  " + x for x in pin_lines] + ["  note: " + n for n in notes]))
@@ -1223,9 +1315,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             lo += ["copy", aud_ids[hk], p["astart"], "whole latents"]
         if src is not None and p["video"]:  # the stretch is the video's, already above
             lo += ["source", aud_ids[src]]
+        if image:  # the same model and words through the other node are another piece
+            lo += ["kind", "image"]
         if p["fpins"]:  # which frame of the render, and the picture itself; the size is in `common`
             lo += ["pins", [[p["lead"] + g["frame"], "sound", aud_ids[g["aud"]]] if "aud" in g else
-                            [p["lead"] + g["frame"], pic_ids[g["pic"]]] if not g.get("clip") else
+                            [p["lead"] + g["frame"], pic_ids[g["pic"]]] + ([g["i2v"]] if g.get("i2v") else []) if not g.get("clip") else
                             [p["lead"] + g["frame"], "clip", g["cid"], [aud_ids[clip_k], g["clip"][0]] if g["snd"] is not None else None]
                             for g in p["fpins"]]]
         if edit:  # the stretch and its mask, and how the mask is shaped. The size is in `common`; paste comes after decoding
@@ -1263,6 +1357,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             print(f"{tag} progress report failed ({type(e).__name__}: {e}); the render goes on")
 
     def encode(p, still):
+        if image:  # a prompt, and the pictures pinned on the render's first and last frame, if any
+            ends = {g["i2v"]: pics[g["pic"]][:1] for g in p["fpins"] if g.get("i2v")}
+            return MiniMaxH3ImageToVideo.execute(clip=clip, vae=vae, prompt=p["text"], width=w, height=h, length=p["render"],
+                                                 first_frame=ends.get("first"), last_frame=ends.get("last")).args
         images = [pics[j] for j in p["pics"]]
         still_tag = None
         if p["still"] and still is not None:
@@ -1324,7 +1422,22 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         p = pieces[i]
         if p["fpins"]:
             from comfy_extras.nodes_minimax_h3 import MiniMaxH3AddGuide
+        ends = [g for g in p["fpins"] if g.get("i2v")]
+        v = samples.unbind()[0]
+        if ends and (v.shape[4] * 16, v.shape[3] * 16) != (w, h):
+            # the upscale pass: Image to Video made its first and last frame at the first stage's size, and a
+            # keyframe has to be the size of the latent it is for. The same two pictures, fitted the same way
+            # (first stretched, last cropped), at this size, in the order Image to Video lists them
+            kfs = list(cond[0][1]["minimax_keyframes"])
+            for n, way in enumerate(x for x in ("first", "last") if any(g["i2v"] == x for g in ends)):
+                g = next(g for g in ends if g["i2v"] == way)
+                img = comfy.utils.common_upscale(pics[g["pic"]][:1, ..., :3].movedim(-1, 1), v.shape[4] * 16, v.shape[3] * 16,
+                                                 "lanczos", "disabled" if way == "first" else "center").movedim(1, -1)
+                kfs[n] = dict(kfs[n], latent=vae.encode(img))
+            cond = node_helpers.conditioning_set_values(cond, {"minimax_keyframes": kfs})
         for g in p["fpins"]:
+            if g.get("i2v"):  # already in the conditioning: Image to Video put it there
+                continue
             if "aud" in g:  # a sound alone
                 kw = {"audio": g["snd"], "audio_vae": audio_vae}
             elif g.get("clip"):  # a clip of the source video; with its own stretch of sound when that is wired
@@ -1760,7 +1873,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if use_cache and cached(i):
             continue
         key = (p["text"], p["render"], tuple(p["pics"]), p["vstart"] if p["video"] else None, tuple(p["auds"]),
-               p["astart"] if cp is not None and cp in p["auds"] else None)
+               p["astart"] if cp is not None and cp in p["auds"] else None,
+               tuple((g["i2v"], g["pic"]) for g in p["fpins"] if g.get("i2v")))
         if key not in seen:  # pieces with the same words, length and media (the same stretch of the video) share one encode
             seen[key] = encode(p, still)
             _mark(f"encode piece {i + 1}/{P}")
@@ -1805,7 +1919,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         plan += "\n  " + line
         print(f"{tag} {line}")
     if report is not None:
-        report.update({"audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
+        report.update({"model_kind": kind, "audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
                        "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
                                    "hold": p.get("hold"),
                                    "pins": [{"frame": g["frame"], "sound": ("ref_audio", "ref_audio_2")[g["aud"]]} if "aud" in g else
@@ -1822,7 +1936,7 @@ PLACE_FRAMES = 73  # 3 seconds
 
 def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sampler_name, scheduler, seed,
                 ref_image_size, pictures=(), mods=None, stack_pictures="every 4th", cond_tag=None,
-                sampler=None, sigmas=None, frames=PLACE_FRAMES):
+                sampler=None, sigmas=None, frames=PLACE_FRAMES, model_kind=None):
     """One picture of a place, made by H3 from words: a short clip rendered with the same model, pictures and
     RefMods as the scene it is for, and its middle frame. The caller puts that frame in a picture slot, and from
     there it is a reference picture like any other.
@@ -1846,7 +1960,7 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
                   [steps, scheduler] if sigmas is None else [round(float(x), 6) for x in sigmas], words, frames, int(seed),
                   [_tensor_id(p) for p in pics],
                   [[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None,
-                  stack_pictures, cond_tag)
+                  stack_pictures, cond_tag, *(["kind", "image"] if read_kind(model_kind) == "image" else []))
     except Exception as e:  # the same failure turns the piece cache off in run_timeline; here it means: draw it again
         print(f"{tag} place: couldn't fingerprint the inputs ({e}); drawing it fresh, and it won't be found again")
         key = _fp("place, not fingerprinted", time.time(), words, int(seed))
@@ -1860,7 +1974,7 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
             model, clip, vae, audio_vae, {"pieces": [{"kind": "shot", "frames": frames, "prompt": words}]}, words, "",
             frames, frames, w, h, steps, sampler_name, scheduler, int(seed), ref_image_size, sound=False,
             pictures=list(pictures), sampler=sampler, sigmas=sigmas, keystone=False, mods=mods,
-            stack_pictures=stack_pictures, cond_tag=cond_tag)
+            stack_pictures=stack_pictures, cond_tag=cond_tag, model_kind=model_kind)
         if out.shape[0] != frames:
             raise ValueError(f"the place clip came back as {out.shape[0]} frames, not {frames}; no frame was taken")
         arr = (out[frames // 2].float().clamp(0, 1) * 255).round().byte().cpu().numpy()

@@ -294,6 +294,8 @@ def apply_change(S, key, value, unets, loras, slots):
         S["audio_2"] = rolling_timeline.read_audio_2(value)
     elif key == "sound":
         S["sound"] = rolling_timeline.read_onoff(value)
+    elif key == "model kind":
+        S["model_kind"] = rolling_timeline.read_kind(value)
     elif key == "source":  # checked against what is wired when the plan is drawn up
         S["source"] = " ".join(value.lower().split())
     elif key == "seeds":
@@ -628,6 +630,8 @@ def diff_lines(S, base):
         out.append("sound on" if S.get("sound", True) else "sound off")
     if (S.get("source") or "") != (base.get("source") or ""):
         out.append(f"source {S.get('source') or 'as wired'}")
+    if S.get("model_kind", "reference") != base.get("model_kind", "reference"):
+        out.append(f"model kind {S.get('model_kind', 'reference')}")
     out += rolling_refmods.diff(S.get("refmods"), base.get("refmods"))
     for i, (a, b) in enumerate(zip(S.get("pins") or [], base.get("pins") or []), 1):
         if a != b:
@@ -796,6 +800,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                                             source_video is not None)
 
     base["source"] = " ".join(str(base.get("source") or "").lower().split())
+    base["model_kind"] = rolling_timeline.read_kind(base.get("model_kind"))
     every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
     for l in base["loras"]:
         l["audio"] = _lora_audio(l.get("audio", 1.0) if every is None else every)
@@ -908,6 +913,18 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             a["source"], a["sv"] = rolling_timeline.source_words(sv), sv
             a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded, sv=sv, wired=wired)
             a["pinned"] = {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}
+            # model kind = image: which pins go in as Image to Video's own first / last frame, what is left out,
+            # and the refusal of a reference tag
+            image = S["model_kind"] == "image"
+            a["pin_lines"] = a["pin_lines"] + rolling_timeline.set_kind(
+                pieces, S["model_kind"], int(lab.get("runup", 17)), loaded, ref_video is not None, roles,
+                any(r.get("on", True) for r in S.get("refmods") or []))
+            name = os.path.basename(S["model"]).lower()
+            if ("fl2v" in name and not image) or ("ref2v" in name and image):
+                a["pin_lines"] = a["pin_lines"] + [
+                    f"note: the model's file name says {'fl2va' if 'fl2v' in name else 'ref2va'} and model kind is "
+                    f"{S['model_kind']}. If that isn't meant: model kind = {'image' if 'fl2v' in name else 'reference'}"]
+            roles = rolling_timeline.kind_roles(S["model_kind"], roles)
             edit = sv is not None and sv["mode"] == "edit"
             if edit and bool(lab.get("keystone", S["keystone"])):
                 a["pin_lines"] = a["pin_lines"] + ["keystone: left off, an edit already holds every shot to the source video"]
@@ -917,8 +934,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first and not edit,
                                             int(lab.get("runup", 17)))
             # a sound tag in a piece's words for a sound that piece won't be handed
-            rolling_timeline.check_sound_words(pieces, roles, sounds, ref_video is not None,
-                                               len(loaded), int(lab.get("runup", 17)))
+            if not image:
+                rolling_timeline.check_sound_words(pieces, roles, sounds, ref_video is not None,
+                                                   len(loaded), int(lab.get("runup", 17)))
         except ValueError as e:
             raise ValueError(f"arm {a['n']} ({a['label']}): {e}")
         a["frames_list"] = [p["frames"] + (17 if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]
@@ -955,14 +973,19 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         plan += f"\n  source video ({source_video.shape[0]} frames): " + "; ".join(
             ("baseline" if a["n"] == 0 else f"arm {a['n']}") + f" {a['source'] or 'off'}"
             for a in arms if a["n"] == 0 or (not a["control"] and a["source"] != arms[0]["source"]))
-    said = rolling_timeline.sound_lines(roles_of(base), wired, ref_video is not None, base["sound"], arms[0]["sv"], arms[0]["pinned"])
+    def kroles(S):
+        return rolling_timeline.kind_roles(S["model_kind"], roles_of(S))
+
+    said = rolling_timeline.sound_lines(kroles(base), wired, ref_video is not None and base["model_kind"] != "image", base["sound"],
+                                        arms[0]["sv"], arms[0]["pinned"], tags=base["model_kind"] != "image")
     if said:
         plan += "\n  sound (baseline): " + "; ".join(said)
     for a in arms[1:]:  # an arm that changes what a sound is for: its own tags, since they can move
-        if not a["control"] and ((a["S"]["audio"], a["S"]["audio_2"]) != (base["audio"], base["audio_2"]) or (
+        if not a["control"] and ((a["S"]["audio"], a["S"]["audio_2"], a["S"]["model_kind"]) != (base["audio"], base["audio_2"], base["model_kind"]) or (
                 "clip" in roles_of(a["S"]) and a["source"] != arms[0]["source"])):  # the source video's sound goes where it goes
             plan += f"\n  sound (arm {a['n']}): " + ("; ".join(rolling_timeline.sound_lines(
-                roles_of(a["S"]), wired, ref_video is not None, a["S"]["sound"], a["sv"], a["pinned"])) or "H3 makes it")
+                kroles(a["S"]), wired, ref_video is not None and a["S"]["model_kind"] != "image", a["S"]["sound"], a["sv"],
+                a["pinned"], tags=a["S"]["model_kind"] != "image")) or "H3 makes it")
     if slots:
         plan += "\n  slots: " + "; ".join(f"{{{s}}} = {v or '(empty)'}" for s, v in sorted(slots.items()))
     if place_on:
@@ -1085,7 +1108,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             with_shift(model_for(base), base), clip_for(base), vae, audio_vae, place["words"], base["width"],
             base["height"], base["steps"], base["sampler"], base["scheduler"], s, base["ref_image_size"],
             pictures=scene_pictures, mods=rolling_refmods.rows(mod_groups, base["refmods"]) if mods is not None else None,
-            stack_pictures=base.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(base))
+            stack_pictures=base.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(base),
+            model_kind=base["model_kind"])
         name = f"place_{s}.png"
         try:
             shutil.copyfile(info["file"], os.path.join(folder, name))
@@ -1163,6 +1187,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
                         keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
                         source_video=source_video, source_mask=source_mask, source=S["source"],
+                        model_kind=S["model_kind"],
                         mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
                         stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
                         progress=on_progress)
