@@ -667,6 +667,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         P = len(pieces)
         N = (P + 1) // 2
         starts, F = layout(pieces)
+        # the plan lists the pins of the pieces this run makes, not of the whole storyboard
+        pin_lines = [f"{p['name']} pins: " + ", ".join(g["words"] for g in p["fpins"]) for p in pieces if p["fpins"]]
     use_still = any(p["still"] for p in pieces)
     refmod_encoder = rolling_refmods.encoder() if mods is not None else None
     if mods:
@@ -704,6 +706,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             row += f", free {s + p['hold']}-{s + ln - p['hold'] - 1}"
             if (p["hold"], p["drop"]) != (hold, drop):
                 row += f" | holds {p['hold']}" + (f", re-makes the last {p['drop']} of the shot before" if p["drop"] else "")
+            if pin_of(i) != pin_mode:
+                row += " | holds its shots " + ("as keyframe guides" if pin_of(i) != "mask" else "as their own frames")
         if p["media"] not in (None, "all"):
             got = [f"picture_{j + 1}" for j in p["pics"]] + ["video"] * p["video"] + ["audio"] * p["audio"]
             row += f" | media: {', '.join(got) or 'none'}"
@@ -717,7 +721,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     bridge_lens = sorted({p["frames"] for p in pieces[1::2]})
     plan = (f"{N} shot(s) of {'/'.join(map(str, shot_lens))} frames"
             + (f" + {N - 1} bridge(s) of {'/'.join(map(str, bridge_lens))} frames" if N > 1 else "")
-            + f" at {w}x{h} -> {F} frames ({F / FPS:.2f}s) | pins {hold}+{hold} ({pin_mode})"
+            + f" at {w}x{h} -> {F} frames ({F / FPS:.2f}s)"
+            # how a bridge grips its two shots. Not called pins: a pin is a picture locked onto a frame (plan_pins)
+            + (f" | each bridge holds {hold} frames of the shot on each side"
+               + ("" if pin_mode == "mask" else ", as keyframe guides") if N > 1 else "")
             + (f" | each bridge re-makes the last {drop} frames of the shot before it" if drop else "")
             + (f" | run-up: every shot after the first renders {runup} extra frames at its start that aren't shown"
                if runup else "")
