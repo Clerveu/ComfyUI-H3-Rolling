@@ -639,15 +639,26 @@ def _timing_file():
     return os.path.join(os.path.dirname(__file__), "royale_timing.json")
 
 
-def _k():
-    """Seconds per step at the bench size, from this machine's own Royale takes if there are any."""
+def _timings():
+    """The numbers in the timing file, oldest first. A file that is missing, unreadable or of some other shape
+    gives none, and anything in it that isn't a number is left out, so one bad write can't stop the estimate
+    from tuning itself again."""
     try:
         with open(_timing_file(), encoding="utf-8") as f:
-            ks = json.load(f)["k"][-20:]
-        if ks:
-            return float(statistics.median(ks)), len(ks)
-    except (OSError, ValueError, KeyError, TypeError):  # a timing file of any odd shape just means the default
-        pass
+            d = json.load(f)
+    except (OSError, ValueError):
+        return []
+    ks = d.get("k") if isinstance(d, dict) else None
+    if not isinstance(ks, list):
+        return []
+    return [float(x) for x in ks if isinstance(x, (int, float)) and not isinstance(x, bool) and 0.2 < x < 60]
+
+
+def _k():
+    """Seconds per step at the bench size, from this machine's own Royale takes if there are any."""
+    ks = _timings()[-20:]
+    if ks:
+        return float(statistics.median(ks)), len(ks)
     return K_DEFAULT, 0
 
 
@@ -667,16 +678,10 @@ def _remember(S, frames_list, seconds):
     k = (seconds - PIECE_OVERHEAD * len(frames_list)) / u
     if not 0.2 < k < 60:
         return
-    try:
-        with open(_timing_file(), encoding="utf-8") as f:
-            d = json.load(f)
-    except (OSError, ValueError):
-        d = {"k": []}
-    try:
-        d["k"] = (list(d.get("k") or []) + [round(k, 3)])[-50:]
+    try:  # the file is rewritten whole from the numbers that could be read, so an odd one is replaced
         with open(_timing_file(), "w", encoding="utf-8") as f:
-            json.dump(d, f)
-    except (OSError, TypeError, AttributeError) as e:  # only the time estimate reads this; a take never fails over it
+            json.dump({"k": (_timings() + [round(k, 3)])[-50:]}, f)
+    except (OSError, TypeError, ValueError) as e:  # only the time estimate reads this; a take never fails over it
         print(f"{TAG} couldn't save the timing for the estimate ({e})")
 
 
