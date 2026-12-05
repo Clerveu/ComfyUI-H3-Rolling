@@ -11,8 +11,9 @@ The Ref2VA node:
                 dialogue from a transcript (whisper_worker.py).
 
 Shared with the Timeline and Royale engine (rolling_timeline.py):
-  FPS, align    24 fps; frame counts snap up to 17k+5.
-  FrameSink     frames written straight to an mp4 as they settle, so a long video never sits in memory whole.
+  FPS, align    24 fps; frame counts snap up to 17k+5. video_latent_t: frames -> latent frames.
+  FrameSink     frames written straight to an mp4 as they settle, so a long video never sits in memory whole
+                (_stream_path picks the file).
   _lab          lab.json beside this file: overrides for chasing a problem, read on every run.
   _mark, _T     the phase timings printed as [H3 Rolling][t].
 """

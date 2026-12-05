@@ -233,7 +233,7 @@ Settings are bare lowercase words right after the marker:
 | `7s` or `158f` | This piece's length. Seconds snap to the nearest length H3 can make. Without it, the piece uses `shot_seconds` / `bridge_seconds`. |
 | `image 3` | Start handing `picture_3` to this piece and every piece after it. |
 | `-image 2` | Stop handing `picture_2` over, from this piece on. |
-| `take 2` | Another roll of this piece (a different seed): take N is the piece's own seed + 7919 x (N - 1). It is never the piece another seed of a Royale run renders. |
+| `take 2` | Another roll of this piece (a different seed): take N is the seed the piece would have had + 7919 x (N - 1), so it is not the piece another seed of a Royale run renders. |
 | `seed 5001` | This exact seed for this piece. |
 | `solo` | Render only this piece. A bridge brings its two shots. |
 | `hold 5`, `hold 22` | On a bridge line only: how much of its two shots this one bridge holds. See "How much a bridge holds". |

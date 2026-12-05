@@ -9,8 +9,9 @@
   H3 Rolling Picture    a picture slot that may be left empty
   H3 Notes              a text box kept in Comfy's user folder, not in the workflow
 
-The Royale and the Timeline share one engine (rolling_timeline.run_timeline) and one piece cache. The engine
-files are reloaded on every run, so an edit to them needs no restart; this file and the page's server do."""
+The Royale and the Timeline share one engine (rolling_timeline.run_timeline) and one piece cache. rolling_core,
+rolling_timeline, rolling_royale, rolling_refmods and storyboard are reloaded on every run, so an edit to them
+needs no restart; this file, royale_server.py and royale_proxy.py do."""
 
 import importlib
 import os

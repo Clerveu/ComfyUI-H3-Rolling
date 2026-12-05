@@ -287,7 +287,8 @@ def draw_label(arr, n, pieces, starts):
 # A place picture (place_frame) is named the same way: every "every piece" entry, plus its words, frames, seed,
 # pictures, RefMods and cond_tag.
 
-CACHE_VERSION = 2  # 2: the text encoder and the VAEs joined `common` (v2 starts with an empty cache)
+CACHE_VERSION = 2  # 2: the text encoder and the VAEs joined `common`. Pieces named under 1 are never found again;
+# nothing here deletes them (they leave as the cache fills). Emptying the folder is a step of moving to v2.
 
 
 def _fp(*parts):
@@ -361,8 +362,11 @@ def sampler_id(sampler, sampler_name):
 
 
 def weights_id(obj):
-    """A fingerprint of a text encoder or a VAE as loaded: its weights (sampled) and any patches on it. Two files
-    of the same network at different precision come out different; the same file comes out the same on every run."""
+    """A fingerprint of a text encoder or a VAE as loaded: the name, shape and first values of every tensor in it
+    (every one, so an edit to some layers only, an abliterated encoder say, still shows), any patches on it, and
+    the options that change what it does without changing a weight. It is the weights as loaded that count: two
+    files that load to the same numbers are the same encoder here, and they do make the same pieces. The same
+    file loaded the same way comes out the same on every run."""
     import hashlib
     net = getattr(obj, "cond_stage_model", None)
     if net is None:
@@ -371,18 +375,20 @@ def weights_id(obj):
         raise ValueError(f"no weights found on a {type(obj).__name__}")
     h = hashlib.sha1(type(net).__name__.encode())
     sd = net.state_dict()
-    keys = sorted(sd)
-    h.update(str(len(keys)).encode())
-    for k in keys[::max(1, len(keys) // 12)]:
+    h.update(str(len(sd)).encode())
+    for k in sorted(sd):
         h.update(k.encode())
         _feed(h, sd[k])
-    patches = getattr(getattr(obj, "patcher", None), "patches", {}) or {}
-    pk = sorted(patches, key=str)
-    h.update(str(len(pk)).encode())
-    for k in pk[::max(1, len(pk) // 12)]:
+    patcher = getattr(obj, "patcher", None)
+    patches = getattr(patcher, "patches", {}) or {}
+    h.update(str(len(patches)).encode())
+    for k in sorted(patches, key=str):
         h.update(str(k).encode())
         _feed(h, patches[k])
-    _feed(h, getattr(obj, "layer_idx", None))
+    _feed(h, getattr(patcher, "model_options", None))
+    _feed(h, sorted(str(k) for k in (getattr(patcher, "object_patches", {}) or {})))
+    # a text encoder's layer choice and tokenizer options; an H3 video VAE's still-frame slice (file metadata)
+    _feed(h, [getattr(obj, "layer_idx", None), getattr(obj, "tokenizer_options", None), getattr(net, "still_frame", None)])
     return h.hexdigest()
 
 
@@ -742,6 +748,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         except Exception as e:
             print(f"{tag} piece cache off for this run: couldn't fingerprint the inputs ({e})")
             use_cache = False
+            plan += f"\n  note: the piece cache is off for this take: the inputs couldn't be fingerprinted ({e})"
 
     def seeds(i):
         own, g = pieces[i]["seed"], pieces[i]["gi"]
@@ -1322,12 +1329,16 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
     w, h = max(32, int(width) // 32 * 32), max(32, int(height) // 32 * 32)
     frames = align(max(int(frames), MIN_LEN))
     pics = [p for p in pictures if p is not None]
-    key = _fp("place", CACHE_VERSION, model_id(model), weights_id(clip), weights_id(vae), weights_id(audio_vae),
-              w, h, ref_image_size, sampler_id(sampler, sampler_name),
-              [steps, scheduler] if sigmas is None else [round(float(x), 6) for x in sigmas], words, frames, int(seed),
-              [_tensor_id(p) for p in pics],
-              [[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None,
-              stack_pictures, cond_tag)
+    try:
+        key = _fp("place", CACHE_VERSION, model_id(model), weights_id(clip), weights_id(vae), weights_id(audio_vae),
+                  w, h, ref_image_size, sampler_id(sampler, sampler_name),
+                  [steps, scheduler] if sigmas is None else [round(float(x), 6) for x in sigmas], words, frames, int(seed),
+                  [_tensor_id(p) for p in pics],
+                  [[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None,
+                  stack_pictures, cond_tag)
+    except Exception as e:  # the same failure turns the piece cache off in run_timeline; here it means: draw it again
+        print(f"{tag} place: couldn't fingerprint the inputs ({e}); drawing it fresh, and it won't be found again")
+        key = _fp("place, not fingerprinted", time.time(), words, int(seed))
     d = os.path.join(_cache_dir(), "places")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, key + ".png")

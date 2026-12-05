@@ -14,7 +14,8 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      image 3         hand picture_3 to this piece and every piece after it
      -image 2        stop handing picture_2 over, from this piece on
      take 2          another roll of this piece (a different seed); take 1 is the normal one. Take N is the
-                     piece's own seed + 7919 x (N - 1), which never lands on another take of a Royale run
+                     seed the piece would have had + 7919 x (N - 1), which is not the piece any other seed of a
+                     Royale run renders (short of 9 seeds and 82 shots at once)
      seed 5001       this exact seed for this piece
      solo            render only this piece (a bridge brings its two shots)
    On a shot only:
@@ -48,9 +49,10 @@ import re
 
 FPS = 24
 MIN_LEN = 22
-# 'take N' on a piece: its seed + TAKE_STEP x (N - 1). A Royale run's own takes are 1000 apart, so a step of 1000
-# made 'take 2' in the first take the very piece the second take renders. 7919 is prime and lands on neither a
-# multiple of 1000 nor a neighbouring piece's seed for any take anyone will type.
+# 'take N' on a piece: the seed it would have had (the run's seed + its place) + TAKE_STEP x (N - 1). A Royale run's
+# own takes are 1000 apart, so a step of 1000 made 'take 2' in the first take the very piece the second take
+# renders. 7919 = 8 x 1000 - 81, so take 2 of shot j is the seed of shot j - 81 eight Royale seeds on: out of reach
+# until a run has 9 seeds and 82 shots at once, and even then the two pieces would need the same words and media.
 TAKE_STEP = 7919
 
 MARK = re.compile(r"(?m)(?:^[ \t]*|(?<=[ \t]))([>~])(?=[ \t\r\n]|$)|^[ \t]*([>~])")

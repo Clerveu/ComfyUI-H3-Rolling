@@ -646,12 +646,12 @@ def _timings():
     try:
         with open(_timing_file(), encoding="utf-8") as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        ks = d.get("k") if isinstance(d, dict) else None
+        if not isinstance(ks, list):
+            return []
+        return [float(x) for x in ks if isinstance(x, (int, float)) and not isinstance(x, bool) and 0.2 < x < 60]
+    except Exception:  # whatever is in there (a file nested too deep to parse raises RecursionError, not ValueError)
         return []
-    ks = d.get("k") if isinstance(d, dict) else None
-    if not isinstance(ks, list):
-        return []
-    return [float(x) for x in ks if isinstance(x, (int, float)) and not isinstance(x, bool) and 0.2 < x < 60]
 
 
 def _k():
@@ -678,12 +678,20 @@ def _remember(S, frames_list, seconds):
     k = (seconds - PIECE_OVERHEAD * len(frames_list)) / u
     if not 0.2 < k < 60:
         return
-    ks = (_timings() + [round(k, 3)])[-50:]  # read before the file is opened for writing, which empties it
-    try:  # the file is rewritten whole from the numbers that could be read, so an odd one is replaced
-        with open(_timing_file(), "w", encoding="utf-8") as f:
+    # The file is rewritten whole from the numbers that could be read, so an odd one is replaced; written beside
+    # it and swapped in, so a Comfy stopped mid-write leaves the old file, not an empty one.
+    tmp = _timing_file() + ".tmp"
+    try:
+        ks = (_timings() + [round(k, 3)])[-50:]
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"k": ks}, f)
-    except (OSError, TypeError, ValueError) as e:  # only the time estimate reads this; a take never fails over it
+        os.replace(tmp, _timing_file())
+    except Exception as e:  # only the time estimate reads this; a take never fails over it
         print(f"{TAG} couldn't save the timing for the estimate ({e})")
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
 
 def _hms(s):
