@@ -1,28 +1,54 @@
 """The Royale results page, served by Comfy itself: http://<comfy>:8188/h3royale
 
   GET  /h3royale                      the page (royale_page/index.html, read from disk on every request)
-  GET  /h3royale/runs                 every run folder in output/h3_royale, newest first
-  GET  /h3royale/run/<id>/<file>      royale.json, votes.json, a take's mp4 (range requests work, so video seeks) or a place's png;
-                                      ?dl=1 sends it as a download named royale_<id>_<file>
-  GET  /h3royale/where                {root, sep}: where the run folders live on the Comfy machine
-  POST /h3royale/run/<id>/votes       saves the thumbs and comments as votes.json in the run folder
-  POST /h3royale/run/<id>/queue       {arm, take, what: upscale|royale, arms, mode: run|plan}: builds a job from
-                                      the run's job.json with that take as the baseline (royale_jobs.py) and
-                                      puts it in Comfy's queue
+  GET  /h3royale/page/<file>          the page's own .js and .css files
+  GET  /h3royale/old                  the page as it was before v2 (royale_page/old.html)
+  GET  /h3royale/runs                 every v2 run in output/h3_royale, newest first, one row each:
+                                      id, name, started, finished, status, arms, seeds, takes, done, failed, mode,
+                                      still, what, notes, origin, words
+       ?since=<rev>                   {boot, rev, runs: the rows that changed after <rev>, ids: every run there is}
+  GET  /h3royale/search?q=            {words, hits: {run id: [1 or 0 per word]}}: name, prompt, storyboard, notes,
+                                      arm labels, take notes
+  GET  /h3royale/run/<id>/<file>      royale.json (with the page's name and notes, a still and a proxy named per
+                                      take, and no words when keep_words is off), ratings.json, job.json, a take's
+                                      mp4 (range requests work, so video seeks), its .jpg still (made the first time
+                                      it is asked for), a place's png; ?dl=1 sends it as a download
+  POST /h3royale/run/<id>/meta        {name, notes, place}: kept in page.json in the run folder
+  POST /h3royale/run/<id>/rate        {key, patch} or {prefs}: merged into ratings.json; answers with all of it
+  POST /h3royale/run/<id>/delete      removes the run folder (not while it is rendering)
+  POST /h3royale/run/<id>/queue       {arm, take, what: upscale|royale, arms, mode: run|plan}, or {what: place, seed}:
+                                      builds a job from the run's job.json (royale_jobs.py) and puts it in Comfy's queue
+  GET  /h3royale/status               {keep_words, cache: {files, bytes}}
+  POST /h3royale/cache/clear          empties the piece, mask, place and transcript caches
+  POST /h3royale/run/<id>/votes       the old page's ratings (votes.json)
+
+No route hands out a path on the Comfy machine.
 """
 import asyncio
 import importlib
 import json
 import os
 import re
+import shutil
+import time
 
 from aiohttp import web
 
 import folder_paths
 
-PAGE = os.path.join(os.path.dirname(__file__), "royale_page", "index.html")
+from . import royale_config, royale_proxy
+
+PAGE_DIR = os.path.join(os.path.dirname(__file__), "royale_page")
 RUN_ID = re.compile(r"^[0-9]{8}_[0-9]{6}$")
-FILE = re.compile(r"^[A-Za-z0-9_.-]+\.(json|mp4|png)$")
+FILE = re.compile(r"^[A-Za-z0-9_.-]+\.(json|mp4|png|jpg)$")
+PAGE_FILE = re.compile(r"^[a-z0-9_.-]+\.(js|css)$")
+BOOT = time.time()
+CACHES = ("pieces", "masks", "places", "transcripts")
+
+_index = {}                 # run id -> {sig, man, row, hay, body, etag}; man None = not a v2 run
+_state = {"rev": 0, "listed": 0.0, "ids": []}
+_locks = {}
+_stills = asyncio.Semaphore(2)
 
 
 def _root():
@@ -39,7 +65,198 @@ def _run_dir(request):
     return d
 
 
-_TYPES = {".mp4": "video/mp4", ".png": "image/png", ".json": "application/json"}
+def _stat(path):
+    try:
+        s = os.stat(path)
+        return (s.st_mtime_ns, s.st_size)
+    except OSError:
+        return None
+
+
+def _read_json(path, tries=4):
+    """A run rewrites royale.json after every take, and on Windows a read can land in the middle of the swap:
+    tried a few times, then None."""
+    for k in range(tries):
+        try:
+            with open(path, "rb") as f:
+                return json.loads(f.read())
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            if k < tries - 1:
+                time.sleep(0.02)
+    return None
+
+
+async def _save_json(path, data):
+    """Written beside the file and swapped in; False when the swap can't land (the file is held open)."""
+    tmp = f"{path}.{os.getpid()}.{time.time_ns()}.tmp"
+    landed = False
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
+        for _ in range(40):
+            try:
+                os.replace(tmp, path)
+                landed = True
+                break
+            except PermissionError:
+                await asyncio.sleep(0.05)
+    except OSError:
+        pass
+    finally:
+        if not landed:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    return landed
+
+
+def _no_words(man):
+    """The manifest with what was typed taken out, the way a run made with keep_words off is written."""
+    man.update(prompt="", storyboard="", arms_box="", plan="", privacy="no words")
+    if isinstance(man.get("place"), dict):
+        man["place"]["words"] = ""
+    numbered = {}
+
+    def number(k, v):
+        return f"(words {numbered.setdefault((k, v), sum(1 for x in numbered if x[0] == k) + 1)})" if v else ""
+
+    def scrub(S):
+        if isinstance(S, dict) and isinstance(S.get("slots"), dict):
+            S["slots"] = {k: number(k, v) if not str(v).startswith("(words ") else v for k, v in sorted(S["slots"].items())}
+        return S
+
+    scrub(man.get("baseline"))
+    for a in man["arms"]:
+        slots = scrub(a.get("settings")).get("slots") or {} if isinstance(a.get("settings"), dict) else {}
+        diff = []
+        for line in a.get("diff") or []:
+            m = re.match(r"^([a-z]) = ", str(line))
+            diff.append(f"{m.group(1)} = {slots.get(m.group(1)) or '(empty)'}" if m and m.group(1) in slots else line)
+        if diff != (a.get("diff") or []):
+            a["diff"] = diff
+            a["label"] = "; ".join(diff)
+        for t in a["takes"]:
+            t.pop("plan", None)
+            for p in t.get("pieces") or []:
+                if isinstance(p, dict):
+                    p.pop("sent", None)
+
+
+def _shape(rid, d, keep):
+    """royale.json as the page gets it, or None when the folder holds no v2 run."""
+    man = _read_json(os.path.join(d, "royale.json"))
+    if not isinstance(man, dict) or man.get("v") != 2 or not isinstance(man.get("arms"), list):
+        return None
+    man["id"] = rid
+    man["arms"] = [a for a in man["arms"] if isinstance(a, dict)]
+    page = _read_json(os.path.join(d, "page.json"))
+    page = page if isinstance(page, dict) else {}
+    if isinstance(page.get("name"), str):
+        man["name"] = page["name"]
+    man["notes"] = page["notes"] if isinstance(page.get("notes"), str) else ""
+    try:
+        files = set(os.listdir(d))
+    except OSError:
+        files = set()
+    # a run that says it is rendering, last written before this Comfy started: it was cut off
+    stale = man.get("status") == "running" and (_stat(os.path.join(d, "royale.json")) or (0,))[0] / 1e9 < BOOT
+    if stale:
+        man["status"] = "stopped"
+    for n, a in enumerate(man["arms"]):
+        a["n"] = a.get("n", n)
+        a["takes"] = [t for t in a.get("takes") or [] if isinstance(t, dict)]
+        for t in a["takes"]:
+            if stale and t.get("status") == "rendering":
+                t["status"] = "stopped"
+            f = t.get("file")
+            if t.get("status") == "done" and isinstance(f, str) and f.endswith(".mp4"):
+                t["still"] = f[:-4] + ".jpg"
+                proxy = f[:-4] + ".proxy.mp4"
+                t["proxy"] = proxy if proxy in files else None
+    man["places"] = [p for p in man.get("places") or [] if isinstance(p, dict)]
+    if "place" in page:
+        for p in man["places"]:
+            p["used"] = p.get("seed") == page["place"]
+    man["has_job"] = "job.json" in files
+    man["words"] = keep and man.get("privacy") != "no words"
+    if not man["words"]:
+        _no_words(man)
+    return man
+
+
+def _row(man):
+    takes = [t for a in man["arms"] for t in a["takes"]]
+    first = next((t for t in takes if t.get("status") == "done" and t.get("still")), None)
+    place = next((p for p in man["places"] if p.get("file")), None)
+    return {"id": man["id"], "name": man.get("name") or "", "started": man.get("started"), "finished": man.get("finished"),
+            "status": man.get("status"), "arms": len(man["arms"]), "seeds": max([len(a["takes"]) for a in man["arms"]] or [0]),
+            "takes": len(takes), "done": sum(t.get("status") == "done" for t in takes),
+            "failed": sum(t.get("status") == "failed" for t in takes), "mode": man.get("mode") or "run",
+            "still": first["still"] if first else place["file"] if place else None,
+            "what": re.sub(r"\s+", " ", re.sub(r"[{}<>]", "", str(man.get("prompt") or ""))).strip()[:90],
+            "notes": man["notes"], "origin": man.get("origin"), "words": man["words"]}
+
+
+def _entry(rid):
+    d = os.path.join(_root(), rid)
+    keep = royale_config.keep_words()
+    sig = (_stat(os.path.join(d, "royale.json")), _stat(os.path.join(d, "page.json")),
+           _stat(os.path.join(d, "ratings.json")), keep)
+    e = _index.get(rid)
+    if e and e["sig"] == sig:
+        return e
+    man = _shape(rid, d, keep) if sig[0] else None
+    if man is None:
+        if e and e["man"] is not None and sig[0]:
+            return e                       # caught mid-rewrite: what was read last stands until the next look
+        e = _index[rid] = {"sig": sig, "man": None}
+        return e
+    row = _row(man)
+    rates = _read_json(os.path.join(d, "ratings.json"))
+    notes = [str(v.get("note") or "") for k, v in rates.items() if isinstance(v, dict) and k != "_"] if isinstance(rates, dict) else []
+    hay = " ".join([row["name"], row["notes"], str(row["status"]), str(man.get("prompt") or ""), str(man.get("storyboard") or ""),
+                    " ".join(str(a.get("label") or "") for a in man["arms"]), " ".join(notes)]).lower()
+    changed = not e or e.get("row") != row
+    if changed:
+        _state["rev"] += 1
+    e = _index[rid] = {"sig": sig, "man": man, "row": row, "hay": hay, "rev": _state["rev"] if changed else e["rev"],
+                       "body": json.dumps(man).encode("utf-8"), "etag": '"%x"' % (hash(sig) & 0xffffffffffff)}
+    return e
+
+
+def _list():
+    """Every v2 run, newest first. The folder is looked at no more than once a second."""
+    if time.time() - _state["listed"] > 1.0:
+        root = _root()
+        try:
+            names = [x for x in os.listdir(root) if RUN_ID.match(x)]
+        except OSError:
+            names = []
+        for gone in set(_index) - set(names):
+            del _index[gone]
+        _state["ids"] = [rid for rid in sorted(names, reverse=True) if _entry(rid)["man"] is not None]
+        _state["listed"] = time.time()
+    return [_index[rid] for rid in _state["ids"] if rid in _index and _index[rid]["man"] is not None]
+
+
+def _forget(rid=None):
+    _state["listed"] = 0.0
+    if rid:
+        _index.pop(rid, None)
+
+
+def _json(data, status=200):
+    return web.json_response(data, status=status, headers={"Cache-Control": "no-store"})
+
+
+def _fail(msg, status=400):
+    return _json({"error": msg}, status)
+
+
+_TYPES = {".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg", ".json": "application/json"}
 
 
 async def _send_file(request, path, extra=None):
@@ -84,69 +301,180 @@ async def _send_file(request, path, extra=None):
     return resp
 
 
+def _cache_size():
+    files = size = 0
+    for sub in CACHES:
+        try:
+            for e in os.scandir(os.path.join(royale_config.cache_dir(), sub)):
+                if e.is_file():
+                    files += 1
+                    size += e.stat().st_size
+        except OSError:
+            pass
+    return {"files": files, "bytes": size}
+
+
 def register(routes):
-    @routes.get("/h3royale")
-    async def page(request):
-        with open(PAGE, encoding="utf-8") as f:
-            return web.Response(text=f.read(), content_type="text/html", headers={"Cache-Control": "no-store"})
+    def static(name, kind):
+        async def handler(request):
+            with open(os.path.join(PAGE_DIR, name), encoding="utf-8") as f:
+                return web.Response(text=f.read(), content_type=kind, headers={"Cache-Control": "no-store"})
+        return handler
+
+    routes.get("/h3royale")(static("index.html", "text/html"))
+    routes.get("/h3royale/old")(static("old.html", "text/html"))
+
+    @routes.get("/h3royale/page/{file}")
+    async def page_file(request):
+        name = request.match_info["file"]
+        if not PAGE_FILE.match(name) or not os.path.isfile(os.path.join(PAGE_DIR, name)):
+            raise web.HTTPNotFound()
+        return await static(name, "text/css" if name.endswith(".css") else "application/javascript")(request)
 
     @routes.get("/h3royale/runs")
     async def runs(request):
-        out = []
-        root = _root()
-        for rid in sorted(os.listdir(root) if os.path.isdir(root) else [], reverse=True):
-            if not RUN_ID.match(rid):
-                continue
-            try:
-                with open(os.path.join(root, rid, "royale.json"), "rb") as f:
-                    raw = f.read()
-                m = json.loads(raw)
-                # one manifest that isn't the shape expected is left out; it never takes the whole list down
-                arms = [a for a in m.get("arms") or [] if isinstance(a, dict)]
-                takes = [t for a in arms for t in a.get("takes") or [] if isinstance(t, dict)]
-                out.append({"id": rid, "status": m.get("status"), "arms": len(arms), "takes": len(takes),
-                            "origin": m.get("origin"),
-                            "done": sum(t.get("status") == "done" for t in takes),
-                            "what": "; ".join(" | ".join(map(str, a.get("diff") or [])) for a in arms[1:])[:160]})
-            except (OSError, ValueError, AttributeError, TypeError):
-                continue
-        return web.json_response(out, headers={"Cache-Control": "no-store"})
+        entries = _list()
+        if "since" not in request.query:
+            return _json([e["row"] for e in entries])
+        try:
+            since = int(request.query["since"])
+        except ValueError:
+            since = 0
+        return _json({"boot": BOOT, "rev": _state["rev"], "ids": [e["row"]["id"] for e in entries],
+                      "runs": [e["row"] for e in entries if e["rev"] > since]})
+
+    @routes.get("/h3royale/search")
+    async def search(request):
+        words = [w for w in request.query.get("q", "").lower().split() if w][:12]
+        hits = {}
+        for e in _list():
+            got = [int(w in e["hay"]) for w in words]
+            if any(got):
+                hits[e["row"]["id"]] = got
+        return _json({"words": words, "hits": hits})
+
+    @routes.get("/h3royale/status")
+    async def status(request):
+        size = await asyncio.get_running_loop().run_in_executor(None, _cache_size)
+        return _json({"keep_words": royale_config.keep_words(), "cache": size})
+
+    @routes.post("/h3royale/cache/clear")
+    async def cache_clear(request):
+        def clear():
+            gone = 0
+            for sub in CACHES:
+                try:
+                    for e in os.scandir(os.path.join(royale_config.cache_dir(), sub)):
+                        if e.is_file():
+                            try:
+                                os.remove(e.path)
+                                gone += 1
+                            except OSError:
+                                pass
+                except OSError:
+                    pass
+            return gone
+        gone = await asyncio.get_running_loop().run_in_executor(None, clear)
+        return _json({"ok": True, "removed": gone, "cache": _cache_size()})
 
     @routes.get("/h3royale/run/{run}/{file}")
     async def run_file(request):
-        name = request.match_info["file"]
+        name, rid = request.match_info["file"], request.match_info["run"]
         if not FILE.match(name):
             raise web.HTTPNotFound()
-        path = os.path.join(_run_dir(request), name)
-        if not os.path.isfile(path):
-            if name == "votes.json":
-                return web.json_response({})
-            raise web.HTTPNotFound()
+        d = _run_dir(request)
+        path = os.path.join(d, name)
+        if name == "royale.json":
+            e = _entry(rid)
+            if e["man"] is None:
+                raise web.HTTPNotFound()
+            if request.headers.get("If-None-Match") == e["etag"]:
+                return web.Response(status=304, headers={"ETag": e["etag"], "Cache-Control": "no-cache"})
+            return web.Response(body=e["body"], content_type="application/json",
+                                headers={"ETag": e["etag"], "Cache-Control": "no-cache"})
         if name.endswith(".json"):
-            # read it and let go at once: a run rewrites royale.json after every take, and on Windows the
-            # rewrite can't happen while this file is open
-            data = None
-            for _ in range(20):
-                try:
-                    with open(path, "rb") as f:
-                        data = f.read()
-                    break
-                except OSError:
-                    await asyncio.sleep(0.05)
+            if name == "job.json" and not royale_config.keep_words():
+                return _fail("keep_words is off, so a run's saved job isn't shown", 403)
+            data = _read_json(path)
             if data is None:
-                raise web.HTTPServiceUnavailable()
-            return web.Response(body=data, content_type="application/json", headers={"Cache-Control": "no-store"})
+                if name in ("votes.json", "ratings.json"):
+                    return _json({})
+                raise web.HTTPNotFound()
+            return _json(data)
+        if name.endswith(".jpg") and not os.path.isfile(path):
+            # a take's still, made the first time it is asked for: its middle frame
+            video = path[:-4] + ".mp4"
+            if not os.path.isfile(video):
+                raise web.HTTPNotFound()
+            man = _entry(rid)["man"] or {}
+            take = next((t for a in man.get("arms") or [] for t in a["takes"] if t.get("file") == name[:-4] + ".mp4"), {})
+            async with _stills:
+                if not os.path.isfile(path):
+                    await asyncio.get_running_loop().run_in_executor(
+                        None, royale_proxy.make_still, video, int(take.get("frames") or 0) // 2, int(man.get("fps") or 24))
+        if not os.path.isfile(path):
+            raise web.HTTPNotFound()
         if request.query.get("dl"):
             # ?dl=1: save it instead of playing it, named after the run so takes from different runs don't collide
-            rid = request.match_info["run"]
             return await _send_file(request, path, {"Content-Disposition": f'attachment; filename="royale_{rid}_{name}"'})
         return await _send_file(request, path)
 
-    @routes.get("/h3royale/where")
-    async def where(request):
-        # the run folders' full path on the Comfy machine, for the page's copy-path button
-        return web.json_response({"root": os.path.abspath(_root()), "sep": os.sep},
-                                 headers={"Cache-Control": "no-store"})
+    @routes.post("/h3royale/run/{run}/meta")
+    async def meta(request):
+        d, rid = _run_dir(request), request.match_info["run"]
+        try:
+            body = await request.json()
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, dict):
+            return _fail("the request wasn't readable")
+        async with _locks.setdefault(rid, asyncio.Lock()):
+            page = _read_json(os.path.join(d, "page.json"))
+            page = page if isinstance(page, dict) else {}
+            for key in ("name", "notes"):
+                if isinstance(body.get(key), str):
+                    page[key] = body[key].strip()[:2000]
+            if "place" in body:
+                page["place"] = body["place"] if isinstance(body["place"], int) else None
+            if not await _save_json(os.path.join(d, "page.json"), page):
+                return _fail("couldn't save it (the run folder can't be written)", 503)
+        _forget()
+        return _json({"ok": True, "row": (_entry(rid).get("row"))})
+
+    @routes.post("/h3royale/run/{run}/rate")
+    async def rate(request):
+        d, rid = _run_dir(request), request.match_info["run"]
+        try:
+            body = await request.json()
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, dict) or len(json.dumps(body)) > 20000:
+            return _fail("the rating wasn't readable")
+        async with _locks.setdefault(rid, asyncio.Lock()):
+            rates = _read_json(os.path.join(d, "ratings.json"))
+            rates = rates if isinstance(rates, dict) else {}
+            key, patch = body.get("key"), body.get("patch")
+            if isinstance(key, str) and re.match(r"^\d+-\d+$", key) and isinstance(patch, dict):
+                rates[key] = dict(rates.get(key) if isinstance(rates.get(key), dict) else {}, **patch)
+            if isinstance(body.get("prefs"), dict):
+                rates["_"] = dict(rates.get("_") if isinstance(rates.get("_"), dict) else {}, **body["prefs"])
+            if not await _save_json(os.path.join(d, "ratings.json"), rates):
+                return _fail("couldn't save the rating (the run folder can't be written)", 503)
+        return _json(rates)
+
+    @routes.post("/h3royale/run/{run}/delete")
+    async def delete(request):
+        d, rid = _run_dir(request), request.match_info["run"]
+        e = _entry(rid)
+        if e["man"] is not None and e["man"].get("status") == "running":
+            return _fail("This run is still rendering. Stop it first, then delete it.", 409)
+        if os.path.dirname(os.path.realpath(d)) != os.path.realpath(_root()):
+            raise web.HTTPNotFound()
+        await asyncio.get_running_loop().run_in_executor(None, lambda: shutil.rmtree(d, ignore_errors=True))
+        _forget(rid)
+        if os.path.isdir(d):
+            return _fail("Not everything could be deleted: a file of this run is open somewhere. Close it and delete again.", 503)
+        return _json({"ok": True})
 
     @routes.post("/h3royale/run/{run}/queue")
     async def queue(request):
@@ -176,8 +504,11 @@ def register(routes):
         except (ValueError, TypeError, OverflowError):
             return fail("arm and take have to be whole numbers")
         try:
-            graph, extra = royale_jobs.build_job(job, man, arm_n, take_i,
-                                                 body.get("what"), body.get("arms", ""), body.get("mode", "run"))
+            if body.get("what") == "place":   # a places-only run, started for real in the place that was picked
+                graph, extra = royale_jobs.build_place_job(job, man, body.get("seed"))
+            else:
+                graph, extra = royale_jobs.build_job(job, man, arm_n, take_i,
+                                                     body.get("what"), body.get("arms", ""), body.get("mode", "run"))
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e:
             return fail(str(e) if isinstance(e, ValueError) else f"this run's saved job or royale.json isn't in the shape expected ({type(e).__name__}: {e})")
         url = f"http://127.0.0.1:{request.url.port or 8188}/prompt"

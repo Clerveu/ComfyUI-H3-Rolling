@@ -97,6 +97,31 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
     return graph, {"h3royale_origin": origin, "h3royale_base": base}
 
 
+def build_place_job(job, manifest, seed):
+    """-> (graph, extra_pnginfo): the saved job of a places-only run, set to run for real in the place drawn on
+    `seed` (it comes from the place cache). Raises ValueError with words for the page."""
+    graph = copy.deepcopy(job["prompt"])
+    nid = str(job["node_id"])
+    if nid not in graph or graph[nid].get("class_type") != "H3RollingRoyale":
+        raise ValueError("the saved job has no Royale node in it")
+    if job.get("v") != 2:
+        raise ValueError("this run was saved by an older build of the node, and its job can't be started again from here")
+    if job.get("words") is False or manifest.get("privacy") == "no words":
+        raise ValueError("this run's words weren't kept (keep_words is off in h3_royale.json), so there is no prompt "
+                         "to render")
+    place = next((p for p in manifest.get("places") or [] if p.get("seed") == seed), None)
+    if place is None:
+        raise ValueError("no such place in this run")
+    i = graph[nid]["inputs"]
+    st = i.get("settings") or {}
+    if isinstance(st, str):
+        st = json.loads(st)
+    st = dict(st, mode="run", place_seed=int(seed))
+    i["settings"] = st
+    return graph, {"h3royale_origin": {"run": manifest["id"], "arm": 0, "take": 0, "seed": int(seed), "what": "place",
+                                      "label": f"place on seed {int(seed)}", "file": place.get("file")}}
+
+
 if __name__ == "__main__":
     import sys
     job = json.load(open(sys.argv[1], encoding="utf-8"))

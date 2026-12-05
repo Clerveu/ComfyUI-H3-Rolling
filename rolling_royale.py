@@ -1407,8 +1407,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                     secs = time.time() - t0
                     try:  # a small copy for the page's grid; the page falls back to the full file without it
                         royale_proxy.make_proxy(os.path.join(folder, name))
+                        # and its middle frame as a still (the page's server makes one that is missing)
+                        royale_proxy.make_still(os.path.join(folder, name), (rep.get("frames") or 0) // 2, rolling_core.FPS)
                     except Exception as e:
-                        print(f"{TAG} no proxy for {name}: {e}")
+                        print(f"{TAG} no proxy or still for {name}: {e}")
                     used = rep.get("used", {})
                     take.update({"status": "done", "seconds": round(secs, 1), "frames": rep.get("frames"),
                                  "width": rep.get("width"), "height": rep.get("height"), "pieces": rep.get("pieces"),

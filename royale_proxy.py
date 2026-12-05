@@ -31,6 +31,24 @@ def make_proxy(path):
     return out
 
 
+def make_still(path, frame=0, fps=24):
+    """One frame of a take as <take>.jpg, 540 px tall, for the results page: a cell shows it until it plays.
+    Returns its path, or None if ffmpeg isn't there or failed."""
+    exe = shutil.which("ffmpeg")
+    if exe is None or not os.path.isfile(path):
+        return None
+    out = path[:-4] + ".jpg"
+    tmp = path[:-4] + ".tmp.jpg"
+    r = subprocess.run([exe, "-v", "error", "-y", "-ss", f"{max(0, frame) / fps:.3f}", "-i", path, "-frames:v", "1",
+                        "-vf", "scale=-2:540", "-q:v", "4", tmp])
+    if r.returncode != 0 or not os.path.isfile(tmp):
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        return None
+    os.replace(tmp, out)
+    return out
+
+
 if __name__ == "__main__":
     made = 0
     for root, _, files in os.walk(sys.argv[1]):
