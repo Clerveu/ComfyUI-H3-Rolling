@@ -140,7 +140,7 @@ function makePanel(node, panel) {
           const sub = el("div", "sub");
           if (!has.modality) sub.title = "picture / sound / words need the H3 Modality LoRA Loader pack";
           for (const k of ["picture", "sound", "words"]) { const b = numBox(() => l[k], (x) => (l[k] = x === "" ? 1 : x), { t: "num", step: 0.05, min: 0, max: 2 }); b.dataset.side = k; b.disabled = !has.modality;
-            b.title = `how much of this LoRA reaches the ${k === "words" ? "text" : k} rows; 1 = left alone. A LoRA with one of these off 1 is added live (not patched into the weights) in the arms that have it so`; sub.append(k + " ", b); }
+            b.title = `how much of this LoRA reaches the ${k === "words" ? "text" : k} rows; 1 = left alone. An arm that has one of these off 1 puts the LoRA on through the H3 Modality LoRA Loader's node, not Comfy's loader`; sub.append(k + " ", b); }
           const bl = el("input"); bl.type = "text"; bl.value = l.blocks || ""; bl.placeholder = "all"; bl.className = "blocks"; bl.title = "which of H3's 50 blocks: 0-24, or 0-9,40-49; empty = all";
           bl.oninput = () => { l.blocks = bl.value.trim(); changed(); }; sub.append("blocks ", bl);
           box.appendChild(sub);

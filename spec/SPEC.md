@@ -166,24 +166,17 @@ sparse attention          Comfy's Model Sparse Attention node on the model, its 
 ```
 lora N picture / sound / words     0 to 2; how much of that LoRA reaches the picture rows (video, pinned frames, reference
                           pictures), the sound rows, the text rows. The H3 Modality LoRA Loader pack's layout code says which rows are which
-live                      a LoRA with any of the three off 1, in the baseline or any arm, is added live in the arms that say so, and only those (changed 12-05: every arm made a baseline differ from run to run)
-                          that has it on: its attention and MLP layers (qkv_proj, out_proj, fc1, fc2 of the 50 blocks) stay out
-                          of the weights, and each side's rows get strength x that side's number of it as it renders
-why not patch and take back     on an int8 checkpoint Comfy re-quantizes a patched weight, and the patched layer is not the base
-                          layer plus the LoRA (measured: the patch moved a layer's output by about 300 where the LoRA's own part
-                          was about 2, not lined up). The sound number was done by taking the LoRA back off from 11-28 to 12-05
-exact                     0 on every side is the model without the LoRA; 0.5 on every side is the LoRA live at half strength
-the baseline              is live too, so it is not the take the same settings give in a run without the dial. The plan says so
-stays whole               a LoRA's parts outside those layers (the token refiner, patch and output layers) are patched in as always
-refused                   a LoKr file; sparse attention = vsa with a live LoRA (it hands the attention its rows in another order)
-fc2                       Comfy runs a block's MLP as one fused step that never calls fc2's forward on a quantized weight; a live
-                          LoRA sets Comfy's own comfy_force_forward on it. A take says so if a wrapped kind of layer never ran
+by the pack's node        an arm that gives a LoRA any of the three off 1 puts that LoRA on through the H3 Modality LoRA Loader's
+                          own node (one row, its strength, the node's audio / video / text), called as Comfy calls it from a graph.
+                          Every other arm, the baseline included, uses Comfy's loader. Nothing of that pack is reached into
+the same as outside       such an arm is what the same model, LoRA, numbers and seed give with that node wired in any workflow
+the label                 says the LoRA went on by the pack's node: the two loaders are not the same picture on one seed
+refused                   the pack not installed; blocks and a side number on the same LoRA (the node has no blocks)
 lora N blocks             0-24, or 0-9,40-49, or all: only that LoRA's tensors in those blocks go on. What isn't in a block
                           (the token refiner) always goes on
-fingerprint               cond_tag ["lora sides", every on-LoRA as (file, strength, sound, picture, words, blocks, live), "live 2"],
-                          whenever one is live or cut by blocks
+fingerprint               cond_tag ["chain", the model file, every on-LoRA as (file, strength, sound, picture, words, blocks, live)],
+                          always; the model's own fingerprint reads every LoRA patch
 manifest                  settings.loras[]: audio (the sound number; `sound` once Phase 4's rows rename it), picture, words, blocks, live
-a run from a take         carries the take's live LoRAs (extra_pnginfo.h3royale_base.lora_live), so its baseline is the same piece
 ```
 
 **Words** (two new kinds beside slots)

@@ -417,7 +417,7 @@ seeds = 3
 a = some words
 ```
 
-LoRA strengths can be negative. The last line is a **slot**: write `{a}` in the prompt or storyboard, or `{a: the words the baseline uses}`, and an arm that says `a = other words` renders with those words in that spot. Arms that change words run on at least three seeds unless the line says otherwise, because new words on one seed are a different roll, not the same take nudged.
+LoRA strengths can be negative. The last line is a **slot**: write `{a}` in the prompt or storyboard, or `{a: the words the baseline uses}`, and an arm that says `a = other words` renders with those words in that spot.
 
 `mode = plan only` lists the arms and a time estimate without rendering anything.
 

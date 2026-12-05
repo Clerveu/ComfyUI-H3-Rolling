@@ -308,7 +308,7 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   lora 2 sound = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); loras sound = 0 is every row
   audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
   sound = on | off                              whether the file gets sound (changes nothing that is rendered)
-  lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. A LoRA with a side off 1 is added live in that arm
+  lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. An arm that sets one off 1 puts that LoRA on through the H3 Modality LoRA Loader's node
   lora 2 blocks = 0-24 | 25-49 | all            which of H3's 50 blocks that LoRA goes onto
   eta = 0 | 0.5; s noise = 0.8                  the sampler's own two numbers (er_sde: 1 and 1)
   pin hold = 0.9 | 0.999                        how clean H3 is shown pinned and reference pictures; pin hold sound for sounds
@@ -324,7 +324,7 @@ pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, au
 refmod pictures (every 4th / all), refmod N (on / off / a weight), refmod N look, refmod N voice,
 seeds, and any slot letter.
 
-{a: handheld, slight sway} in the prompt is a slot with the words the baseline uses. An arm that sets a slot runs on at least 3 seeds unless its line says seeds = N."""
+{a: handheld, slight sway} in the prompt is a slot with the words the baseline uses. An arm that sets a slot runs on the node's seeds like any other arm."""
 
 BRIDGE_HOLDS = royale_fields.BRIDGE_HOLDS
 WIRE_TIPS = {
@@ -363,7 +363,7 @@ def _packs():
     import sys
     import nodes
     has = {"fantastic": rolling_refmods.ENCODER in nodes.NODE_CLASS_MAPPINGS,
-           "modality": rolling_royale.modality_pack(need=False)[0] is not None,
+           "modality": rolling_royale.modality_pack(need=False) is not None,
            "upscaler": "MinimaxH3LatentUpscaler3D" in nodes.NODE_CLASS_MAPPINGS}
     models = []
     if has["upscaler"]:
@@ -547,8 +547,6 @@ class H3RollingRoyale:
         base["audio"], base["sound"] = rolling_timeline.node_sound(base["audio"], "on" if st["sound"] else "off",
                                                                    ref_audio is not None)
         extra = extra if isinstance(extra, dict) else {}
-        if (extra.get("h3royale_base") or {}).get("lora_live"):  # a run started from a take with LoRAs added live
-            base["lora_live"] = [str(x) for x in extra["h3royale_base"]["lora_live"]]
         if (extra.get("h3royale_base") or {}).get("exact"):  # a run started from a take that had an exact size
             base["exact"] = [int(x) for x in extra["h3royale_base"]["exact"]]
         job = {"prompt": job_graph, "node_id": str(node_id)} if job_graph and node_id is not None else None

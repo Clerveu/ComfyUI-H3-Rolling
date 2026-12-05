@@ -38,13 +38,11 @@ loras sound = 0                          the sound number of every slot at once
     0 to 2                                each of the three
     lora 2 audio                          the same as lora 2 sound
     on the node                           lora_2_audio under lora_2_on. picture, words and blocks have no box yet (API: lora_2_picture, lora_2_words, lora_2_blocks)
-    live                                  a LoRA with any of the three off 1, in the baseline or any arm, is added live in EVERY arm of the run:
-                                          its attention and MLP layers stay out of the weights and each side's rows get their share as it renders
-    why it matters                        on an int8 model live is not the same picture as the LoRA patched in, so that run's baseline is not
-                                          the take the same settings give in a run without the dial. The plan says which LoRAs are live
-    exact                                 0 on every side is the model without the LoRA; 0.5 on every side is the LoRA at half strength
-    stays whole                           the parts of a LoRA outside the blocks' attention and MLP layers (the token refiner, mostly)
-    not with                              sparse attention = vsa (refused); a LoKr file (refused)
+    how                                   an arm that gives a LoRA one of the three off 1 puts it on through the H3 Modality LoRA Loader's own node
+                                          (audio / video / text), exactly as that node does in any graph. Every other arm uses Comfy's loader
+    why it matters                        the two loaders are not the same picture on the same seed, so such an arm differs from the rest by the
+                                          loader as well as by the number. The arm's label says so. Not together with blocks on the same LoRA
+    not with                              blocks on the same LoRA (refused)
 ```
 
 **RefMods** (needs a Fantastic H3 RefMod Stack wired into `mods`; by place in the stack, or by name)
@@ -219,7 +217,7 @@ seeds = 3                                this arm's own number of seeds
 in the prompt:    {a: handheld, slight sway}
 in arms:          a = locked-off tripod | (empty)
 ```
-A slot arm runs on 3 seeds unless its line says `seeds = 1`.
+A slot arm runs on the node's seeds like any other arm, or on its own `seeds = N`.
 
 **Pictures and references**
 ```

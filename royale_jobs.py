@@ -82,9 +82,6 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
     base = {}
     if S.get("refmods"):  # the take's RefMod weights, handed over beside the job: the stack in it has the old baseline's
         base["refmods"] = S["refmods"]
-    live = [l["file"] for l in S.get("loras") or [] if l.get("live") and l.get("on")]
-    if live:  # LoRAs the take had added live (another arm of its run set a side); the new baseline has to be the same piece
-        base["lora_live"] = live
     if S.get("aspect") and not S.get("exact"):
         st["aspect_ratio"], st["megapixels"] = S["aspect"], float(S["mp"])
     else:  # an exact size: handed over beside the job

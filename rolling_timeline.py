@@ -879,7 +879,8 @@ def draw_label(arr, n, pieces, starts):
 # A place picture (place_frame) is named the same way: every "every piece" entry, plus its words, frames, seed,
 # pictures, RefMods and cond_tag.
 
-CACHE_VERSION = 2  # 2: the text encoder and the VAEs joined `common`. Pieces named under 1 are never found again;
+CACHE_VERSION = 3  # 3: every LoRA patch is read, and the Royale names its model file and LoRAs. 2: the text encoder
+# and the VAEs joined `common`. Pieces named under an older number are never found again;
 # nothing here deletes them (they leave as the cache fills). Emptying the folder is a step of moving to v2.
 
 
@@ -933,7 +934,7 @@ def model_id(model):
     patches = getattr(model, "patches", {}) or {}
     pk = sorted(patches, key=str)
     h.update(str(len(pk)).encode())
-    for k in pk[::max(1, len(pk) // 12)]:
+    for k in pk:  # every patched layer, not a sample: a LoRA on a few layers, or its strength, must never go unseen
         h.update(str(k).encode())
         _feed(h, patches[k])
     # model_options carries more than it looks: Comfy's ModelSamplingMiniMaxH3 writes both shifts into
