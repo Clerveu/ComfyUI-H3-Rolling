@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>H3 Royale - two modes</title>
+<title>H3 Royale</title>
 <link rel="icon" href="data:,">
 <style>
   :root { --bg:#141518; --panel:#1d1f24; --line:#30333b; --text:#e4e6ea; --dim:#8d93a0; --accent:#ffb454; --b:#6cb6ff;
@@ -288,6 +288,53 @@
   #foot button { font-size:11px; padding:0 6px; margin:0 4px; } #foot a { color:var(--dim); }
   .cell.stopped .im { background:#22201a; } #top .chip.stopped { color:var(--bad); border-color:#5a2a2a; }
 
+  #runprog .grow { flex:1; } #rctl { display:flex; gap:6px; } #rctl button { font-size:12px; padding:1px 8px; } #rctl button.on { border-color:var(--accent); color:var(--accent); }
+  .scrub .lb { pointer-events:auto; cursor:pointer; } .scrub .lb:hover { color:var(--text); }
+  #info .joins { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 6px; }
+  #info .join { display:grid; grid-template-columns:1fr 1fr; gap:2px; width:100%; }
+  #info .join img { width:100%; aspect-ratio:16/9; object-fit:cover; background:var(--deep); border:1px solid var(--line); border-radius:3px; cursor:pointer; display:block; margin:0; }
+  #info .join span { grid-column:1 / 3; font-size:11px; color:var(--dim); }
+  #info details pre { margin-bottom:4px; }
+  .qrow { display:flex; align-items:center; gap:8px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; margin-top:4px; background:var(--bg); cursor:grab; font-size:12.5px; }
+  .qrow.over { border-color:var(--accent); } .qrow .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .qrow button { padding:0 7px; font-size:11px; } .qload { font-size:11px; color:var(--accent); margin:6px 0 0 4px; }
+  #modal .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; } #modal label.opt { display:block; padding:3px 0; }
+  #bracket { position:fixed; inset:0; z-index:65; background:#000; display:none; flex-direction:column; }
+  body.brk #bracket { display:flex; }
+  .bktop { flex:none; display:flex; gap:12px; align-items:center; padding:6px 12px; background:#111215; border-bottom:1px solid var(--line); font-size:13px; color:var(--dim); flex-wrap:wrap; }
+  .bktop b { color:var(--text); } .bktop .grow { flex:1; }
+  .bkstage { flex:1; min-height:0; display:flex; gap:8px; padding:8px; }
+  .bkp { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:6px; align-items:stretch; }
+  .bkp .cap { flex:none; font-size:12.5px; color:var(--dim); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bkp video { flex:1; min-height:0; width:100%; object-fit:contain; background:#000; cursor:pointer; }
+  .bkp .pickb { flex:none; font-size:16px; font-weight:700; padding:8px; border-color:var(--accent); color:var(--accent); background:#2a2214; }
+  .bkrank { flex:1; overflow:auto; padding:14px 18px; max-width:900px; width:100%; margin:0 auto; }
+  .bkrank .rk { display:flex; gap:10px; align-items:center; padding:5px 6px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .bkrank .rk:hover { background:#16181d; } .bkrank .rk b { width:28px; text-align:right; color:var(--accent); } .bkrank .rk img { width:96px; aspect-ratio:16/9; object-fit:cover; border-radius:3px; }
+
+  /* ---------------- a narrow window (a phone): the same controls, laid out to fit */
+  @media (max-width: 760px) {
+    #app { height:100dvh; }
+    #side { position:fixed; inset:0 auto 0 0; z-index:50; width:min(88vw, 340px); box-shadow:0 0 30px #000; }
+    #side.collapsed { inset:6px auto auto 6px; width:auto; border:0; background:none; box-shadow:none; }
+    #side.collapsed .shead { padding:0; }
+    button, select { min-height:30px; }
+    #top { flex-wrap:wrap; padding:6px 10px 6px 48px; gap:6px; } #top .ttl { max-width:70vw; } #top .meta { white-space:normal; flex-basis:100%; } #top .grow { display:none; }
+    #runprog { flex-wrap:wrap; } .track { width:100%; } #rctl { flex-wrap:wrap; }
+    #gtools { gap:8px; padding:6px 10px; } #gtools .leg { margin-left:0; flex-wrap:wrap; }
+    #gwrap { padding:6px 8px 10px; }
+    .tbar { flex-wrap:wrap; } .tbar .scrub { flex-basis:100%; }
+    footer { flex-wrap:wrap; gap:4px 14px; } footer .keys { margin-left:0; white-space:normal; }
+    #ctop { flex-wrap:wrap; white-space:normal; gap:6px; } #ctop .grow { display:none; }
+    #cstage { flex-direction:column; min-height:0; } .cpane { min-height:0; }
+    body.cmp #side.collapsed, body.brk #side.collapsed { display:none; }
+    .crow { flex-wrap:wrap; gap:6px; } .crow .note { flex-basis:100%; order:5; } .crow .nextbox { margin-left:auto; }
+    .ctrans { flex-wrap:wrap; } .ctrans .scrub { flex-basis:100%; }
+    #info, body.cmp #info { position:fixed; inset:0; width:auto; z-index:80; }
+    #toast { right:8px; left:8px; align-items:stretch; }
+    .bkstage { flex-direction:column; }
+  }
+
   #toast { position:fixed; right:18px; bottom:44px; display:flex; flex-direction:column; gap:6px; z-index:60; align-items:flex-end; }
   #toast div { background:#24272e; border:1px solid var(--line); border-radius:7px; padding:7px 12px; font-size:13px; max-width:440px; display:flex; gap:10px; align-items:center; }
   #toast div button { padding:1px 8px; font-size:12px; }
@@ -313,7 +360,7 @@
 
   <div id="main">
     <header id="top"></header>
-    <div id="runprog"><div class="track"></div><span></span></div>
+    <div id="runprog"><div class="track"></div><span></span><span class="grow"></span><span id="rctl"></span></div>
     <div id="gtools">
       <label title="What the columns are: arms, seeds, or any setting that differs between this run's arms. Remembered for this run.">across <select id="axA"></select></label>
       <button id="axswap" title="Swap across and down (G)">&#8646;</button>
@@ -324,6 +371,8 @@
       <label title="Up to four thumbs, named by you, separated by commas">thumbs <input id="tnames" type="text" placeholder="overall, hands, follows prompt"></label>
       <label title="A 0-10 row on every take. Number keys set it on the side that moves."><input type="checkbox" id="scoreon"> 0-10 score</label>
       <button id="clearpicks" title="Unpick A and B">Clear picks</button>
+      <label title="Blind: the finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> blind</label>
+      <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket</button>
       <span class="leg">
         <span><i style="background:var(--accent)"></i>A</span><span><i style="background:var(--b)"></i>B</span>
         <span><i style="background:transparent;border:1px dashed var(--dim)"></i>waiting</span>
@@ -382,6 +431,7 @@
 </div>
 
 <aside id="info"></aside>
+<div id="bracket"></div>
 <div id="toast"></div>
 <div id="trouble"></div>
 <div id="modal"><div class="box"></div></div>
@@ -400,6 +450,8 @@ let flipped = false, layout = null, axes = { across: "arm", down: "seed" };
 const st = { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A", same: false };
 const clock = { t: 0, playing: false, rate: 1, last: performance.now() };
 let muted = false, vol = 0.8, gridLive = false, hoverKey = null, focusKey = null;
+let blind = false, blindNo = {}, openPiece = null;
+let bk = { on: false };
 const live = new Map();              // grid: key -> <video>
 const visible = new Set();           // grid: keys of cells on screen
 const cpanes = {};                   // compare: side -> {el, key, status, video, frame}
@@ -411,6 +463,30 @@ function groupOf(t) { const g = dayGap(t); return g <= 0 ? "Today" : g === 1 ? "
 function seedsOf(r) { return r.seeds || 0; }
 function getTake(key) { if (!man || !key) return null; const [n, r] = key.split("-").map(Number); const arm = man.arms[n]; const t = arm && arm.takes[r]; return t ? { key, arm, r, t } : null; }
 function armName(arm) { return arm.n === 0 ? "baseline" : arm.diff.join("; "); }
+// the run's takes without repeats: an arm that only asks for more seeds renders the baseline's first takes again
+function uniqueTakes() {
+  const seen = new Set(), out = [];
+  for (const x of RY.takes(man)) {
+    const same = x.arm.control ? null : JSON.stringify(Object.assign({}, x.arm.settings, { seeds: 0 })) + ":" + x.seed;
+    if (same) { if (seen.has(same)) continue; seen.add(same); }
+    out.push(x);
+  }
+  return out;
+}
+function shuffled(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// blind: the finished takes in a shuffled order that stays put for this run (in this browser); a take that finishes later joins at the end
+function blindOrder() {
+  let o = RY.pref("blindorder." + runId); o = Array.isArray(o) ? o.filter((k) => getTake(k) && getTake(k).t.status === "done") : [];
+  const have = new Set(o), more = shuffled(uniqueTakes().filter((x) => x.status === "done" && !have.has(x.key)).map((x) => x.key));
+  if (more.length) { o = o.concat(more); RY.pref("blindorder." + runId, o); }
+  blindNo = {}; o.forEach((k, i) => { blindNo[k] = i + 1; });
+  return o;
+}
+// what a take is called: its arm and seed, or only a number while blind
+function nameOf(x, how) {
+  if (blind) return `take ${blindNo[x.key] || "?"}`;
+  return how === "short" ? `arm ${x.arm.n} · seed ${x.r + 1}` : `arm ${x.arm.n} (${armName(x.arm)}), seed ${x.r + 1}`;
+}
 function thumbs() { const v = RY.pref("thumbs." + runId); return Array.isArray(v) && v.length ? v.slice(0, 4) : ["overall"]; }
 function scoreOn() { return !!RY.pref("score." + runId); }
 function vote(key) { return RY.votes(runId)[key] || { up: {}, score: null, note: "" }; }
@@ -419,6 +495,7 @@ function isPrivate() { return man && !man.words; }
 function noJobWhy() { return isPrivate() ? PRIVATE_WHY : man && !man.has_job ? "This run has no saved job, so nothing can be started from it." : ""; }
 const pstate = (p) => p.hi ? (p.hi === "done" ? "done" : p.lo === "done" ? "rendering" : p.lo) : p.lo;
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const narrow = () => matchMedia("(max-width: 760px)").matches;
 function unlocked() { return st.A && st.B ? (st.lock === "A" ? "B" : "A") : "A"; }
 function locked() { return st.A && st.B ? st.lock : null; }
 const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -473,6 +550,7 @@ $("#list").addEventListener("click", (e) => {
   const row = e.target.closest(".run"); if (!row || e.target.tagName === "INPUT") return;
   if (e.target.closest(".pen")) { startListRename(row); return; }
   if (row.dataset.id !== runId) openRun(row.dataset.id);
+  if (narrow()) setSide(true);
 });
 $("#list").addEventListener("dblclick", (e) => { const row = e.target.closest(".run"); if (row && e.target.closest(".nm")) startListRename(row); });
 function startListRename(row) {
@@ -511,6 +589,7 @@ function renderHeader() {
     <span title="${places ? "This run made places only; there are no takes to compare" : "Open the picked takes full window (Enter)"}"><button id="gocmp" ${places ? "disabled" : ""}>Compare (Enter)</button></span>
     <button id="infotog" class="${$("#info").classList.contains("on") ? "on" : ""}" title="Settings and prompt for the picked takes (i)">Settings and prompt</button>
     <button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy ratings</button>
+    <span title="${places ? "This run made places only; there are no takes to export" : "One video of several takes side by side on one playhead, each under its settings, for posting"}"><button id="exportbtn" ${places ? "disabled" : ""}>Export</button></span>
     <span title="${!man.has_job ? "This run has no saved job to load" : priv ? "Put this run's whole setup (model, LoRAs, arms, sizes) back into a Royale workflow. Its words aren't kept, so the prompt and storyboard come back empty" : "Put this run's whole setup (model, LoRAs, arms, sizes, prompt, storyboard) back into a Royale workflow"}"><button id="towf" ${man.has_job ? "" : "disabled"}>Load into workflow</button></span>
     <span title="${running ? "This run is still rendering. Stop it first." : "Delete this run and its takes"}"><button id="delrun" ${running ? "disabled" : ""}>Delete run</button></span>`;
   $("#top .ttl").addEventListener("dblclick", startHeaderRename);
@@ -519,6 +598,7 @@ function renderHeader() {
   $("#gocmp").addEventListener("click", () => enterCompare());
   $("#infotog").addEventListener("click", toggleInfo);
   $("#copyrat").addEventListener("click", copyRatings);
+  $("#exportbtn").addEventListener("click", exportModal);
   $("#towf").addEventListener("click", loadIntoWorkflow);
   $("#delrun").addEventListener("click", async () => {
     if (!confirm(`Delete "${title}" (${RY.when(man.started)})? Its takes go with it.`)) return;
@@ -543,14 +623,27 @@ function startHeaderRename() {
 function renderProgress() {
   const on = man && man.status === "running";
   $("#runprog").classList.toggle("on", !!on); $("#cprog").classList.toggle("on", !!on);
-  if (!on) return;
+  if (!on) { $("#rctl")._h = ""; $("#rctl").innerHTML = ""; return; }
+  const c = man.control || {};
+  const ctl = `<button id="rpause" class="${c.pause ? "on" : ""}" title="${c.pause ? "Go on from where it stopped" : "Finish the piece that is rendering, then hold. Nothing is lost; Resume goes on from there."}">${c.pause ? "Resume" : "Pause"}</button>
+    <button id="rstopafter" class="${c.stop_after ? "on" : ""}" title="${c.stop_after ? "Click to let the run go on after all" : "End the run when the take that is rendering is finished"}">${c.stop_after ? "Stopping after this take (undo)" : "Stop after this take"}</button>
+    <button id="rstop" title="Stop the run now. The take that is rendering is lost; its finished pieces stay in the cache.">Stop now</button>
+    <button id="rorder" title="What renders next, and in what order">Render order</button>`;
+  if ($("#rctl")._h !== ctl) {
+    $("#rctl")._h = ctl; $("#rctl").innerHTML = ctl;
+    const set = (body) => { const id = runId; RY.control(id, body).then((got) => { if (id === runId) { man.control = got; renderProgress(); if ($("#qlist")) drawQueue(); } }, (err) => toast(`That didn't reach the run: ${esc(err.message)}`)); };
+    $("#rpause").onclick = () => set({ pause: !(man.control || {}).pause });
+    $("#rstopafter").onclick = () => set({ stop_after: !(man.control || {}).stop_after });
+    $("#rstop").onclick = () => { if (confirm("Stop the run now? The take that is rendering is lost; its finished pieces stay in the cache.")) RY.stopNow().catch(() => toast("Comfy didn't take the stop.")); };
+    $("#rorder").onclick = orderModal;
+  }
   const all = man.arms.flatMap((a) => a.takes), n = all.length;
   const d = all.filter((t) => t.status === "done").length, r = all.filter((t) => t.status === "rendering").length, f = all.filter((t) => t.status === "failed").length, left = RY.left(man);
   if (!n) { $("#runprog .track").innerHTML = ""; $("#cprog").innerHTML = ""; $("#runprog span").textContent = man.places.length ? `${pl(man.places.length, "place")} drawn so far` : "drawing the places"; return; }
   const bars = `<i style="width:${d / n * 100}%"></i><i class="r" style="width:${r / n * 100}%"></i><i class="f" style="width:${f / n * 100}%"></i>`;
   $("#runprog .track").innerHTML = bars; $("#cprog").innerHTML = bars;
   $("#cprog").title = `${d} of ${n} takes done`;
-  $("#runprog span").textContent = `${d} of ${n} takes done${r ? ", 1 rendering" : ""}${f ? `, ${f} failed` : ""}${left == null ? "" : ` - about ${RY.fmt(left)} left`}`;
+  $("#runprog span").textContent = (man.paused ? "PAUSED - " : c.pause ? "pausing when this piece is done - " : "") + `${d} of ${n} takes done${r ? ", 1 rendering" : ""}${f ? `, ${f} failed` : ""}${left == null ? "" : ` - about ${RY.fmt(left)} left`}`;
 }
 
 // ------------------------------------------------------------ open a run
@@ -582,7 +675,8 @@ async function openRun(id) {
   axes = pa && ids.includes(pa.across) && ids.includes(pa.down) && pa.across !== pa.down ? pa : dflt;
   flipped = axes.across === "seed" && axes.down === "arm";
   Object.assign(st, { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A" });
-  focusKey = null; clock.t = 0;
+  focusKey = null; clock.t = 0; openPiece = null;
+  blind = !!RY.pref("blind." + id); $("#blind").checked = blind;
   $("#tnames").value = thumbs().join(", ");
   $("#scoreon").checked = scoreOn();
   renderHeader(); renderList(true); renderTools(); renderGrid(); renderInfo();
@@ -592,6 +686,7 @@ async function openRun(id) {
 function renderTools() {
   const axo = [["arm", "arms"], ["seed", "seeds"], ...runDims().map((d) => [d.id, d.name])];
   for (const [sel, v] of [["#axA", axes.across], ["#axD", axes.down]]) $(sel).innerHTML = axo.map(([id, l]) => `<option value="${esc(id)}"${id === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+  for (const q of ["#axA", "#axD", "#axswap"]) $(q).disabled = blind;
   const fit = (RY.pref("cw") ?? "fit") === "fit";
   $("#fitbtn").classList.toggle("on", fit);
   const by = RY.pref("by." + runId) || "";
@@ -638,6 +733,11 @@ function axisVals(id) {
 }
 function computeLayout() {
   const pos = {}, list = [], cells = [];
+  if (blind) {
+    const order = blindOrder();
+    layout = { g: { cols: [], rows: [] }, R: 1, C: order.length, wrapped: true, list: order, pos, cells, general: false, blind: true, perRow: layout && layout.wrapped ? layout.perRow : 1 };
+    return;
+  }
   if (isDefaultAxes()) {
     const g = RY.grid(man, flipped), R = g.rows.length, C = g.cols.length;
     const wrapped = (R === 1 && C > 6) || (C === 1 && R > 6);
@@ -717,11 +817,11 @@ function patchCell(el) {
   const stt = el.querySelector(".stt"); if (stt._h !== sh) { stt.innerHTML = sh; stt._h = sh; }
   const first = v.up && v.up[thumbs()[0]];
   el.querySelector(".ov").innerHTML = `<span class="tg a">A</span><span class="tg b">B</span>${first ? `<span class="cn ${first > 0 ? "up" : "down"}"></span>` : ""}`;
-  const label = el._label ? `<b>${esc(el._label)}</b>` : el._wrapped ? `<b>arm ${x.arm.n}</b> ${esc(armName(x.arm))}` : `<b>arm ${x.arm.n}</b> &middot; seed ${x.r + 1}`;
-  const time = t.status === "done" ? ` <span class="dim">&middot; ${RY.fmt(t.seconds)}</span>` : "";
-  el.querySelector(".meta").innerHTML = `<span class="ml" title="arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})">${label}${time}</span>${first ? `<span class="mt ${first > 0 ? "up" : "down"}">${first > 0 ? "+" : "&minus;"}</span>` : ""}${v.score != null && scoreOn() ? `<span class="scb" style="background:${scoreColour(v.score)}">${v.score}</span>` : ""}${v.note ? `<span class="nd" title="${esc(v.note)}"></span>` : ""}`;
+  const label = blind ? `<b>${nameOf(x)}</b>` : el._label ? `<b>${esc(el._label)}</b>` : el._wrapped ? `<b>arm ${x.arm.n}</b> ${esc(armName(x.arm))}` : `<b>arm ${x.arm.n}</b> &middot; seed ${x.r + 1}`;
+  const time = t.status === "done" && !blind ? ` <span class="dim">&middot; ${RY.fmt(t.seconds)}</span>` : "";
+  el.querySelector(".meta").innerHTML = `<span class="ml" title="${blind ? nameOf(x) : `arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})`}">${label}${time}</span>${first ? `<span class="mt ${first > 0 ? "up" : "down"}">${first > 0 ? "+" : "&minus;"}</span>` : ""}${v.score != null && scoreOn() ? `<span class="scb" style="background:${scoreColour(v.score)}">${v.score}</span>` : ""}${v.note ? `<span class="nd" title="${esc(v.note)}"></span>` : ""}`;
   if (card.key === key) renderCard();
-  el.title = t.status === "done" ? `arm ${x.arm.n} (${armName(x.arm)}), seed ${x.r + 1} [${t.seed}], made in ${RY.fmt(t.seconds)}. Click to pick, double-click to open alone.` : `arm ${x.arm.n}, seed ${x.r + 1}: ${t.status}`;
+  el.title = blind ? `${nameOf(x)}. Click to pick, double-click to open alone.` : t.status === "done" ? `arm ${x.arm.n} (${armName(x.arm)}), seed ${x.r + 1} [${t.seed}], made in ${RY.fmt(t.seconds)}. Click to pick, double-click to open alone.` : `arm ${x.arm.n}, seed ${x.r + 1}: ${t.status}`;
   if (before && before !== "done" && t.status === "done") { el.classList.add("justin"); }
   el._status = t.status;
 }
@@ -756,7 +856,8 @@ function renderGrid() {
     const els = [...M.children], top0 = els[0] ? els[0].offsetTop : 0;
     layout.perRow = Math.max(1, els.filter((e) => e.offsetTop === top0).length);
     const rows = Math.ceil(layout.list.length / layout.perRow);
-    $("#mcap").textContent = `${R === 1 ? C : R} arms on one seed: wrapped into ${pl(rows, "row")} of ${layout.perRow} to fit, read left to right, top to bottom. Up and down move a whole row.`;
+    if (blind) $("#mcap").textContent = layout.list.length ? `Blind: ${pl(layout.list.length, "finished take")} in a shuffled order, settings hidden. Untick blind to reveal which is which; the ratings stay.` : "Blind: nothing has finished rendering yet.";
+    else $("#mcap").textContent = `${R === 1 ? C : R} arms on one seed: wrapped into ${pl(rows, "row")} of ${layout.perRow} to fit, read left to right, top to bottom. Up and down move a whole row.`;
   } else {
     if (placesOnly) $("#mcap").textContent = "";
     else if (!layout.general) $("#mcap").textContent = flipped ? `Seeds across, arms down. ${pl(R, "arm")} x ${pl(C, "seed")}.` : `Arms across, seeds down. ${pl(C, "arm")} x ${pl(R, "seed")}.`;
@@ -795,7 +896,7 @@ function crossDims() { const d = runDims(); return d.length === 2 && axisVals(d[
 function renderOffer() {
   const o = $("#axoffer"), d = crossDims(), dismissed = RY.pref("axoffer." + runId);
   const already = d && ((axes.across === d[1].id && axes.down === d[0].id) || (axes.across === d[0].id && axes.down === d[1].id));
-  if (!d || already || dismissed) { o.classList.remove("on"); o.innerHTML = ""; return; }
+  if (!d || already || dismissed || blind) { o.classList.remove("on"); o.innerHTML = ""; return; }
   const a = axisVals(d[1].id).length, b = axisVals(d[0].id).length;
   o.innerHTML = `<span>This run is a ${a} x ${b} cross.</span><button id="axgo" title="Put ${esc(d[1].name)} across and ${esc(d[0].name)} down; nothing else changes">Arrange it by ${esc(d[0].name)} and ${esc(d[1].name)}</button><button class="x" title="Don't offer this again for this run">&times;</button>`;
   o.classList.add("on");
@@ -855,7 +956,7 @@ const card = { el: null, key: null, showT: null, hideT: null, over: false };
 function noteFocused() { return document.activeElement === card.el.querySelector(".note"); }
 function renderCard() {
   const k = card.key, x = getTake(k); if (!x) return hideCard();
-  card.el.querySelector(".hh").innerHTML = `<b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; seed ${x.r + 1}`;
+  card.el.querySelector(".hh").innerHTML = blind ? `<b>${nameOf(x)}</b>` : `<b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; seed ${x.r + 1}`;
   card.el.querySelector(".thz").innerHTML = thumbsHTML(k);
   card.el.querySelector(".scz").innerHTML = scoreHTML(k);
   const n = card.el.querySelector(".note"); if (!noteFocused()) n.value = vote(k).note || "";
@@ -1009,7 +1110,7 @@ function scrubHTML() {
     const l = p.start / q.total * 100, w = p.frames / q.total * 100;
     h += `<div class="seg ${p.kind}" style="left:${l}%;width:${w}%" title="${esc(p.name)}: ${p.frames} frames"></div>`;
     if (p.kind === "bridge" && hold) { const hw = Math.min(p.frames / 2, hold) / q.total * 100; h += `<div class="seg held" style="left:${l}%;width:${hw}%" title="frames this bridge holds from the shot before"></div><div class="seg held" style="left:${l + w - hw}%;width:${hw}%" title="frames this bridge holds from the shot after"></div>`; }
-    h += `<div class="lb" style="left:calc(${l}% + 5px)">${esc(p.name)}</div>`;
+    h += `<div class="lb" data-pi="${q.P.indexOf(p)}" style="left:calc(${l}% + 5px)" title="What this piece was sent">${esc(p.name)}</div>`;
   }
   return h + `<div class="head"></div>`;
 }
@@ -1017,7 +1118,10 @@ function renderScrubs() { const h = scrubHTML(); $("#gscrub").innerHTML = h; $("
 for (const id of ["#gscrub", "#cscrub"]) {
   const sc = $(id); let down = false;
   const at = (e) => { const r = sc.getBoundingClientRect(); seekT((e.clientX - r.left) / r.width * dur()); };
-  sc.addEventListener("pointerdown", (e) => { down = true; sc.setPointerCapture(e.pointerId); setPlaying(false); at(e); });
+  sc.addEventListener("pointerdown", (e) => {
+    const lb = e.target.closest(".lb");
+    if (lb && !blind) { openPiece = +lb.dataset.pi; if (!$("#info").classList.contains("on")) toggleInfo(); else renderInfo(); const d = $(`#info details[data-pi="${openPiece}"]`); if (d) d.scrollIntoView({ block: "nearest" }); return; }
+    down = true; sc.setPointerCapture(e.pointerId); setPlaying(false); at(e); });
   sc.addEventListener("pointermove", (e) => { if (down) at(e); });
   sc.addEventListener("pointerup", () => { down = false; });
 }
@@ -1103,17 +1207,17 @@ function renderCompare() {
   $("#cmode").textContent = st.mode === "side" ? "flip in place (S)" : "side by side (S)";
   $("#cmode").disabled = !two;
   $("#cother").style.display = flip ? "" : "none"; $("#cother").textContent = `show ${st.show === "A" ? "B" : "A"} (F)`;
-  $("#csame").checked = st.same;
+  $("#csame").checked = st.same; $("#csame").disabled = blind;
   applyAudio(); renderRows(); renderHint(); renderScrubs(); fitFrames(); renderProgress();
 }
-function where(k) { if (!k) return "end of the run"; const x = getTake(k); return `arm ${x.arm.n} \u00b7 seed ${x.r + 1}`; }
-function vertWords(dir) { if (!layout) return ""; if (layout.general) return `${dir < 0 ? "previous" : "next"} ${axisName(axes.down)}`; if (layout.wrapped) return dir < 0 ? "the row of arms above" : "the row of arms below"; return flipped ? (dir < 0 ? "previous arm, same seed" : "next arm, same seed") : (dir < 0 ? "previous seed, same arm" : "next seed, same arm"); }
+function where(k) { if (!k) return "end of the run"; return nameOf(getTake(k), "short"); }
+function vertWords(dir) { if (!layout) return ""; if (layout.general) return `${dir < 0 ? "previous" : "next"} ${axisName(axes.down)}`; if (layout.wrapped) return blind ? (dir < 0 ? "the row above" : "the row below") : dir < 0 ? "the row of arms above" : "the row of arms below"; return flipped ? (dir < 0 ? "previous arm, same seed" : "next arm, same seed") : (dir < 0 ? "previous seed, same arm" : "next seed, same arm"); }
 function capHTML(s, x) {
   const two = st.A && st.B, moves = unlocked() === s, t = x.t, priv = noJobWhy();
   const dis = priv ? `disabled title="${esc(priv)}"` : "", upDis = priv ? dis : x.arm.settings.upscale ? `disabled title="This take was already rendered with the upscale pass"` : "";
   const nav = !two ? "" : moves ? `<span class="role mv" title="prev / next under the picture step this side (left / right arrows)">moves</span>` : `<span class="role" title="This side stays put while the other one steps (L swaps)">stays</span>`;
   return `<span class="tag">${s}</span>
-    <span class="lbl" title="arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})"><b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; <span class="dim">seed ${x.r + 1} (${t.seed})</span></span>
+    ${blind ? `<span class="lbl"><b>${nameOf(x)}</b></span>` : `<span class="lbl" title="arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})"><b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; <span class="dim">seed ${x.r + 1} (${t.seed})</span></span>`}
     ${nav}<span class="sp"></span>
     ${two && st.mode === "side" ? `<span class="ear">${st.heard === s ? "heard" : "click picture to hear"}</span>` : ""}
     <span class="dots"><button class="mbtn" title="Download, copy path, upscale, royale from this take">...</button>
@@ -1223,11 +1327,11 @@ function renderRows() {
 function renderHint() {
   if (!layout || !man) return;
   const N = man.arms.length, nS = Math.max(0, ...man.arms.map((a) => a.takes.length));
-  const txt = ["A", "B"].filter((s) => st[s]).map((s) => { const x = getTake(st[s]); return `<b class="${s}">${s}</b> arm ${x.arm.n} (of 0-${N - 1}) &middot; seed ${x.r + 1} of ${nS} &middot; ${unlocked() === s ? "moves" : "stays"}`; }).join("<br>");
+  const txt = ["A", "B"].filter((s) => st[s]).map((s) => { const x = getTake(st[s]); return `<b class="${s}">${s}</b> ${blind ? `${nameOf(x)} of ${layout.list.length}` : `arm ${x.arm.n} (of 0-${N - 1}) &middot; seed ${x.r + 1} of ${nS}`} &middot; ${unlocked() === s ? "moves" : "stays"}`; }).join("<br>");
   let cols, cells;
   if (layout.wrapped) { cols = layout.perRow; cells = layout.list; }
   else { cols = layout.C; cells = layout.cells.flat(); }
-  const dots = cells.map((c) => { const ks = Array.isArray(c) ? c : [c]; if (!ks.length) return `<i class="w"></i>`; const cls = ks.includes(st.A) ? "A" : ks.includes(st.B) ? "B" : ks.some((k) => getTake(k).t.status === "done") ? "" : "w"; return `<i class="${cls}" title="${ks.map((k) => `arm ${getTake(k).arm.n}, seed ${getTake(k).r + 1}`).join("; ")}"></i>`; }).join("");
+  const dots = cells.map((c) => { const ks = Array.isArray(c) ? c : [c]; if (!ks.length) return `<i class="w"></i>`; const cls = ks.includes(st.A) ? "A" : ks.includes(st.B) ? "B" : ks.some((k) => getTake(k).t.status === "done") ? "" : "w"; return `<i class="${cls}" title="${ks.map((k) => nameOf(getTake(k), "short")).join("; ")}"></i>`; }).join("");
   $("#chint").innerHTML = `<div class="dg" style="grid-template-columns:repeat(${cols}, 7px)">${dots}</div><div>${txt}</div>`;
 }
 function renderMap() {
@@ -1235,12 +1339,12 @@ function renderMap() {
   const G = $("#cmapgrid"), { g, R, C, wrapped } = layout;
   const cell = (k) => {
     const x = getTake(k), t = x.t, v = vote(k), first = v.up && v.up[thumbs()[0]];
-    return `<div class="mc ${t.status}${k === st.A ? " isA" : ""}${k === st.B ? " isB" : ""}" data-key="${k}" title="arm ${x.arm.n} (${esc(armName(x.arm))}), seed ${x.r + 1}">
+    return `<div class="mc ${t.status}${k === st.A ? " isA" : ""}${k === st.B ? " isB" : ""}" data-key="${k}" title="${esc(nameOf(x))}">
       ${t.status === "done" ? `<img src="${esc(t.still)}" alt="">` : `<span class="s">${t.status}</span>`}
       ${k === st.A ? `<span class="t" style="background:var(--accent)">A</span>` : k === st.B ? `<span class="t" style="background:var(--b)">B</span>` : ""}
       ${first ? `<span class="cn ${first > 0 ? "up" : "down"}"></span>` : ""}</div>`;
   };
-  if (wrapped) { G.className = "wrapped"; G.style.gridTemplateColumns = ""; G.innerHTML = layout.list.map((k) => `<div>${cell(k)}<div class="lbl2">arm ${getTake(k).arm.n} ${esc(armName(getTake(k).arm))}</div></div>`).join(""); }
+  if (wrapped) { G.className = "wrapped"; G.style.gridTemplateColumns = ""; G.innerHTML = layout.list.map((k) => `<div>${cell(k)}<div class="lbl2">${blind ? nameOf(getTake(k)) : `arm ${getTake(k).arm.n} ${esc(armName(getTake(k).arm))}`}</div></div>`).join(""); }
   else {
     G.className = ""; G.style.gridTemplateColumns = `auto repeat(${C}, 112px)`;
     G.innerHTML = `<div></div>` + g.cols.map((c) => `<div class="h" title="${esc(c.head)}">${esc(c.sub)} &middot; ${esc(c.head)}</div>`).join("") +
@@ -1272,7 +1376,7 @@ function stepTarget(dx, dy) {
   if (!man || man.mode === "places only" || !layout) return null;
   const side = unlocked(), cur = st[side]; if (!cur || !layout.pos[cur] && !layout.list.includes(cur)) return null;
   const lockKey = locked() ? st[locked()] : null, ok = (k) => k && k !== lockKey;
-  if (st.same && dx) {
+  if (st.same && dx && !blind) {
     const r = lockKey ? getTake(lockKey).r : getTake(cur).r; let n = getTake(cur).arm.n;
     for (;;) { n += dx; if (n < 0 || n >= man.arms.length) return null; const k = man.arms[n].takes[r] ? `${n}-${r}` : null; if (ok(k)) return k; }
   }
@@ -1299,11 +1403,21 @@ $("#cw").oninput = (e) => { RY.pref("cw", +e.target.value); document.documentEle
 $("#by").onchange = (e) => { RY.pref("by." + runId, e.target.value); patchGrid(); };
 $("#tnames").onchange = (e) => { const n = e.target.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 4); RY.pref("thumbs." + runId, n.length ? n : ["overall"]); e.target.value = thumbs().join(", "); renderTools(); patchGrid(); };
 $("#scoreon").onchange = (e) => { RY.pref("score." + runId, e.target.checked); renderTools(); patchGrid(); };
+$("#blind").onchange = (e) => {
+  if (!man) return;
+  blind = e.target.checked; RY.pref("blind." + runId, blind);
+  for (const s of ["A", "B"]) if (st[s] && getTake(st[s]).t.status !== "done") st[s] = null;
+  if (!st.A && st.B) { st.A = st.B; st.B = null; }
+  $("#info").classList.remove("on");
+  renderTools(); renderGrid(); renderHeader(); renderInfo();
+};
+$("#bracketbtn").onclick = () => openBracket();
 
 // ------------------------------------------------------------ settings and prompt
 function toggleInfo() { const on = !$("#info").classList.contains("on"); $("#info").classList.toggle("on", on); if (view === "compare") setTimeout(fitFrames, 0); $("#cinfobtn").classList.toggle("on", on); const t = $("#infotog"); if (t) t.classList.toggle("on", on); renderInfo(); }
 function renderInfo() {
   const I = $("#info"); if (!man || !I.classList.contains("on")) return;
+  if (blind) { I.innerHTML = `<div class="ih"><b>Settings and prompt</b><button id="infox" title="Close (i)">&times;</button></div><div class="nokeep">Blind: the settings of the takes are hidden.<br><span class="dim" style="font-style:normal">Untick blind in the grid's toolbar to see which take is which. The ratings stay.</span></div>`; $("#infox").onclick = toggleInfo; return; }
   const base = RY.settingsLines(man.arms[0]);
   const side = (s) => {
     const x = getTake(st[s]); if (!x) return "";
@@ -1311,7 +1425,7 @@ function renderInfo() {
     return `<div class="side ${s}"><div class="sh">${s} &middot; arm ${x.arm.n}${x.arm.control ? " (control)" : ""} &middot; seed ${x.r + 1}</div>
       <div>${x.arm.n === 0 ? `<span class="dim">the baseline</span>` : `differs: ${x.arm.diff.map((d) => `<mark>${esc(d)}</mark>`).join(" ")}`}</div>
       ${lines.map((l, i) => `<div class="ln${l === base[i] ? " same" : ""}">${l === base[i] ? esc(l) : `<mark>${esc(l)}</mark>`}</div>`).join("")}
-      <div class="ln same">${x.t.status === "done" ? `made in ${RY.fmt(x.t.seconds)}` : x.t.status}${x.t.cached ? `, ${x.t.cached} of ${x.t.pieces.length} pieces from the cache` : ""}</div></div>`;
+      <div class="ln same">${x.t.status === "done" ? `made in ${RY.fmt(x.t.seconds)}` : x.t.status}${x.t.cached ? `, ${x.t.cached} of ${x.t.pieces.length} pieces from the cache` : ""}</div>${piecesHTML(x)}</div>`;
   };
   const sameArm = st.A && st.B && getTake(st.A).arm === getTake(st.B).arm;
   let words;
@@ -1334,9 +1448,172 @@ function renderInfo() {
     ${man.origin ? `<h3>Came from</h3><div class="ln">${esc(man.origin.what)} of arm ${man.origin.arm} (${esc(man.origin.label)}), seed ${man.origin.seed}</div>` : ""}
     <h3>Every arm</h3>${man.arms.length > 12 ? `<div class="ln same">${man.arms.length} arms; the grid's column heads and cell labels name each one.</div>` : man.arms.map((a) => `<div class="ln${a.n === 0 ? " same" : ""}">${a.n}: ${esc(armName(a))}</div>`).join("")}`;
   $("#infox").onclick = toggleInfo;
+  for (const d of I.querySelectorAll("details[data-pi]")) d.ontoggle = () => { if (d.open) openPiece = +d.dataset.pi; else if (openPiece === +d.dataset.pi) openPiece = null; };
+  for (const im of I.querySelectorAll("img[data-seek]")) im.onclick = () => { const q = pieceInfo(); if (q) { setPlaying(false); seekT((+im.dataset.seek + 0.5) / q.total * dur()); } };
   const rn = I.querySelector(".runnote"), rid = runId;
   const saveRunNote = () => { const v = rn.value.trim(); if (rid !== runId || v === man.notes) return; RY.note(rid, v).catch(() => toast("The run note couldn't be saved.")); };
   rn.onchange = saveRunNote; rn.onkeydown = (e) => { if (e.key === "Enter") rn.blur(); };
+}
+
+// what each piece of a take was sent, and its joins as pairs of frames
+function piecesHTML(x) {
+  const t = x.t, P = t.pieces || [];
+  if (t.status !== "done" || (P.length < 2 && !P.some((p) => p.sent))) return "";
+  const joins = P.map((p, i) => i > 0 && p.kind === "shot" ? `<div class="join"><img loading="lazy" data-seek="${p.start - 1}" src="${RY.frame(runId, t.file, p.start - 1)}" alt="" title="The last frame of ${esc(P[i - 1].name)} (frame ${p.start}). Click to go there."><img loading="lazy" data-seek="${p.start}" src="${RY.frame(runId, t.file, p.start)}" alt="" title="The first shown frame of ${esc(p.name)} (frame ${p.start + 1}). Click to go there."><span>${esc(P[i - 1].name)} | ${esc(p.name)}</span></div>` : "").join("");
+  const one = (p, i) => {
+    const s = p.sent, got = [], locked = [];
+    if (s) {
+      got.push(s.pictures && s.pictures.length ? s.pictures.map((n) => `<Picture ${n}>`).join(", ") : "no pictures");
+      if (s.still) got.push("the still of shot 1 as its last picture");
+      if (s.video) got.push("the reference video");
+      if (s.sounds) got.push(pl(s.sounds, "sound"));
+      got.push(`rendered as ${s.rendered} frames${s.runup ? ` (${s.runup} of them a run-up that isn't shown)` : ""}`);
+    }
+    for (const g of p.pins || []) locked.push(`frame ${g.frame + 1}: ${g.picture != null ? `<Picture ${g.picture + 1}>` : g.source ? `${g.source[1]} frames of the source video from its frame ${g.source[0] + 1}` : `the sound ${g.sound}`}`);
+    if (p.kind === "bridge" && p.hold) locked.push(`${p.hold} frames held from the shot before and from the shot after`);
+    return `<details data-pi="${i}"${openPiece === i ? " open" : ""}><summary>${esc(p.name)} &middot; ${p.frames} frames</summary>
+      ${s ? `<pre>${esc(s.words)}</pre><div class="ln">handed: ${esc(got.join("; "))}</div>` : `<div class="ln same">${man.words ? "What this piece was sent wasn't written down for this run." : "words not kept"}</div>`}
+      <div class="ln">locked into it: ${locked.length ? esc(locked.join("; ")) : "nothing"}</div></details>`;
+  };
+  return `<h3>Pieces</h3>${joins ? `<div class="joins">${joins}</div>` : ""}${P.map(one).join("")}`;
+}
+
+// ------------------------------------------------------------ export: several takes as one video
+function exportModal() {
+  if (!man) return;
+  const done = uniqueTakes().filter((x) => x.status === "done"), nS = Math.max(0, ...man.arms.map((a) => a.takes.length));
+  if (!done.length) { toast("Nothing has finished rendering yet."); return; }
+  const picked = ["A", "B"].map((s) => st[s]).filter((k) => k && getTake(k).t.status === "done");
+  const onSeed = (r) => done.filter((x) => x.r === r).map((x) => x.key);
+  const seeds = Array.from({ length: nS }, (_, r) => r).filter((r) => onSeed(r).length);
+  const opt = (v, label, n, checked) => `<label class="opt" title="${n > 12 ? "An export holds 12 takes at most" : ""}"><input type="radio" name="exw" value="${v}" ${n < 1 || n > 12 ? "disabled" : ""} ${checked ? "checked" : ""}> ${label} <span class="dim">(${pl(n, "take")})</span></label>`;
+  const first = picked.length ? "picked" : seeds.length && onSeed(seeds[0]).length <= 12 ? "seed" : "";
+  modal(`<h2>Export one video</h2><div class="src">The takes side by side on one playhead, each under its arm's settings and its seed. The sound is the first take's.</div>
+    ${opt("picked", picked.length === 2 ? "A and B" : "the picked take", picked.length, first === "picked")}
+    ${opt("seed", `every arm on seed <select id="exseed">${seeds.map((r) => `<option value="${r}">${r + 1}</option>`).join("")}</select>`, seeds.length ? onSeed(seeds[0]).length : 0, first === "seed")}
+    ${opt("all", "every finished take of the run", done.length, false)}
+    <div class="row"><button id="exgo">Make the video</button><button id="exx">Close</button><span class="hint" id="exsay"></span></div>`);
+  $("#exx").onclick = closeModal;
+  $("#exgo").onclick = async () => {
+    const w = (document.querySelector('input[name="exw"]:checked') || {}).value, id = runId;
+    const keys = w === "picked" ? picked : w === "seed" ? onSeed(+$("#exseed").value) : w === "all" ? done.map((x) => x.key) : [];
+    if (!keys.length || keys.length > 12) { $("#exsay").textContent = keys.length ? "An export holds 12 takes at most." : "Choose what to export."; return; }
+    $("#exgo").disabled = true; $("#exsay").textContent = "Making the video ...";
+    try {
+      const xs = keys.map(getTake), n = xs.length, cols = n <= 4 ? n : n <= 8 ? Math.ceil(n / 2) : 4;
+      const W = Math.floor(Math.min(960, 3840 / cols) / 2) * 2, Hh = Math.round(W * (xs[0].t.height || 9) / (xs[0].t.width || 16) / 2) * 2, L = 56;
+      const a = await RY.exportVideo(id, { takes: keys, labels: xs.map((x) => labelPNG(x, W, L)), w: W, h: Hh, label_h: L, cols });
+      const url = `/h3royale/run/${id}/${a.file}?dl=1`;
+      if ($("#exsay")) $("#exsay").innerHTML = `Done: <a href="${url}" download>download it</a>. It is also in the run's folder as ${esc(a.file)}.`;
+      const dl = document.createElement("a"); dl.href = url; dl.download = ""; document.body.appendChild(dl); dl.click(); dl.remove();
+    } catch (err) { if ($("#exsay")) $("#exsay").textContent = `The video wasn't made: ${err.message}`; }
+    if ($("#exgo")) $("#exgo").disabled = false;
+  };
+}
+// a take's label for the export, as a picture: what its arm changes, then its arm number and seed
+function labelPNG(x, W, L) {
+  const c = document.createElement("canvas"); c.width = W; c.height = L;
+  const g = c.getContext("2d"); g.fillStyle = "#141518"; g.fillRect(0, 0, W, L); g.textBaseline = "middle";
+  const line = (text, weight, size, y, colour) => {
+    let px = size; g.font = `${weight} ${px}px system-ui, "Segoe UI", sans-serif`;
+    while (g.measureText(text).width > W - 20 && px > size * 0.65) { px -= 1; g.font = `${weight} ${px}px system-ui, "Segoe UI", sans-serif`; }
+    let tx = text; while (g.measureText(tx).width > W - 20 && tx.length > 4) tx = tx.slice(0, -2);
+    g.fillStyle = colour; g.fillText(tx === text ? tx : tx.slice(0, -1) + "…", 10, y);
+  };
+  line(armName(x.arm), 600, 20, 19, "#e4e6ea"); line(`arm ${x.arm.n} · seed ${x.t.seed}`, 400, 14, 41, "#8d93a0");
+  return c.toDataURL("image/png");
+}
+
+// ------------------------------------------------------------ render order: what renders next
+function renderQueue() {
+  const waiting = (k) => { const x = getTake(k); return x && x.t.status === "waiting"; };
+  const own = (man.order || man.arms.map((a) => a.n)).flatMap((n) => (man.arms[n] ? man.arms[n].takes.map((_, r) => `${n}-${r}`) : [])).filter(waiting);
+  const want = ((man.control || {}).order || []).filter(waiting);
+  return [...want, ...own.filter((k) => !want.includes(k))];
+}
+function orderModal() {
+  modal(`<h2>Render order</h2><div class="src">The takes still waiting, in the order they will render. Drag one, or use its arrows. A take that needs a different model or LoRA set than the one before it costs a reload, marked here. The pieces inside a take can't be reordered.</div>
+    <div id="qlist"></div><div class="row"><button id="qown" title="Forget the changes made here">The run's own order</button><button id="qx">Close</button></div>`);
+  $("#qx").onclick = closeModal;
+  $("#qown").onclick = () => sendOrder([]);
+  drawQueue();
+}
+function sendOrder(order) { const id = runId; RY.control(id, { order }).then((got) => { if (id === runId) { man.control = got; if ($("#qlist")) drawQueue(); } }, (err) => toast(`The order didn't reach the run: ${esc(err.message)}`)); }
+function drawQueue() {
+  const L = $("#qlist"); if (!L || !man) return;
+  const q = renderQueue(), now = RY.takes(man).find((t) => t.status === "rendering");
+  let chain = now ? now.arm.chain : null, h = now ? `<div class="dim sm">rendering now: ${esc(nameOf(getTake(now.key)))}</div>` : "";
+  q.forEach((k, i) => {
+    const x = getTake(k);
+    if (chain !== null && x.arm.chain !== chain) h += `<div class="qload">model reload</div>`;
+    chain = x.arm.chain;
+    h += `<div class="qrow" draggable="true" data-k="${k}"><span class="dim">${i + 1}</span><span class="grow" title="${esc(nameOf(x))}">${esc(nameOf(x))}</span><button data-mv="-1" ${i ? "" : "disabled"} title="Earlier">&#9650;</button><button data-mv="1" ${i < q.length - 1 ? "" : "disabled"} title="Later">&#9660;</button><button data-mv="top" ${i ? "" : "disabled"} title="Render this one next">next</button></div>`;
+  });
+  L.innerHTML = h + (q.length ? "" : `<div class="dim sm">No take is waiting.</div>`);
+  const move = (k, to) => { const o = q.filter((z) => z !== k); o.splice(Math.max(0, Math.min(o.length, to)), 0, k); sendOrder(o); };
+  let drag = null;
+  for (const row of L.querySelectorAll(".qrow")) {
+    const k = row.dataset.k, i = q.indexOf(k);
+    for (const b of row.querySelectorAll("button")) b.onclick = () => move(k, b.dataset.mv === "top" ? 0 : i + +b.dataset.mv);
+    row.ondragstart = (e) => { drag = k; e.dataTransfer.effectAllowed = "move"; };
+    row.ondragover = (e) => { e.preventDefault(); row.classList.add("over"); };
+    row.ondragleave = () => row.classList.remove("over");
+    row.ondrop = (e) => { e.preventDefault(); row.classList.remove("over"); if (drag && drag !== k) move(drag, i); drag = null; };
+  }
+}
+
+// ------------------------------------------------------------ bracket: two at a time, the winner goes on
+function openBracket() {
+  if (!man || man.mode === "places only") return;
+  const last = RY.pref("bracket." + runId);
+  if (last && Array.isArray(last.rank) && last.rank.some((k) => getTake(k))) { bk = { on: true, done: true }; enterBracket(); showRanking(last.rank.filter((k) => getTake(k)), last.at); }
+  else startBracket();
+}
+function enterBracket() { if (view === "compare") leaveCompare(true); setPlaying(false); gridLive = false; dropAllLive(); hideCard(); document.body.classList.add("brk"); }
+function closeBracket() { for (const v of $$("#bracket video")) releaseVideo(v); $("#bracket").innerHTML = ""; document.body.classList.remove("brk"); bk = { on: false }; patchGrid(); }
+function startBracket() {
+  const keys = shuffled(uniqueTakes().filter((x) => x.status === "done").map((x) => x.key));
+  if (keys.length < 2) { toast("A bracket needs at least two finished takes."); if (bk.on) closeBracket(); return; }
+  bk = { on: true, round: 1, rounds: Math.ceil(Math.log2(keys.length)), alive: keys, next: [], i: 0, out: [], muted: true };
+  enterBracket(); drawMatch();
+}
+function drawMatch() {
+  while (bk.i >= bk.alive.length || bk.i === bk.alive.length - 1) {
+    if (bk.i === bk.alive.length - 1) { bk.next.push(bk.alive[bk.i]); bk.i++; continue; }     // an odd one out goes on without a match
+    if (bk.next.length === 1) return endBracket(bk.next[0]);
+    bk.alive = bk.next; bk.next = []; bk.i = 0; bk.round++;
+  }
+  const pair = [bk.alive[bk.i], bk.alive[bk.i + 1]].map(getTake), M = Math.floor(bk.alive.length / 2);
+  for (const v of $$("#bracket video")) releaseVideo(v);
+  $("#bracket").innerHTML = `<div class="bktop"><b>Bracket</b><span>round ${bk.round} of ${bk.rounds} &middot; match ${bk.i / 2 + 1} of ${M} &middot; pick the better one</span><span class="grow"></span>
+      <button id="bkmute" title="The take under the mouse is the one heard">${bk.muted ? "Unmute" : "Mute"}</button><button id="bkquit" title="Leave the bracket; nothing is kept (Esc)">Quit (Esc)</button></div>
+    <div class="bkstage">${pair.map((x, s) => `<div class="bkp" data-s="${s}"><div class="cap">${esc(nameOf(x))}</div><video src="${esc(x.t.video)}" poster="${esc(x.t.still)}" loop muted playsinline autoplay preload="auto"></video><button class="pickb">This one (${s ? "&rarr;" : "&larr;"})</button></div>`).join("")}</div>`;
+  bk.pair = pair.map((x) => x.key); bk.heard = 0;
+  const sound = () => $$("#bracket video").forEach((v, s) => { v.muted = bk.muted || s !== bk.heard; v.volume = vol; });
+  $$(".bkp").forEach((p, s) => { p.querySelector(".pickb").onclick = () => bracketPick(s); p.querySelector("video").onclick = () => bracketPick(s); p.onmouseenter = () => { bk.heard = s; sound(); }; });
+  $("#bkmute").onclick = () => { bk.muted = !bk.muted; $("#bkmute").textContent = bk.muted ? "Unmute" : "Mute"; sound(); };
+  $("#bkquit").onclick = closeBracket;
+}
+function bracketPick(s) {
+  if (!bk.on || bk.done || !bk.pair) return;
+  bk.out.push({ key: bk.pair[1 - s], round: bk.round, by: bk.pair[s] }); bk.next.push(bk.pair[s]); bk.i += 2; bk.pair = null; drawMatch();
+}
+function endBracket(champ) {
+  // the winner, then whoever went out latest; among those out in the same round, the one beaten by the better take first
+  const rank = [champ];
+  for (let r = bk.round; r >= 1; r--) rank.push(...bk.out.filter((o) => o.round === r).sort((a, b) => rank.indexOf(a.by) - rank.indexOf(b.by)).map((o) => o.key));
+  const at = Date.now() / 1000; RY.pref("bracket." + runId, { at, rank }); bk.done = true; showRanking(rank, at);
+}
+function showRanking(rank, at) {
+  for (const v of $$("#bracket video")) releaseVideo(v);
+  const was = blind; blind = false;           // the ranking is the reveal
+  const rows = rank.map((k, i) => { const x = getTake(k); return `<div class="rk" data-k="${k}" title="Click to pick it in the grid"><b>${i + 1}</b><img src="${esc(x.t.still)}" alt=""><span>${esc(nameOf(x))}</span></div>`; }).join("");
+  const text = rank.map((k, i) => `${i + 1}. ${nameOf(getTake(k))}`).join("\n");
+  blind = was;
+  $("#bracket").innerHTML = `<div class="bktop"><b>Bracket: the ranking</b><span>${at ? esc(RY.when(at)) : ""}</span><span class="grow"></span><button id="bkcopy">Copy ranking</button><button id="bknew" title="Start over with a fresh shuffle">New bracket</button><button id="bkquit">Close (Esc)</button></div><div class="bkrank">${rows}</div>`;
+  $("#bkquit").onclick = closeBracket; $("#bknew").onclick = () => startBracket();
+  $("#bkcopy").onclick = () => copyText(text, "Copied the ranking.");
+  for (const r of $$(".bkrank .rk")) r.onclick = () => { const k = r.dataset.k; closeBracket(); st.A = k; st.B = null; focusKey = k; picksChanged(); const el = cellEl(k); if (el) el.scrollIntoView({ block: "center" }); };
 }
 
 // ------------------------------------------------------------ copy ratings, royale
@@ -1448,6 +1725,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if ($("#modal").classList.contains("on")) return closeModal();
     if ($$(".menu.on").length) return closeMenus();
+    if (bk.on) return closeBracket();
     if (typing) return el.blur();
     if (view === "compare" && $("#cmap").classList.contains("on")) return setMap(false);
     if (view === "compare") return leaveCompare();
@@ -1455,6 +1733,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey || $("#modal").classList.contains("on")) return;
+  if (bk.on) { if (e.key === "ArrowLeft") { e.preventDefault(); bracketPick(0); } else if (e.key === "ArrowRight") { e.preventDefault(); bracketPick(1); } return; }
   const k = e.key, handled = () => e.preventDefault();
   if ((k === "Enter" || k === " ") && ["BUTTON", "SELECT", "A", "SUMMARY"].includes(el.tagName)) return;      // the key belongs to the control that has it
   if (k === "/") { handled(); if (view === "compare") leaveCompare(); if ($("#side").classList.contains("collapsed")) setSide(false); $("#q").focus(); $("#q").select(); }
@@ -1483,7 +1762,7 @@ document.addEventListener("keyup", (e) => {   // holding M peeks at the map; a q
 });
 
 // ------------------------------------------------------------ live updates
-const shapeOf = (x) => x.arms.map((a) => a.takes.length).join(",") + "|" + x.places.map((p) => +!!p.used).join("") + "|" + x.mode;
+const shapeOf = (x) => x.arms.map((a) => a.takes.length).join(",") + "|" + x.places.map((p) => +!!p.used).join("") + "|" + x.mode + (blind ? "|" + x.arms.map((a) => a.takes.filter((t) => t.status === "done").length).join(",") : "");
 RY.onRun((m, ratingsOnly) => {
   if (!man || m.id !== runId) return;
   const rebuilt = shapeOf(m) !== shapeOf(man), was = man.status;
@@ -1491,6 +1770,7 @@ RY.onRun((m, ratingsOnly) => {
   for (const s of ["A", "B"]) if (st[s] && !getTake(st[s])) st[s] = null;
   if (rebuilt) renderGrid(); else patchGrid();
   renderProgress(); renderInfo();
+  if ($("#qlist")) drawQueue();
   if (ratingsOnly) { if (view === "compare") { renderRows(); renderMap(); } renderTools(); return; }
   if (was !== man.status) renderHeader();
   if (view === "compare") {
@@ -1513,7 +1793,7 @@ addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { i
 // ------------------------------------------------------------ start
 const wanted = new URLSearchParams(location.search).get("run");
 (function start() {
-  if (RY.pref("sideCollapsed")) { $("#side").classList.add("collapsed"); $("#sidetog").innerHTML = "&rsaquo;"; }
+  if (RY.pref("sideCollapsed") ?? narrow()) { $("#side").classList.add("collapsed"); $("#sidetog").innerHTML = "&rsaquo;"; }
   RY.onTrouble((msg) => { $("#trouble").textContent = msg || ""; $("#trouble").classList.toggle("on", !!msg); });
   RY.start(); renderFoot();
 })();

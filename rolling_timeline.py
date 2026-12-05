@@ -1664,6 +1664,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     def fingerprint(i, still_from=None):
         """(lo, hi) fingerprints of piece i. still_from = the fingerprint of the render the still was cut from."""
+        pieces[i]["sent_text"] = resolved(pieces[i], still_from is not None)[0]   # for the report: the words as handed over
         if not use_cache:
             fps[i] = (None, None)
             return
@@ -2320,6 +2321,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         report.update({"lock": lock_words(lk), "lock_preview": lock_preview, "dials": dict(dials), "holds": {w: holds[k] for w, k, _ in PIN_HOLDS if k in holds}, "upscaler": up_kind, "model_kind": kind, "audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
                        "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
                                    "hold": p.get("hold"),
+                                   # what this piece was handed (the results page's per-piece view)
+                                   "sent": {"words": p.get("sent_text") or resolved(p, False)[0],
+                                            "pictures": [j + 1 for j in p["pics"]], "still": bool(p.get("still")),
+                                            "video": bool(p.get("video")), "sounds": len(p.get("auds") or []),
+                                            "rendered": p["render"], "runup": p.get("lead", 0)},
                                    "pins": [{"frame": g["frame"], "sound": ("ref_audio", "ref_audio_2")[g["aud"]]} if "aud" in g else
                                             {"frame": g["frame"], "picture": g["slot"]} if not g.get("clip") else
                                             {"frame": g["frame"], "source": list(g["clip"])} for g in p["fpins"]]}

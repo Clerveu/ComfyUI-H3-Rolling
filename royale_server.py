@@ -16,6 +16,11 @@
   POST /h3royale/run/<id>/meta        {name, notes, place}: kept in page.json in the run folder
   POST /h3royale/run/<id>/rate        {key, patch} or {prefs}: merged into ratings.json; answers with all of it
   POST /h3royale/run/<id>/delete      removes the run folder (not while it is rendering)
+  POST /h3royale/run/<id>/control     {pause, stop_after, order}: kept in control.json, which the run reads between
+                                      pieces and takes (rolling_royale.py)
+  GET  /h3royale/run/<id>/frame/<take file>/<n>     frame n of a take as a small jpg (the join strip)
+  POST /h3royale/run/<id>/export      {takes: [arm-take], labels: [png data], w, h, label_h, cols}: one mp4 of those takes
+                                      side by side on one playhead, each under its label; answers {file}
   POST /h3royale/run/<id>/queue       {arm, take, what: upscale|royale, arms, mode: run|plan}, or {what: place, seed}:
                                       builds a job from the run's job.json (royale_jobs.py) and puts it in Comfy's queue
   GET  /h3royale/status               {keep_words, cache: {files, bytes}}
@@ -25,11 +30,13 @@
 No route hands out a path on the Comfy machine.
 """
 import asyncio
+import base64
 import importlib
 import json
 import os
 import re
 import shutil
+import subprocess
 import time
 
 from aiohttp import web
@@ -180,6 +187,8 @@ def _shape(rid, d, keep):
     if "place" in page:
         for p in man["places"]:
             p["used"] = p.get("seed") == page["place"]
+    ctl = _read_json(os.path.join(d, "control.json")) if man.get("status") == "running" else None
+    man["control"] = ctl if isinstance(ctl, dict) else {}
     man["has_job"] = "job.json" in files
     man["words"] = keep and man.get("privacy") != "no words"
     if not man["words"]:
@@ -204,7 +213,7 @@ def _entry(rid):
     d = os.path.join(_root(), rid)
     keep = royale_config.keep_words()
     sig = (_stat(os.path.join(d, "royale.json")), _stat(os.path.join(d, "page.json")),
-           _stat(os.path.join(d, "ratings.json")), keep)
+           _stat(os.path.join(d, "ratings.json")), keep, _stat(os.path.join(d, "control.json")))
     e = _index.get(rid)
     if e and e["sig"] == sig:
         return e
@@ -299,6 +308,61 @@ async def _send_file(request, path, extra=None):
     except (ConnectionError, asyncio.CancelledError, OSError):
         pass  # the browser dropped the player; nothing to finish
     return resp
+
+
+def _frame(video, out, n, fps):
+    """Frame n of a take as a 270 px tall jpg."""
+    exe = shutil.which("ffmpeg")
+    if exe is None:
+        return False
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = out[:-4] + ".tmp.jpg"
+    r = subprocess.run([exe, "-v", "error", "-y", "-ss", f"{max(0, n) / fps:.4f}", "-i", video, "-frames:v", "1",
+                        "-vf", "scale=-2:270", "-q:v", "4", tmp])
+    if r.returncode != 0 or not os.path.isfile(tmp):
+        return False
+    os.replace(tmp, out)
+    return True
+
+
+def _export(d, files, labels, w, h, lh, cols, out):
+    """One mp4: each take scaled into a w x h box under its label (a picture lh tall), cols to a row, all on one
+    playhead; the sound is the first take's. Returns "" or what went wrong."""
+    exe = shutil.which("ffmpeg")
+    if exe is None:
+        return "ffmpeg isn't installed on the Comfy machine"
+    n, cmd, graph, tmp = len(files), [exe, "-v", "error", "-y"], [], []
+    try:
+        for f in files:
+            cmd += ["-i", os.path.join(d, f)]
+        for k, png in enumerate(labels):
+            path = os.path.join(d, f"export_label_{os.getpid()}_{k}.png")
+            with open(path, "wb") as f:
+                f.write(png)
+            tmp.append(path)
+            cmd += ["-i", path]
+        for k in range(n):
+            graph.append(f"[{k}:v]fps=24,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h + lh}:(ow-iw)/2:{lh}+({h}-ih)/2:black,setsar=1[p{k}];"
+                         f"[{n + k}:v]scale={w}:{lh}[l{k}];[p{k}][l{k}]overlay=0:0[t{k}]")
+        if n == 1:
+            graph.append("[t0]null[out]")
+        else:
+            layout = "|".join(f"{(k % cols) * w}_{(k // cols) * (h + lh)}" for k in range(n))
+            graph.append("".join(f"[t{k}]" for k in range(n)) + f"xstack=inputs={n}:layout={layout}:fill=black[out]")
+        part = out[:-4] + ".tmp.mp4"
+        cmd += ["-filter_complex", ";".join(graph), "-map", "[out]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", part]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 0 or not os.path.isfile(part):
+            return "ffmpeg couldn't make the video: " + (r.stderr or "").strip()[-300:]
+        os.replace(part, out)
+        return ""
+    finally:
+        for path in tmp:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 def _cache_size():
@@ -461,6 +525,72 @@ def register(routes):
             if not await _save_json(os.path.join(d, "ratings.json"), rates):
                 return _fail("couldn't save the rating (the run folder can't be written)", 503)
         return _json(rates)
+
+    @routes.post("/h3royale/run/{run}/control")
+    async def control(request):
+        d, rid = _run_dir(request), request.match_info["run"]
+        try:
+            body = await request.json()
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, dict):
+            return _fail("the request wasn't readable")
+        async with _locks.setdefault(rid, asyncio.Lock()):
+            ctl = _read_json(os.path.join(d, "control.json"))
+            ctl = ctl if isinstance(ctl, dict) else {}
+            for key in ("pause", "stop_after"):
+                if key in body:
+                    ctl[key] = bool(body[key])
+            if isinstance(body.get("order"), list):
+                ctl["order"] = [k for k in body["order"] if isinstance(k, str) and re.match(r"^\d+-\d+$", k)][:5000]
+            if not await _save_json(os.path.join(d, "control.json"), ctl):
+                return _fail("couldn't save it (the run folder can't be written)", 503)
+        return _json(ctl)
+
+    @routes.get("/h3royale/run/{run}/frame/{file}/{n}")
+    async def frame(request):
+        d, name = _run_dir(request), request.match_info["file"]
+        try:
+            n = int(request.match_info["n"])
+        except ValueError:
+            raise web.HTTPNotFound()
+        if not FILE.match(name) or not name.endswith(".mp4") or not os.path.isfile(os.path.join(d, name)) or not 0 <= n < 100000:
+            raise web.HTTPNotFound()
+        out = os.path.join(d, "frames", f"{name[:-4]}_{n}.jpg")
+        if not os.path.isfile(out):
+            fps = int((_entry(request.match_info["run"])["man"] or {}).get("fps") or 24)
+            async with _stills:
+                if not os.path.isfile(out):
+                    await asyncio.get_running_loop().run_in_executor(None, _frame, os.path.join(d, name), out, n, fps)
+        if not os.path.isfile(out):
+            raise web.HTTPNotFound()
+        return await _send_file(request, out, {"Cache-Control": "max-age=86400"})
+
+    @routes.post("/h3royale/run/{run}/export")
+    async def export(request):
+        d, rid = _run_dir(request), request.match_info["run"]
+        man = _entry(rid)["man"]
+        try:
+            body = await request.json()
+            keys, w, h, lh, cols = list(body["takes"]), int(body["w"]), int(body["h"]), int(body["label_h"]), int(body["cols"])
+            labels = [base64.b64decode(str(x).split(",", 1)[-1]) for x in body["labels"]]
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return _fail("the export request wasn't readable")
+        if man is None or not 1 <= len(keys) <= 12 or len(labels) != len(keys) or not 1 <= cols <= len(keys):
+            return _fail("an export is 1 to 12 takes of one run")
+        if w % 2 or h % 2 or lh % 2 or not (64 <= w <= 1920 and 64 <= h <= 1920 and 16 <= lh <= 200) or sum(map(len, labels)) > 8_000_000:
+            return _fail("the export's sizes are out of range")
+        files = []
+        for key in keys:
+            m = re.match(r"^(\d+)-(\d+)$", str(key))
+            arm = next((a for a in man["arms"] if m and a.get("n") == int(m.group(1))), None)
+            take = arm["takes"][int(m.group(2))] if arm and int(m.group(2)) < len(arm["takes"]) else None
+            if not take or take.get("status") != "done" or not os.path.isfile(os.path.join(d, str(take.get("file")))):
+                return _fail(f"take {key} isn't finished, so it can't be in the export")
+            files.append(take["file"])
+        name = f"export_{time.strftime('%H%M%S')}.mp4"
+        err = await asyncio.get_running_loop().run_in_executor(None, _export, d, files, labels, w, h, lh, cols, os.path.join(d, name))
+        return _fail(err, 500) if err else _json({"ok": True, "file": name})
 
     @routes.post("/h3royale/run/{run}/delete")
     async def delete(request):

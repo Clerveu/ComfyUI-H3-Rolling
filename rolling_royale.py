@@ -1206,10 +1206,12 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
            "arms_box": arms_text if keep else "", "plan": plan if keep else "", "baseline": shown_base,
            "arms": [{"n": a["n"], "label": a["label"], "diff": a["diff"], "control": a["control"],
                      "units": round(_units(a["S"], a["frames_list"]), 4), "n_pieces": len(a["frames_list"]),
+                     "chain": chains.index(a["chain"]),   # arms with the same number share a loaded model
                      "settings": a["shown"],
                      "takes": ([] if mode == "places only" else
                                [{"seed": seed + SEED_STEP * t, "status": "waiting"} for t in range(a["S"]["seeds"])])}
                     for a in arms]}
+    man["order"] = [a["n"] for a in order]   # the arms in the order they render, unless the page asks otherwise
     if lab:  # whatever lab.json overrode in this run
         man["lab"] = lab
     if mode == "places only":
@@ -1326,6 +1328,48 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         _write(mpath, man)
         return img
 
+    # ---- what the results page asks of a run that is going: control.json in the run folder
+    #   pause       hold after the piece that is rendering (nothing is lost; resume goes on from there)
+    #   stop_after  end the run when the take that is rendering is finished
+    #   order       ["arm-take", ...]: which waiting takes render next, in this order; the rest follow in the run's own
+    ctl_path = os.path.join(folder, "control.json")
+
+    def control():
+        try:
+            with open(ctl_path, encoding="utf-8") as f:
+                c = json.load(f)
+            return c if isinstance(c, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def hold():
+        """Wait while the page says pause. Comfy's own interrupt ends the wait (it is left for the sampler or the
+        loop to raise)."""
+        if not control().get("pause") or mm.processing_interrupted():
+            return
+        man["paused"] = True
+        _write(mpath, man)
+        print(f"{TAG} paused from the results page")
+        while control().get("pause") and not mm.processing_interrupted():
+            time.sleep(1.0)
+        man.pop("paused", None)
+        _write(mpath, man)
+        print(f"{TAG} going on")
+
+    def takes_in_order():
+        todo = [(a, t) for a in order for t in range(a["S"]["seeds"])]
+        while todo:
+            hold()
+            mm.throw_exception_if_processing_interrupted()
+            c = control()
+            if c.get("stop_after"):
+                print(f"{TAG} stopped from the results page after the take that was rendering; {len(todo)} take(s) not rendered")
+                return
+            want = [k for k in c.get("order") or [] if isinstance(k, str)]
+            pick = next((x for k in want for x in todo if f"{x[0]['n']}-{x[1]}" == k), todo[0])
+            todo.remove(pick)
+            yield pick
+
     done = 0
     try:
         if mode == "places only":
@@ -1341,97 +1385,101 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             except Exception as e:  # no place, no takes: the run stops here and says why
                 man["error"] = f"the place couldn't be drawn, so no take was rendered: {type(e).__name__}: {e}"
                 raise ValueError(man["error"])
-        for a in order:
+        for a, t in takes_in_order():
             S, entry = a["S"], man["arms"][a["n"]]
-            for t in range(S["seeds"]):
-                take = entry["takes"][t]
-                take_seed = seed + SEED_STEP * t
-                name = f"arm{a['n']:02d}_seed{t + 1}.mp4"
-                prog = {"upscale": False, "pieces": []}
-                take.update({"status": "rendering", "file": name, "started": round(time.time(), 2), "progress": prog})
-                _write(mpath, man)
+            take = entry["takes"][t]
+            take_seed = seed + SEED_STEP * t
+            name = f"arm{a['n']:02d}_seed{t + 1}.mp4"
+            prog = {"upscale": False, "pieces": []}
+            take.update({"status": "rendering", "file": name, "started": round(time.time(), 2), "progress": prog})
+            _write(mpath, man)
 
-                def on_progress(ev, S=S, prog=prog):
-                    """What the page's progress strip reads: each piece's state, its share of the work (the same
-                    units as the plan's estimate) and how long its sampling steps took."""
-                    now = round(time.time(), 2)
-                    if ev.get("event") == "pieces":
-                        px = (S["width"] // 32 * 32) * (S["height"] // 32 * 32) / BASE_PIXELS
-                        up = bool(ev["upscale"])
-                        up_px = S["upscale_mp"] * 1024 * 1024 / BASE_PIXELS
-                        prog["upscale"] = up
-                        prog["pieces"] = [
-                            {"name": p["name"], "kind": p["kind"], "frames": p["frames"],
-                             "u_lo": round(S["steps"] * px * p["render"] / BASE_FRAMES, 4),
-                             "u_hi": round(S["upscale_steps"] * up_px * p["render"] / BASE_FRAMES, 4) if up else None,
-                             "lo": "waiting", "hi": "waiting" if up else None} for p in ev["pieces"]]
-                    else:
-                        p, stage = prog["pieces"][ev["piece"]], ev["stage"]
-                        p[stage] = ev["state"]
-                        p[stage + ("_t0" if ev["state"] == "rendering" else "_at")] = now
-                        if ev.get("seconds") is not None:
-                            p[stage + "_s"] = round(ev["seconds"], 2)
-                    _write(mpath, man, patience=1.0)
-                print(f"{TAG} take {done + 1}/{takes_total}: arm {a['n']} ({' | '.join(a['diff']) or 'baseline'}), seed {take_seed}")
-                t0 = time.time()
-                rep = {}
-                dbg = _debug()
-                was_args = _set_args(dict(dbg.get("args") or {}), quiet=not dbg)
-                if dbg.get("mem"):
-                    import torch
-                    free, total = torch.cuda.mem_get_info()
-                    print(f"{TAG} debug mem before take: card free {free / 2**30:.2f} GiB, torch allocated "
-                          f"{torch.cuda.memory_allocated() / 2**30:.2f}, reserved {torch.cuda.memory_reserved() / 2**30:.2f}")
-                try:
-                    model = with_shift(model_for(S), S)
-                    tl, p_text, solo, notes, tl_pins = timeline_for(S, take_seed)
-                    frames, _, take_plan = rolling_timeline.run_timeline(
-                        model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
-                        round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
-                        S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode="mask",
-                        audio=S["audio"], audio_2=S["audio_2"], ref_audio_2=ref_audio_2, sound=S["sound"],
-                        upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
-                        upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
-                        frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
-                        solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
-                        piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
-                        keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
-                        source_video=source_video, source_mask=source_mask, source=S["source"],
-                        control_video=control_video, lock=S["lock"],
-                        model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
-                        pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"], upscale_model=S.get("upscale_model"),
-                        mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
-                        stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
-                        progress=on_progress)
-                    del frames
-                    secs = time.time() - t0
-                    try:  # a small copy for the page's grid; the page falls back to the full file without it
-                        royale_proxy.make_proxy(os.path.join(folder, name))
-                        # and its middle frame as a still (the page's server makes one that is missing)
-                        royale_proxy.make_still(os.path.join(folder, name), (rep.get("frames") or 0) // 2, rolling_core.FPS)
-                    except Exception as e:
-                        print(f"{TAG} no proxy or still for {name}: {e}")
-                    used = rep.get("used", {})
-                    take.update({"status": "done", "seconds": round(secs, 1), "frames": rep.get("frames"),
-                                 "width": rep.get("width"), "height": rep.get("height"), "pieces": rep.get("pieces"),
-                                 "rendered": len(used.get("rendered", [])), "upscaled": len(used.get("upscaled", [])),
-                                 "cached": len(used.get("cached", [])), "plan": take_plan if keep else ""})
-                    if not used.get("cached") and not used.get("upscaled") and rep.get("pieces"):
-                        _remember(S, a["frames_list"], secs)
-                except mm.InterruptProcessingException:
-                    take.update({"status": "stopped"})
-                    raise
+            def on_progress(ev, S=S, prog=prog):
+                """What the page's progress strip reads: each piece's state, its share of the work (the same
+                units as the plan's estimate) and how long its sampling steps took."""
+                now = round(time.time(), 2)
+                if ev.get("event") == "pieces":
+                    px = (S["width"] // 32 * 32) * (S["height"] // 32 * 32) / BASE_PIXELS
+                    up = bool(ev["upscale"])
+                    up_px = S["upscale_mp"] * 1024 * 1024 / BASE_PIXELS
+                    prog["upscale"] = up
+                    prog["pieces"] = [
+                        {"name": p["name"], "kind": p["kind"], "frames": p["frames"],
+                         "u_lo": round(S["steps"] * px * p["render"] / BASE_FRAMES, 4),
+                         "u_hi": round(S["upscale_steps"] * up_px * p["render"] / BASE_FRAMES, 4) if up else None,
+                         "lo": "waiting", "hi": "waiting" if up else None} for p in ev["pieces"]]
+                else:
+                    p, stage = prog["pieces"][ev["piece"]], ev["stage"]
+                    p[stage] = ev["state"]
+                    p[stage + ("_t0" if ev["state"] == "rendering" else "_at")] = now
+                    if ev.get("seconds") is not None:
+                        p[stage + "_s"] = round(ev["seconds"], 2)
+                _write(mpath, man, patience=1.0)
+                if ev.get("state") == "done":  # paused from the page: the piece that was rendering is finished, hold here
+                    hold()
+            print(f"{TAG} take {done + 1}/{takes_total}: arm {a['n']} ({' | '.join(a['diff']) or 'baseline'}), seed {take_seed}")
+            t0 = time.time()
+            rep = {}
+            dbg = _debug()
+            was_args = _set_args(dict(dbg.get("args") or {}), quiet=not dbg)
+            if dbg.get("mem"):
+                import torch
+                free, total = torch.cuda.mem_get_info()
+                print(f"{TAG} debug mem before take: card free {free / 2**30:.2f} GiB, torch allocated "
+                      f"{torch.cuda.memory_allocated() / 2**30:.2f}, reserved {torch.cuda.memory_reserved() / 2**30:.2f}")
+            try:
+                model = with_shift(model_for(S), S)
+                tl, p_text, solo, notes, tl_pins = timeline_for(S, take_seed)
+                frames, _, take_plan = rolling_timeline.run_timeline(
+                    model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
+                    round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
+                    S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode="mask",
+                    audio=S["audio"], audio_2=S["audio_2"], ref_audio_2=ref_audio_2, sound=S["sound"],
+                    upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
+                    upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
+                    frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
+                    solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
+                    piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
+                    keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
+                    source_video=source_video, source_mask=source_mask, source=S["source"],
+                    control_video=control_video, lock=S["lock"],
+                    model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
+                    pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"], upscale_model=S.get("upscale_model"),
+                    mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
+                    stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
+                    progress=on_progress)
+                del frames
+                secs = time.time() - t0
+                try:  # a small copy for the page's grid; the page falls back to the full file without it
+                    royale_proxy.make_proxy(os.path.join(folder, name))
+                    # and its middle frame as a still (the page's server makes one that is missing)
+                    royale_proxy.make_still(os.path.join(folder, name), (rep.get("frames") or 0) // 2, rolling_core.FPS)
                 except Exception as e:
-                    take.update({"status": "failed", "error": f"{type(e).__name__}: {e}", "seconds": round(time.time() - t0, 1)})
-                    print(f"{TAG} arm {a['n']} seed {take_seed} failed: {type(e).__name__}: {e}")
-                    import traceback
-                    print(f"{TAG} where it failed:")
-                    print("".join(traceback.format_exc().splitlines(True)[-24:]))
-                finally:
-                    _set_args(was_args, quiet=True)
-                done += 1
-                _write(mpath, man)
-        man["status"] = "done"
+                    print(f"{TAG} no proxy or still for {name}: {e}")
+                used = rep.get("used", {})
+                if not keep:  # what a piece was sent is words: not written down
+                    for piece in rep.get("pieces") or []:
+                        piece.pop("sent", None)
+                take.update({"status": "done", "seconds": round(secs, 1), "frames": rep.get("frames"),
+                             "width": rep.get("width"), "height": rep.get("height"), "pieces": rep.get("pieces"),
+                             "rendered": len(used.get("rendered", [])), "upscaled": len(used.get("upscaled", [])),
+                             "cached": len(used.get("cached", [])), "plan": take_plan if keep else ""})
+                if not used.get("cached") and not used.get("upscaled") and rep.get("pieces"):
+                    _remember(S, a["frames_list"], secs)
+            except mm.InterruptProcessingException:
+                take.update({"status": "stopped"})
+                raise
+            except Exception as e:
+                take.update({"status": "failed", "error": f"{type(e).__name__}: {e}", "seconds": round(time.time() - t0, 1)})
+                print(f"{TAG} arm {a['n']} seed {take_seed} failed: {type(e).__name__}: {e}")
+                import traceback
+                print(f"{TAG} where it failed:")
+                print("".join(traceback.format_exc().splitlines(True)[-24:]))
+            finally:
+                _set_args(was_args, quiet=True)
+            done += 1
+            _write(mpath, man)
+        man["status"] = "stopped" if any(tk["status"] == "waiting" for e in man["arms"] for tk in e["takes"]) else "done"
     except mm.InterruptProcessingException:
         man["status"] = "stopped"
         raise
