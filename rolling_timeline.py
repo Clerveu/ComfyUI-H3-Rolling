@@ -368,8 +368,9 @@ def weights_id(obj):
 
     What is read of a tensor has to be the same before and after Comfy has used the object: a freshly loaded H3
     video VAE holds some of its weights as fp32 and casts them to fp16 on first use, so their values read
-    differently an hour later. A cast never changes an integer tensor or the sign of a float, so: integer tensors
-    (all of a quantized model's bulk) by their first bytes, float tensors by the signs of their first 256 values.
+    differently an hour later. A cast never changes a packed tensor or the sign of a float, so: integer and 8-bit
+    float tensors (a quantized model's bulk) by their first bytes, 16-bit and wider float tensors by the signs of
+    their first 256 values.
     Two float files that differ in size only, with no sign changed anywhere in those, would be taken for the
     same; a fine-tune or an edit moves signs all over."""
     import hashlib
@@ -385,10 +386,10 @@ def weights_id(obj):
         t = sd[k].detach()
         h.update(k.encode())
         h.update(str(tuple(t.shape)).encode())
-        if t.is_floating_point():
+        if t.dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64):
             h.update(torch.signbit(t.flatten()[:256]).cpu().numpy().tobytes())
-        else:
-            h.update(t.flatten()[:64].cpu().numpy().tobytes())
+        else:  # integers, and the 8-bit float formats quantized files are packed in: nothing casts these
+            h.update(t.flatten()[:64].contiguous().view(torch.uint8).cpu().numpy().tobytes())
     patcher = getattr(obj, "patcher", None)
     patches = getattr(patcher, "patches", {}) or {}
     h.update(str(len(patches)).encode())
