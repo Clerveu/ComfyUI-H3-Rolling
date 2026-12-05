@@ -22,6 +22,8 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      pin image 3 first       lock picture_3 onto this shot's first frame
      pin image 3 last        ... its last frame
      pin image 3 frame 48    ... its frame 48 (the shot's first frame is 0; -1 is the last)
+     pin source first        the source video, as a clip, starting on this shot's first frame (last: ending on its
+                             last frame; frame 48: starting there). A stretch of it is a pin given as JSON
    A pin holds one frame; whether the picture is also handed over as a reference is still "image 3" / "-image 3".
    On a bridge only:
      hold 5          this bridge holds 5 frames of each neighbour
@@ -57,7 +59,7 @@ TAKE_STEP = 7919
 
 MARK = re.compile(r"(?m)(?:^[ \t]*|(?<=[ \t]))([>~])(?=[ \t\r\n]|$)|^[ \t]*([>~])")
 SETTINGS = [
-    ("pin", re.compile(r"\[?pin\s+image\s+(\d+)\s+(first|last|frame\s+-?\d+)\]?(?=[\s,]|$)")),
+    ("pin", re.compile(r"\[?pin\s+(?:image\s+(\d+)|source)\s+(first|last|frame\s+-?\d+)\]?(?=[\s,]|$)")),
     ("seconds", re.compile(r"\[?(\d+(?:\.\d+)?)s\]?(?=[\s,]|$)")),
     ("frames", re.compile(r"\[?(\d+)f\]?(?=[\s,]|$)")),
     ("image", re.compile(r"\[?([+-]?)image\s+(\d+)\]?(?=[\s,]|$)")),
@@ -126,7 +128,7 @@ def parse(text):
                 if not s:
                     continue
                 if key == "pin":
-                    p.setdefault("pins", []).append({"what": int(s.group(1)), "where": s.group(2)})
+                    p.setdefault("pins", []).append({"what": int(s.group(1)) if s.group(1) else "source", "where": s.group(2)})
                 elif key == "image":
                     p["remove" if s.group(1) == "-" else "add"].append(int(s.group(2)))
                 elif key == "solo":
@@ -152,7 +154,10 @@ def read_pins(pins):
     """Pins as given (None, JSON text, one dict or a list of dicts) -> a list in one form:
     {"what": "picture 3", "where": "first" | "last" | <frame, negative from the end>, "ref": bool, "on": bool,
      "shot": <shot number> or None}.
-    what: "picture 3", "picture_3", "image 3" or 3. where: "first", "last", "first frame", "last frame",
+    what: "picture 3", "picture_3", "image 3" or 3; or "source", a clip out of the source video, which also has
+    "start" (the clip's first frame in the source video, 0 if not said) and "frames" (how many; None = all of
+    it from there). A clip is pinned as a clip: where is the frame its first frame lands on, and "last" ends it
+    on the shot's last frame. where: "first", "last", "first frame", "last frame",
     "frame 48", "48" or 48. ref: the pinned picture is also handed over as a reference picture (default yes).
     on: False = this pin is left out (an arm switched it off); it keeps its place in the list.
     shot: which shot of a storyboard; None = the last shot for "last" (the video's last frame), the first shot
@@ -173,15 +178,26 @@ def read_pins(pins):
     for n, p in enumerate(pins, 1):
         if not isinstance(p, dict) or "what" not in p or "where" not in p:
             raise ValueError(f"pin {n}: it needs \"what\" (picture 1) and \"where\" (first, last or a frame number)")
-        m = re.fullmatch(r"(?:(?:picture|image)[_ ]?)?(\d+)", str(p["what"]).strip().lower())
-        if not m or not 1 <= int(m.group(1)) <= 9:
-            raise ValueError(f"pin {n}: \"what\" is picture 1 to picture 9, got {p['what']!r}")
+        what = " ".join(str(p["what"]).strip().lower().replace("_", " ").split())
+        clip = what in ("source", "source video", "clip")
+        m = re.fullmatch(r"(?:(?:picture|image) ?)?(\d+)", what)
+        if not clip and (not m or not 1 <= int(m.group(1)) <= 9):
+            raise ValueError(f"pin {n}: \"what\" is picture 1 to picture 9, or source, got {p['what']!r}")
         shot = p.get("shot")
         if shot is not None and (isinstance(shot, bool) or not isinstance(shot, int) or shot < 1):
             raise ValueError(f"pin {n}: \"shot\" is a shot number, 1 or more, got {shot!r}")
         for k in ("ref", "on"):
             if not isinstance(p.get(k, True), bool):
                 raise ValueError(f"pin {n}: \"{k}\" is true or false, got {p[k]!r}")
+        if clip:
+            start, frames = p.get("start", 0), p.get("frames")
+            if isinstance(start, bool) or not isinstance(start, int) or start < 0:
+                raise ValueError(f"pin {n}: \"start\" is a frame of the source video, 0 or more, got {start!r}")
+            if frames is not None and (isinstance(frames, bool) or not isinstance(frames, int) or frames < 1):
+                raise ValueError(f"pin {n}: \"frames\" is how many frames of the source video, 1 or more, got {frames!r}")
+            out.append({"what": "source", "where": read_where(p["where"], f"pin {n}"), "ref": True,
+                        "on": p.get("on", True), "shot": shot, "start": start, "frames": frames})
+            continue
         out.append({"what": f"picture {int(m.group(1))}", "where": read_where(p["where"], f"pin {n}"),
                     "ref": p.get("ref", True), "on": p.get("on", True), "shot": shot})
     return out
@@ -205,12 +221,17 @@ def read_where(where, who="the pin"):
 
 
 def pin_slot(pin):
-    return int(pin["what"].split()[-1])
+    """The picture slot a pin names; None for a clip out of the source video."""
+    return None if pin["what"] == "source" else int(pin["what"].split()[-1])
 
 
 def pin_words(pin):
     w = pin["where"]
-    return f"{pin['what']} at " + (f"{w} frame" if isinstance(w, str) else f"frame {w}")
+    what = pin["what"]
+    if what == "source":
+        s, n = pin.get("start", 0), pin.get("frames")
+        what = "the source video" + (f" from its frame {s}" if s else "") + (f", {n} frame{'s' if n != 1 else ''}" if n else "")
+    return f"{what} at " + (f"{w} frame" if isinstance(w, str) else f"frame {w}")
 
 
 def pins_by_shot(pins, n_shots):
@@ -415,7 +436,7 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
         if not out["prompt"]:
             notes.append(f"{where} has no words (nothing after its marker and no prompt in the prompt box); H3 gets an empty prompt")
         if my_pins:
-            out["pins"] = [{"what": g["what"], "where": g["where"]} for g in my_pins]
+            out["pins"] = [{k: g[k] for k in ("what", "where", "start", "frames") if k in g} for g in my_pins]
         if "frames" in p:
             out["frames"] = max(MIN_LEN, p["frames"])
         elif "seconds" in p:

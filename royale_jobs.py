@@ -79,6 +79,10 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
         i["audio"] = S["audio"]
         i["audio_2"] = S.get("audio_2", "off")
         i["sound"] = "on" if S.get("sound", True) else "off"
+    if S.get("source"):  # what the take's source video was for, when its arm or the node said
+        i["source"] = S["source"]
+    else:
+        i.pop("source", None)
     # the place the old run was made in stays the place: its seed is pinned, since place_seed = -1 would follow
     # this take's own seed
     # a job saved before the node had these (12-02) doesn't carry them, and Comfy refuses a job with a box missing

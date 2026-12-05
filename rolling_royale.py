@@ -294,6 +294,8 @@ def apply_change(S, key, value, unets, loras, slots):
         S["audio_2"] = rolling_timeline.read_audio_2(value)
     elif key == "sound":
         S["sound"] = rolling_timeline.read_onoff(value)
+    elif key == "source":  # checked against what is wired when the plan is drawn up
+        S["source"] = " ".join(value.lower().split())
     elif key == "seeds":
         S["seeds"], S["seeds_set"] = max(1, int(value)), True
     elif re.fullmatch(r"[a-z]", key):
@@ -624,6 +626,8 @@ def diff_lines(S, base):
         out.append(f"audio 2 {S.get('audio_2', 'off')}")
     if S.get("sound", True) != base.get("sound", True):
         out.append("sound on" if S.get("sound", True) else "sound off")
+    if (S.get("source") or "") != (base.get("source") or ""):
+        out.append(f"source {S.get('source') or 'as wired'}")
     out += rolling_refmods.diff(S.get("refmods"), base.get("refmods"))
     for i, (a, b) in enumerate(zip(S.get("pins") or [], base.get("pins") or []), 1):
         if a != b:
@@ -760,7 +764,7 @@ def _set_args(values, quiet=False):
 
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
-               place=None, ref_audio_2=None):
+               place=None, ref_audio_2=None, source_video=None, source_mask=None):
     # place: {"on", "words", "seed"} from the node (see "The place" at the top of this file).
     # mods: a RefMod bundle from a RefMod Stack (rolling_refmods). refmod_weights: the weights a run started
     # from a take hands over, by name, in place of the stack's own.
@@ -788,7 +792,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     wired = [x is not None for x in sounds]
 
     def roles_of(S):
-        return rolling_timeline.sound_roles(S["audio"], S["audio_2"], wired[0], wired[1], ref_video is not None)
+        return rolling_timeline.sound_roles(S["audio"], S["audio_2"], wired[0], wired[1], ref_video is not None,
+                                            source_video is not None)
+
+    base["source"] = " ".join(str(base.get("source") or "").lower().split())
     every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
     for l in base["loras"]:
         l["audio"] = _lora_audio(l.get("audio", 1.0) if every is None else every)
@@ -895,9 +902,18 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             # holds, the keystone and the run-up as a take will have them, lab.json included
             lab = rolling_core._lab()
             rolling_timeline.set_holds(pieces, HOLDS[S["hold"]], "mask", lab)
-            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded)
+            # what the source video is for in this arm; continue puts its clip on shot 1 as a pin
+            sv = rolling_timeline.set_source(pieces, tl_pins, rolling_timeline.read_source(S["source"], source_video, source_mask),
+                                             source_mask is not None)
+            a["source"] = rolling_timeline.source_words(sv)
+            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded, sv=sv)
+            edit = sv is not None and sv["mode"] == "edit"
+            if edit and bool(lab.get("keystone", S["keystone"])):
+                a["pin_lines"] = a["pin_lines"] + ["keystone: left off, an edit already holds every shot to the source video"]
+            rolling_timeline.check_edit(pieces, sv, source_mask, int(lab.get("runup", 17)),
+                                        rolling_timeline.layout(pieces)[1], roles)
             solo_first = None if solo_i is None else solo_i - solo_i % 2  # a solo run without shot 1 drops the keystone
-            rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first,
+            rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first and not edit,
                                             int(lab.get("runup", 17)))
             # a sound tag in a piece's words for a sound that piece won't be handed
             rolling_timeline.check_sound_words(pieces, roles, sounds, ref_video is not None,
@@ -934,6 +950,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             rolling_refmods.rows(mod_groups, base["refmods"]), loaded_n, ref_video is not None,
             len(rolling_timeline.sound_order(roles_of(base), ref_video is not None))))
             or "all switched off")
+    if source_video is not None:
+        plan += f"\n  source video ({source_video.shape[0]} frames): " + "; ".join(
+            ("baseline" if a["n"] == 0 else f"arm {a['n']}") + f" {a['source'] or 'off'}"
+            for a in arms if a["n"] == 0 or (not a["control"] and a["source"] != arms[0]["source"]))
     said = rolling_timeline.sound_lines(roles_of(base), wired, ref_video is not None, base["sound"])
     if said:
         plan += "\n  sound (baseline): " + "; ".join(said)
@@ -1140,6 +1160,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
                         piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
                         keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
+                        source_video=source_video, source_mask=source_mask, source=S["source"],
                         mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
                         stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
                         progress=on_progress)

@@ -161,6 +161,20 @@ def tags(bundle, n_pictures=0, has_video=False, has_audio=False):
     return out
 
 
+def video_edit():
+    """The pack's module that builds an edit's latent and mask (video_edit.py), found through its Video Edit
+    Latent node. What is used of it: budget_size, build_latent, shape, cell_mask."""
+    import sys
+
+    import nodes
+    cls = nodes.NODE_CLASS_MAPPINGS.get("MiniMaxH3FantasticVideoEditLatent")
+    mod = sys.modules.get(getattr(cls, "__module__", None))
+    if mod is None or not all(hasattr(mod, x) for x in ("budget_size", "build_latent", "shape", "cell_mask")):
+        raise ValueError(f"source = edit needs {PACK} (its Video Edit Latent builds the edit), and it isn't installed, "
+                         "didn't load, or is a version without it")
+    return mod
+
+
 def encoder():
     """The pack's RefMod Text Encode, found in Comfy's own list of nodes."""
     import nodes
