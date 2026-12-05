@@ -1006,6 +1006,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         track = (sound_slice(sounds[src], p["vstart"], p["render"], ref_video.shape[0])
                  if src is not None and video is not None else None)
         if lab.get("sound_probe"):  # for a test: what this piece was actually handed, read back off the samples
+            print(f"{tag} sound probe, {p['name']}: sound tags in its words: {' '.join(re.findall(r'<Audio \d+>', p['text'])) or 'none'}")
             for what, x in [("the video's sound", track)] * (track is not None) + [(f"<Audio> reference {j + 1}", v) for j, v in enumerate(voices)]:
                 w0 = x["waveform"]
                 print(f"{tag} sound probe, {p['name']}: {what}: {w0.shape[-1]} samples at {x['sample_rate']}, "
