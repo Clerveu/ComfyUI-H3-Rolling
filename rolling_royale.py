@@ -619,16 +619,19 @@ def set_live(arms, also=()):
     So such a LoRA is added live: its attention and MLP layers stay out of the weights, and each side's rows get
     strength x that side's number of it at run time. That is exact: 0 on every side is the model without it, and
     0.5 on every side is the LoRA live at half strength (both 0.000 apart on the same check).
-    A LoRA that is live in one arm is live in every arm of the run that has it on, the baseline included, so the
-    arms differ by the number alone and not by patched against live as well. also: files that were live in the
-    take a run was started from."""
-    live = {l["file"] for a in arms for l in a["S"]["loras"]
-            if l["on"] and l["file"] not in ("", "none")
-            and (float(l.get("sound", 1.0)), float(l.get("picture", 1.0)), float(l.get("words", 1.0))) != (1.0, 1.0, 1.0)}
-    live |= {f for f in also if f}
+    Only where it is asked for: a LoRA is live in the arms whose own line (or the node's row) gives it a side number
+    off 1. The other arms keep it patched in like any loader, so a baseline is the same take in every run. An arm
+    with a live LoRA therefore differs from the rest by how the LoRA is put on as well as by the number, and its
+    label says so. also: files that were live in the take a run was started from; those stay live in every arm."""
+    also = {f for f in also if f}
+    live = set()
     for a in arms:
         for l in a["S"]["loras"]:
-            l["live"] = l["file"] in live
+            on = l["on"] and l["file"] not in ("", "none")
+            l["live"] = bool(on and (l["file"] in also or (float(l.get("sound", 1.0)), float(l.get("picture", 1.0)),
+                                                         float(l.get("words", 1.0))) != (1.0, 1.0, 1.0)))
+            if l["live"]:
+                live.add(l["file"])
     return sorted(live)
 
 
@@ -991,6 +994,8 @@ def diff_lines(S, base):
             for side in ("picture", "words"):
                 if float(a.get(side, 1.0)) != (float(b.get(side, 1.0)) if same else 1.0):
                     out.append(f"{nm} {side} {float(a.get(side, 1.0)):g}")
+            if a.get("live") and not (same and b.get("live")):
+                out.append(f"{nm} added live")
             if a.get("blocks") != (b.get("blocks") if same else None):
                 out.append(f"{nm} blocks {a.get('blocks') or 'all'}")
     for key, word, own in (("shift", "shift", SHIFTS[0]), ("audio_shift", "audio shift", SHIFTS[1])):
@@ -1425,10 +1430,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                      "(a bridge's, the keystone, an edit, a copied sound) aren't touched")
     if live_files:
         plan += ("\n  lora sides: " + ", ".join(os.path.splitext(os.path.basename(f))[0] for f in live_files) + (" is" if len(live_files) == 1 else " are")
-                 + " added live in every arm of this run that has it on, the baseline too (some arm's picture, sound or words "
-                 "number isn't 1): its attention and MLP layers stay out of the weights and each side's rows get their share at "
-                 "run time. On an int8 model that is not the same picture as the LoRA patched in, because Comfy "
-                 "re-quantizes a patched weight; so this baseline isn't the take the same settings give without the dial")
+                 + " added live in the arms that give it a picture, sound or words number off 1: its attention and MLP "
+                 "layers stay out of the weights and each side's rows get their share at run time. The other arms keep it "
+                 "patched in. On an int8 model live and patched in are not the same picture, so those arms differ from the "
+                 "rest by that as well as by the number")
     if any(a["S"]["sparse"] for a in arms):
         plan += ("\n  note: sparse attention doesn't give the same picture twice on one seed (Comfy's own node, run twice, "
                  "lands about half as far apart as sparse is from dense). A take with it is kept in the cache like any "

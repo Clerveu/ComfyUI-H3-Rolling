@@ -308,7 +308,7 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   lora 2 sound = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); loras sound = 0 is every row
   audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
   sound = on | off                              whether the file gets sound (changes nothing that is rendered)
-  lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. A LoRA with a side off 1 is added live in every arm
+  lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. A LoRA with a side off 1 is added live in that arm
   lora 2 blocks = 0-24 | 25-49 | all            which of H3's 50 blocks that LoRA goes onto
   eta = 0 | 0.5; s noise = 0.8                  the sampler's own two numbers (er_sde: 1 and 1)
   pin hold = 0.9 | 0.999                        how clean H3 is shown pinned and reference pictures; pin hold sound for sounds

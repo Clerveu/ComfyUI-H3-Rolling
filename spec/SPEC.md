@@ -166,7 +166,7 @@ sparse attention          Comfy's Model Sparse Attention node on the model, its 
 ```
 lora N picture / sound / words     0 to 2; how much of that LoRA reaches the picture rows (video, pinned frames, reference
                           pictures), the sound rows, the text rows. The H3 Modality LoRA Loader pack's layout code says which rows are which
-live                      a LoRA with any of the three off 1, in the baseline or any arm, is added live in EVERY arm of the run
+live                      a LoRA with any of the three off 1, in the baseline or any arm, is added live in the arms that say so, and only those (changed 12-05: every arm made a baseline differ from run to run)
                           that has it on: its attention and MLP layers (qkv_proj, out_proj, fc1, fc2 of the 50 blocks) stay out
                           of the weights, and each side's rows get strength x that side's number of it as it renders
 why not patch and take back     on an int8 checkpoint Comfy re-quantizes a patched weight, and the patched layer is not the base
