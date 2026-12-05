@@ -302,9 +302,6 @@ def apply_change(S, key, value, unets, loras, slots):
 
 ATTENTIONS = ("default", "comfy kitchen")
 STACK_PICTURES = ("every 4th", "all")
-# The encoder every run before 11-27 used. A piece made with it has no encoder in its cache fingerprint, so
-# those pieces are still found; any other encoder is named in the fingerprint.
-USUAL_ENCODER = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
 
 
 def _stack_pictures(value):
@@ -974,10 +971,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         return clip_cache["clip"]
 
     def cond_tag(S):
-        """What goes into the piece cache's fingerprint beyond the usual: see run_timeline."""
+        """What goes into the piece cache's fingerprint beyond the usual: see run_timeline. The text encoder isn't
+        here: run_timeline fingerprints the encoder it is handed, whichever file an arm loaded."""
         tag = []
-        if S.get("encoder") and S["encoder"] != USUAL_ENCODER:
-            tag.append(["encoder", S["encoder"]])
         if S.get("refmod_pictures", "every 4th") != "every 4th":
             tag.append(["refmod pictures", S["refmod_pictures"]])
         if trimmed(S):  # the trimming is done by wrappers, which the model's own fingerprint only names

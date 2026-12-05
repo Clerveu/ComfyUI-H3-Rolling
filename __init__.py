@@ -1,4 +1,16 @@
-"""H3 Rolling: render long reference-driven H3 videos as overlapping, guided chunks."""
+"""H3 Rolling: nodes for MiniMax H3 in ComfyUI.
+
+  H3 Rolling Royale     one scene rendered several ways (arms x seeds) for comparing settings, with a results
+                        page at /h3royale                      rolling_royale.py, royale_server.py, royale_page/
+  H3 Rolling Timeline   a long video from shots and bridges, written in the storyboard box
+                                                               rolling_timeline.py, storyboard.py
+  H3 Rolling Ref2VA     a long source video re-rendered in chunks        rolling_core.py
+  H3 Rolling Source     a video file cut to a time range, for Ref2VA
+  H3 Rolling Picture    a picture slot that may be left empty
+  H3 Notes              a text box kept in Comfy's user folder, not in the workflow
+
+The Royale and the Timeline share one engine (rolling_timeline.run_timeline) and one piece cache. The engine
+files are reloaded on every run, so an edit to them needs no restart; this file and the page's server do."""
 
 import importlib
 import os

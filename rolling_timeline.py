@@ -1,14 +1,18 @@
-"""H3 Rolling Timeline: a long H3 video from an ordered list of pieces.
+"""H3 Rolling Timeline: a long H3 video from an ordered list of pieces. The engine behind both the Timeline
+node and the Royale node (rolling_royale.py calls run_timeline once per take).
 
-A piece is a SHOT (rendered on its own from the pictures and its prompt) or a BRIDGE (a normal clip pinned
-at its start to the last 5 frames of the shot before it and at its end to the first 5 frames of the shot
-after it). Shots come from the pictures. Bridges come from two shots. Nothing is rendered from a bridge,
-so nothing is ever more than one generation from a fresh render.
+A piece is a SHOT (rendered on its own from its references and its prompt) or a BRIDGE (a normal clip whose
+two ends are held to the shots on each side: 5 frames of each, or 22, see `hold`). Shots come from the
+references. Bridges come from two shots. Nothing is rendered from a bridge, so nothing is ever more than one
+generation from a fresh render.
 
-Every piece can have its own length, its own prompt (or a beat that goes into the shared prompt) and its
-own choice of the loaded media. Anything a piece doesn't say comes from the run's defaults.
+Every piece can have its own length, its own prompt (or a beat that goes into the shared prompt), its own
+choice of the loaded media, its own seed, and pictures pinned to its frames. Anything a piece doesn't say
+comes from the run's defaults.
 
-The timeline is plain data (see parse_timeline); the storyboard box (storyboard.py) writes one.
+In this file, in order: the timeline as data (parse_timeline; the storyboard box in storyboard.py writes one),
+pins (plan_pins), frame labels, the piece cache and what a fingerprint holds, the five audio modes,
+run_timeline itself, and place_frame (a picture of a place drawn by H3).
 """
 import json
 import math
@@ -266,8 +270,24 @@ def draw_label(arr, n, pieces, starts):
 # Every rendered piece is saved under a fingerprint of everything that went into it. A shot depends only
 # on its own prompt, length, media, seed and the run's settings; a bridge on those plus its two shots. So
 # changing one shot re-renders that shot and the two bridges touching it, and nothing else.
+#
+# What is in a piece's fingerprint (run_timeline, `common` and `fingerprint`):
+#   every piece     the model as patched (weights, LoRA patches, options: both shifts live there), the text encoder,
+#                   the video VAE and the audio VAE (each by its weights, so it is the same for both nodes and
+#                   needs no file name), width, height, ref_image_size, the sampler, the sigmas
+#   its own         kind, words as sent, frames rendered (run-up included), seed, its pictures, the reference video
+#                   and where its stretch starts, the reference sound, the still's source render
+#   when used       RefMods and their strengths; cond_tag (what the caller knows that the objects don't show: the
+#                   RefMod picture count, a trimmed LoRA's sound share); audio copy / source and the sound's
+#                   stretch; pins (frame and picture)
+#   a bridge        how it holds (mask / keyframe, hold, drop), both neighbours' fingerprints, the next shot's run-up
+#   a later shot    the keystone's source, when the keystone is on
+#   second stage    the first stage's fingerprint, the upscaler model, size and sigmas, its seed, and the
+#                   neighbours' (or the keystone's) second-stage fingerprints
+# A place picture (place_frame) is named the same way: every "every piece" entry, plus its words, frames, seed,
+# pictures, RefMods and cond_tag.
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2  # 2: the text encoder and the VAEs joined `common` (v2 starts with an empty cache)
 
 
 def _fp(*parts):
@@ -337,6 +357,32 @@ def sampler_id(sampler, sampler_name):
     h = hashlib.sha1()
     _feed(h, [getattr(sampler, "sampler_function", None), getattr(sampler, "extra_options", None),
               getattr(sampler, "inpaint_options", None)])
+    return h.hexdigest()
+
+
+def weights_id(obj):
+    """A fingerprint of a text encoder or a VAE as loaded: its weights (sampled) and any patches on it. Two files
+    of the same network at different precision come out different; the same file comes out the same on every run."""
+    import hashlib
+    net = getattr(obj, "cond_stage_model", None)
+    if net is None:
+        net = getattr(obj, "first_stage_model", None)
+    if net is None or not hasattr(net, "state_dict"):
+        raise ValueError(f"no weights found on a {type(obj).__name__}")
+    h = hashlib.sha1(type(net).__name__.encode())
+    sd = net.state_dict()
+    keys = sorted(sd)
+    h.update(str(len(keys)).encode())
+    for k in keys[::max(1, len(keys) // 12)]:
+        h.update(k.encode())
+        _feed(h, sd[k])
+    patches = getattr(getattr(obj, "patcher", None), "patches", {}) or {}
+    pk = sorted(patches, key=str)
+    h.update(str(len(pk)).encode())
+    for k in pk[::max(1, len(pk) // 12)]:
+        h.update(str(k).encode())
+        _feed(h, patches[k])
+    _feed(h, getattr(obj, "layer_idx", None))
     return h.hexdigest()
 
 
@@ -463,9 +509,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     # render goes on.
     # stack_pictures: how many pictures of a RefMod made from several the text encoder is shown ("every 4th" is
     # the pack's own default, "all" is every one). The model itself always gets all of them.
-    # cond_tag: anything else about the conditioning that makes a piece a different piece (a text encoder other
-    # than the usual one, stack_pictures other than the default). It goes into every piece's cache fingerprint;
-    # None leaves fingerprints as they have always been.
+    # cond_tag: anything else that makes a piece a different piece and that the objects handed in don't show
+    # (stack_pictures other than the default, how much of a LoRA reaches the sound). It goes into every piece's
+    # cache fingerprint. The text encoder and the VAEs need no tag: their weights are fingerprinted here.
     # mods: a RefMod bundle (rolling_refmods). None = Comfy's own Reference to Video encodes every piece, as
     # always. A bundle, even an empty one, = the Fantastic pack's RefMod Text Encode does, so an arm with its
     # RefMods switched off is encoded the same way as the arms it is compared with.
@@ -686,8 +732,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     common = None
     if use_cache:
         try:
-            common = [CACHE_VERSION, model_id(model), w, h, ref_image_size, sampler_id(sampler, sampler_name),
-                      [round(float(x), 6) for x in sigmas]]
+            common = [CACHE_VERSION, model_id(model), weights_id(clip), weights_id(vae), weights_id(audio_vae),
+                      w, h, ref_image_size, sampler_id(sampler, sampler_name), [round(float(x), 6) for x in sigmas]]
             pic_ids = [_tensor_id(p) for p in pics]
             vid_id = _tensor_id(ref_video) if ref_video is not None else None
             aud_id = ([_tensor_id(ref_audio["waveform"]), ref_audio["sample_rate"]] if ref_audio is not None else None)
@@ -1276,7 +1322,8 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
     w, h = max(32, int(width) // 32 * 32), max(32, int(height) // 32 * 32)
     frames = align(max(int(frames), MIN_LEN))
     pics = [p for p in pictures if p is not None]
-    key = _fp("place", CACHE_VERSION, model_id(model), w, h, ref_image_size, sampler_id(sampler, sampler_name),
+    key = _fp("place", CACHE_VERSION, model_id(model), weights_id(clip), weights_id(vae), weights_id(audio_vae),
+              w, h, ref_image_size, sampler_id(sampler, sampler_name),
               [steps, scheduler] if sigmas is None else [round(float(x), 6) for x in sigmas], words, frames, int(seed),
               [_tensor_id(p) for p in pics],
               [[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None,

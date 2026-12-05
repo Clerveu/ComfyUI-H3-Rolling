@@ -1,11 +1,20 @@
-"""H3 Rolling Ref2VA: the actual work, reloaded on every run so edits apply without a restart.
+"""H3 Rolling Ref2VA, and what the other nodes borrow from it. Reloaded on every run, so edits apply without
+a restart.
 
-load_source: decode a long video to 24 fps frames (+ soundtrack) between two timestamps.
-run_rolling: render the source in fixed-length chunks, each with its own slice of the source
-as <Video 1>. In the default bridge hand-off every chunk is rendered independently and each
-seam gets a short bridge clip pinned to the end of one chunk and the start of the next, so
-nothing is ever more than one generation from a fresh render. The older pixel/latent hand-offs
-chain each chunk off the last one instead.
+The Ref2VA node:
+  load_source   decode a long video to 24 fps frames (+ soundtrack) between two timestamps.
+  run_rolling   render the source in fixed-length chunks, each with its own slice of the source as <Video 1>.
+                In the default bridge hand-off every chunk is rendered independently and each seam gets a short
+                bridge clip pinned to the end of one chunk and the start of the next, so nothing is ever more
+                than one generation from a fresh render. The older pixel / latent hand-offs chain each chunk
+                off the last one instead. Also here: the structure lock and its mask cache, and per-chunk
+                dialogue from a transcript (whisper_worker.py).
+
+Shared with the Timeline and Royale engine (rolling_timeline.py):
+  FPS, align    24 fps; frame counts snap up to 17k+5.
+  FrameSink     frames written straight to an mp4 as they settle, so a long video never sits in memory whole.
+  _lab          lab.json beside this file: overrides for chasing a problem, read on every run.
+  _mark, _T     the phase timings printed as [H3 Rolling][t].
 """
 
 import math

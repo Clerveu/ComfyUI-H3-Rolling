@@ -13,7 +13,8 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      7s  or  158f    length (seconds snap to the nearest length H3 can make: 17k+5 frames, at least 22)
      image 3         hand picture_3 to this piece and every piece after it
      -image 2        stop handing picture_2 over, from this piece on
-     take 2          another roll of this piece (a different seed); take 1 is the normal one
+     take 2          another roll of this piece (a different seed); take 1 is the normal one. Take N is the
+                     piece's own seed + 7919 x (N - 1), which never lands on another take of a Royale run
      seed 5001       this exact seed for this piece
      solo            render only this piece (a bridge brings its two shots)
    On a shot only:
@@ -47,6 +48,10 @@ import re
 
 FPS = 24
 MIN_LEN = 22
+# 'take N' on a piece: its seed + TAKE_STEP x (N - 1). A Royale run's own takes are 1000 apart, so a step of 1000
+# made 'take 2' in the first take the very piece the second take renders. 7919 is prime and lands on neither a
+# multiple of 1000 nor a neighbouring piece's seed for any take anyone will type.
+TAKE_STEP = 7919
 
 MARK = re.compile(r"(?m)(?:^[ \t]*|(?<=[ \t]))([>~])(?=[ \t\r\n]|$)|^[ \t]*([>~])")
 SETTINGS = [
@@ -407,7 +412,7 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=Fa
             out["seed"] = p["seed"]
         elif p.get("take", 1) > 1:
             base = seed + i // 2 if i % 2 == 0 else seed + 50000 + (i - 1) // 2
-            out["seed"] = base + (p["take"] - 1) * 1000
+            out["seed"] = base + (p["take"] - 1) * TAKE_STEP
         if "hold" in p:
             if p["kind"] == "bridge":
                 out["hold"] = p["hold"]
