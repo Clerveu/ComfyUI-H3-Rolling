@@ -681,7 +681,7 @@ def _compiler_paused():
         return _Nothing()
 
 
-def _trim_wrapper(prev_forward, ctx, cats):
+def _trim_wrapper(prev_forward, ctx, cats, name=""):
     """A Linear's forward, then for each side in cats ([(mark, a_cat, b_cat)]) that side's sum of
     (how much - 1) x (a LoRA's part), added on that side's rows only: 0 takes the whole of a LoRA back off the
     side and 0.3 leaves 0.3 of it. The factors are already in a_cat."""
@@ -692,10 +692,14 @@ def _trim_wrapper(prev_forward, ctx, cats):
         base = prev_forward(x)
         mask = ctx.mask
         if mask is None or x.dim() != 2 or mask.shape[0] != x.shape[0]:
-            if not getattr(ctx, "_h3_odd", False):  # said once: for a live LoRA this call goes without it
-                ctx._h3_odd = True
-                print(f"{TAG} lora sides: a wrapped layer was called with rows that aren't the packed sequence "
-                      f"({tuple(x.shape)}, the sequence is {None if mask is None else mask.shape[0]} rows); nothing was added there")
+            odd = getattr(ctx, "_h3_odd", None)
+            if odd is None:
+                odd = ctx._h3_odd = set()
+            what = (name.rsplit(".", 1)[-1], tuple(x.shape), None if mask is None else int(mask.shape[0]))
+            if what not in odd and len(odd) < 12:  # said once per kind of call: for a live LoRA this call goes without it
+                odd.add(what)
+                print(f"{TAG} lora sides: {name} was called with rows that aren't the packed sequence "
+                      f"({what[1]}, the sequence is {what[2]} rows); nothing was added there")
             return base
         if seen[0] is not mask:
             seen[0], seen[1] = mask, {mark: _runs(mask, mark) for mark, _, _ in cats}
@@ -803,7 +807,7 @@ def trimmed_loras(model, chain_loras):
         prev = patched.object_patches.get(path + ".forward")
         if prev is None:
             prev = cls._resolve_linear_forward(dit, path)
-        w = _trim_wrapper(prev, ctx, cats)
+        w = _trim_wrapper(prev, ctx, cats, path)
         clears.append(w.clear)
         patched.add_object_patch(path + ".forward", w)
     prev = patched.object_patches.get("diffusion_model.forward")
