@@ -470,10 +470,19 @@ def register(routes):
             return _fail("This run is still rendering. Stop it first, then delete it.", 409)
         if os.path.dirname(os.path.realpath(d)) != os.path.realpath(_root()):
             raise web.HTTPNotFound()
-        await asyncio.get_running_loop().run_in_executor(None, lambda: shutil.rmtree(d, ignore_errors=True))
+        # moved aside first: on Windows that only works when no file of the run is open, so a run is deleted
+        # whole or not at all
+        gone = f"{d}.deleting"
+        for k in range(12):
+            try:
+                os.rename(d, gone)
+                break
+            except OSError:
+                if k == 11:
+                    return _fail("A file of this run is open somewhere (a player, or Comfy still writing it). Close it and delete again.", 503)
+                await asyncio.sleep(0.3)
         _forget(rid)
-        if os.path.isdir(d):
-            return _fail("Not everything could be deleted: a file of this run is open somewhere. Close it and delete again.", 503)
+        await asyncio.get_running_loop().run_in_executor(None, lambda: shutil.rmtree(gone, ignore_errors=True))
         return _json({"ok": True})
 
     @routes.post("/h3royale/run/{run}/queue")
