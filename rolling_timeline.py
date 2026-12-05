@@ -362,11 +362,16 @@ def sampler_id(sampler, sampler_name):
 
 
 def weights_id(obj):
-    """A fingerprint of a text encoder or a VAE as loaded: the name, shape and first values of every tensor in it
-    (every one, so an edit to some layers only, an abliterated encoder say, still shows), any patches on it, and
-    the options that change what it does without changing a weight. It is the weights as loaded that count: two
-    files that load to the same numbers are the same encoder here, and they do make the same pieces. The same
-    file loaded the same way comes out the same on every run."""
+    """A fingerprint of a text encoder or a VAE: every tensor in it by name and shape (every one, so an edit to
+    some layers only, an abliterated encoder say, still shows), any patches on it, and the options that change
+    what it does without changing a weight.
+
+    What is read of a tensor has to be the same before and after Comfy has used the object: a freshly loaded H3
+    video VAE holds some of its weights as fp32 and casts them to fp16 on first use, so their values read
+    differently an hour later. A cast never changes an integer tensor or the sign of a float, so: integer tensors
+    (all of a quantized model's bulk) by their first bytes, float tensors by the signs of their first 256 values.
+    Two float files that differ in size only, with no sign changed anywhere in those, would be taken for the
+    same; a fine-tune or an edit moves signs all over."""
     import hashlib
     net = getattr(obj, "cond_stage_model", None)
     if net is None:
@@ -377,8 +382,13 @@ def weights_id(obj):
     sd = net.state_dict()
     h.update(str(len(sd)).encode())
     for k in sorted(sd):
+        t = sd[k].detach()
         h.update(k.encode())
-        _feed(h, sd[k])
+        h.update(str(tuple(t.shape)).encode())
+        if t.is_floating_point():
+            h.update(torch.signbit(t.flatten()[:256]).cpu().numpy().tobytes())
+        else:
+            h.update(t.flatten()[:64].cpu().numpy().tobytes())
     patcher = getattr(obj, "patcher", None)
     patches = getattr(patcher, "patches", {}) or {}
     h.update(str(len(patches)).encode())
