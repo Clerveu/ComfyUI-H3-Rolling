@@ -439,24 +439,58 @@ def _in_blocks(key, blocks):
     return m is None or int(m.group(1)) in blocks
 
 
-def lora_on(model, file, strength, blocks=None):
-    """One LoRA onto the model as weight patches: Comfy's own loader, and with `blocks` only the tensors of those
-    blocks (plus whatever isn't in a block)."""
+ROW_KEY = re.compile(r"[._](qkv_proj|out_proj|fc1|fc2)\.")  # a LoRA tensor of an attention or MLP layer (TRIM_LAYERS)
+
+
+def _row_key(key):
+    """Is this LoRA tensor part of a layer that works on the packed rows (one of the 50 blocks' attention and MLP
+    layers)? Those are the layers a LoRA can be split by side on. The token refiner has layers of the same names
+    and isn't one of them."""
+    return "token_refiner" not in key and ROW_KEY.search(key) is not None
+
+
+def lora_on(model, file, strength, blocks=None, rows=True):
+    """One LoRA onto the model as weight patches: Comfy's own loader. With `blocks`, only the tensors of those
+    blocks (plus whatever isn't in a block). rows = False leaves its row layers out (a live LoRA: those are added
+    at run time, see trimmed_loras), so only its other parts are patched in."""
     import nodes
-    if blocks is None:
+    if blocks is None and rows:
         return nodes.LoraLoaderModelOnly().load_lora_model_only(model, file, strength)[0]
     import comfy.sd
     import comfy.utils
     import folder_paths
     sd = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("loras", file), safe_load=True)
     want = _block_set(blocks)
-    keep = {k: v for k, v in sd.items() if _in_blocks(k, want)}
+    keep = {k: v for k, v in sd.items() if _in_blocks(k, want) and (rows or not _row_key(k))}
     inside = sum(1 for k in sd if BLOCK_KEY.search(k) and "token_refiner" not in k)
-    print(f"{TAG} lora blocks: {os.path.splitext(os.path.basename(file))[0]} on blocks {blocks}: {len(keep)} of {len(sd)} tensors "
-          f"({len(sd) - inside} of them aren't in a block and always go on)")
-    if not inside:
-        raise ValueError(f"lora blocks: none of {os.path.basename(file)}'s tensors names a block, so it can't be cut by blocks")
+    if blocks is not None:
+        print(f"{TAG} lora blocks: {os.path.splitext(os.path.basename(file))[0]} on blocks {blocks}: "
+              f"{sum(1 for k in sd if _in_blocks(k, want))} of {len(sd)} tensors "
+              f"({len(sd) - inside} of them aren't in a block and always go on)")
+        if not inside:
+            raise ValueError(f"lora blocks: none of {os.path.basename(file)}'s tensors names a block, so it can't be cut by blocks")
+    if not keep:
+        return model
     return comfy.sd.load_lora_for_models(model, None, keep, strength, 0)[0]
+
+
+def check_live(file):
+    """A LoRA whose picture or words number isn't 1 is added live, which reads plain LoRA layers only. Refused,
+    before anything renders, when the file's row layers are LoKr or it has none."""
+    import folder_paths
+    from safetensors import safe_open
+    path = folder_paths.get_full_path_or_raise("loras", file)
+    if not path.endswith(".safetensors"):
+        return
+    with safe_open(path, framework="pt") as f:
+        keys = [k for k in f.keys() if _row_key(k)]
+    nm = os.path.basename(file)
+    if not keys:
+        raise ValueError(f"lora picture / words: {nm} has nothing on the blocks' attention and MLP layers, which is where a "
+                         "LoRA can be split by side")
+    if any("lokr" in k.lower() for k in keys):
+        raise ValueError(f"lora picture / words: {nm} is a LoKr on its attention layers, and only plain LoRA layers can be "
+                         "split by side")
 
 
 SPARSE_METHODS = {"sol-attn": ("tau", 1.3, 0.0, 4.0), "sla": ("keep_percent", 10.0, 0.5, 95.0), "vsa": ("keep_percent", 10.0, 0.5, 95.0)}
@@ -541,24 +575,49 @@ def settle_dials(S):
 
 
 def chain_of(S):
-    """(model, ((file, strength, audio, picture, words, blocks) of every LoRA that is on), attention, sparse
+    """(model, ((file, strength, audio, picture, words, blocks, live) of every LoRA that is on), attention, sparse
     attention). audio / picture / words = how much of that LoRA reaches the sound, the picture and the text rows;
-    1 = left alone. blocks = which blocks it goes onto ("0-24"), None = all."""
+    1 = left alone. blocks = which blocks it goes onto ("0-24"), None = all. live = it is added at run time and
+    not patched into the weights (trimmed_loras says why and when)."""
     return (S["model"], tuple((l["file"], round(float(l["strength"]), 4), round(float(l.get("audio", 1.0)), 4),
-                               round(float(l.get("picture", 1.0)), 4), round(float(l.get("words", 1.0)), 4), l.get("blocks"))
+                               round(float(l.get("picture", 1.0)), 4), round(float(l.get("words", 1.0)), 4), l.get("blocks"),
+                               bool(l.get("live")))
                               for l in S["loras"] if l["on"] and l["file"] not in ("", "none")),
             S.get("attention", "default"), S.get("sparse", ""))
 
 
 def trimmed(S):
-    """True when any LoRA that is on is kept off one of the three sides, wholly or partly."""
-    return any((a, p, w) != (1.0, 1.0, 1.0) for _, _, a, p, w, _ in chain_of(S)[1])
+    """True when any LoRA that is on needs the row wrappers: it is live, or it is kept off the sound, wholly or partly."""
+    return any(x[6] or x[2] != 1.0 for x in chain_of(S)[1])
 
 
 def sound_only(chain_loras):
-    """True when the only side any LoRA is trimmed on is the sound, and none is cut by blocks: what 'lora audio'
-    was before the other sides existed (its cache names are kept)."""
-    return all((p, w, b) == (1.0, 1.0, None) for _, _, _, p, w, b in chain_loras)
+    """True when no LoRA is live and none is cut by blocks, so the only side any is trimmed on is the sound: what
+    'lora audio' was before the other sides existed (its cache names are kept)."""
+    return all((x[3], x[4], x[5], x[6]) == (1.0, 1.0, None, False) for x in chain_loras)
+
+
+def set_live(arms, also=()):
+    """Marks which LoRAs are added live, on every arm's settings (l["live"]), and returns their files.
+
+    The sound number alone is done by trimming: the LoRA is patched into the weights as always and part of it is
+    taken back off the sound rows. That doesn't carry over to the picture and the words. On an int8 model Comfy
+    re-quantizes a patched weight (new scales, stochastic rounding), so the patched layer is not the base layer plus
+    the LoRA: taking the LoRA back off leaves the rounding behind, and measured on one sampling step (12-05) "every
+    side at 0" landed further from "the LoRA off" (27.9 on 0-255) than the LoRA itself moves the picture (21.8).
+    So a LoRA whose picture or words number isn't 1 is added live instead: its row layers stay out of the weights
+    and each side's rows get strength x that side's number of it at run time, which is exact (0 on every side is
+    the model without it).
+    A LoRA that is live in one arm is live in every arm of the run that has it on, the baseline included, so the arms
+    differ by the number alone and not by patched against live as well. also: files that were live in the take a run
+    was started from."""
+    live = {l["file"] for a in arms for l in a["S"]["loras"]
+            if l["on"] and l["file"] not in ("", "none") and (float(l.get("picture", 1.0)), float(l.get("words", 1.0))) != (1.0, 1.0)}
+    live |= {f for f in also if f}
+    for a in arms:
+        for l in a["S"]["loras"]:
+            l["live"] = l["file"] in live
+    return sorted(live)
 
 
 # Comfy launch flags set for the length of a 'lora audio' take and put back after. With Comfy's model compiler
@@ -677,13 +736,14 @@ def _trim_wrapper(prev_forward, ctx, cats):
 
 
 def trimmed_loras(model, chain_loras):
-    """chain_loras = (file, strength, audio, picture, words, blocks) each. All of them go on the usual way (weight
-    patches; one cut by blocks, only onto those blocks); then, for each side of each LoRA whose number isn't 1,
-    (number - 1) x its part is added on that side's rows of every attention and MLP layer. A LoRA at 1 on all three
-    isn't touched again. Which rows are which side comes from the H3 Modality LoRA Loader's own layout code (its
-    forward wrapper and row mask), and so does the reading of the LoRA files. The parts of a LoRA outside those
-    layers (the patch and output layers, the per-step scales, the token refiner) stay whole on every side; a line
-    says which."""
+    """chain_loras = (file, strength, audio, picture, words, blocks, live) each.
+    A LoRA that isn't live goes on the usual way (weight patches; one cut by blocks, only onto those blocks); then,
+    if its sound number isn't 1, (number - 1) x its part is added on the sound rows of every attention and MLP
+    layer. A LoRA that is live (set_live) has those layers left out of the weights, and each side's rows get
+    (that side's number) x its part at run time; a side at 0 gets nothing.
+    Which rows are which side comes from the H3 Modality LoRA Loader's own layout code (its forward wrapper and
+    row mask), and so does the reading of the LoRA files. The parts of a LoRA outside those layers (the patch and
+    output layers, the per-step scales, the token refiner) are patched in whole, on every side; a line says which."""
     import sys
     import torch
     import comfy.utils
@@ -695,13 +755,14 @@ def trimmed_loras(model, chain_loras):
                          "(ComfyUI-H3-Modality-Lora-Loader) in custom_nodes")
     ml = sys.modules[cls.__module__]
     m = model
-    for file, strength, _, _, _, blocks in chain_loras:
-        m = lora_on(m, file, strength, blocks)
+    for file, strength, _, _, _, blocks, live in chain_loras:
+        m = lora_on(m, file, strength, blocks, rows=not live)  # a live LoRA: only its parts outside the row layers
     dit = m.model.diffusion_model
     key_map = cls._build_key_map(dit)
     layers, left = {}, set()
-    for file, strength, audio, picture, words, blocks in chain_loras:
-        sides = [(SIDE_MARKS[n], float(v) - 1.0) for n, v in (("audio", audio), ("picture", picture), ("words", words)) if v != 1.0]
+    for file, strength, audio, picture, words, blocks, live in chain_loras:
+        have = 0.0 if live else 1.0  # how much of it the weights already hold on every row
+        sides = [(SIDE_MARKS[n], float(v) - have) for n, v in (("audio", audio), ("picture", picture), ("words", words)) if v != have]
         if not sides or not float(strength):
             continue
         want = _block_set(blocks)
@@ -710,6 +771,9 @@ def trimmed_loras(model, chain_loras):
             path = key_map.get(path, path)
             name = path.rsplit(".", 1)[-1]
             if spec[0] != "lora" or name not in TRIM_LAYERS or ".token_refiner." in path:
+                if spec[0] != "lora" and live and name in TRIM_LAYERS and ".token_refiner." not in path:
+                    raise ValueError(f"lora picture / words: {os.path.basename(file)} is a LoKr on its attention layers, "
+                                     "and only plain LoRA layers can be split by side")
                 if name not in TRIM_LAYERS and ".token_refiner." not in path:
                     left.add(name if spec[0] == "lora" else name + " (LoKr)")
                 elif ".token_refiner." in path:
@@ -749,10 +813,10 @@ def trimmed_loras(model, chain_loras):
         for c in _clears:
             c()
     patched.add_callback(CallbacksMP.ON_DETACH, _on_detach)
-    said = "; ".join(f"{os.path.splitext(os.path.basename(f))[0]}: " + ", ".join(
-        f"{n} {v:g}" for n, v in (("picture", p), ("sound", a), ("words", w)) if v != 1.0)
-        for f, _, a, p, w, _ in chain_loras if (a, p, w) != (1.0, 1.0, 1.0))
-    print(f"{TAG} lora sides: {said}; {len(layers)} layers trimmed")
+    said = "; ".join(f"{os.path.splitext(os.path.basename(f))[0]}" + (" (live)" if live else "") + ": " + ", ".join(
+        f"{n} {v:g}" for n, v in (("picture", p), ("sound", a), ("words", w)) if live or v != 1.0)
+        for f, _, a, p, w, _, live in chain_loras if live or a != 1.0)
+    print(f"{TAG} lora sides: {said}; {len(layers)} layers wrapped")
     return patched
 
 
@@ -765,7 +829,7 @@ def modality_loras(model, chain_loras):
     if cls is None:
         raise ValueError("lora audio needs the H3 Modality LoRA Loader pack (ComfyUI-H3-Modality-Lora-Loader) "
                          "in custom_nodes")
-    stack = json.dumps([{"on": True, "lora": x[0], "str": x[1]} for x in chain_loras])
+    stack = json.dumps([{"on": True, "lora": x[0], "str": x[1]} for x in chain_loras])  # only reached when sound_only
     return cls().apply_stack(model, stack_data=stack, audio=float(min(x[2] for x in chain_loras)), video=1.0, text=1.0)[0]
 
 
@@ -1010,6 +1074,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
 
     base["source"] = " ".join(str(base.get("source") or "").lower().split())
     base["model_kind"] = rolling_timeline.read_kind(base.get("model_kind"))
+    lora_live = base.pop("lora_live", None)  # a run started from a take: the LoRA files that were live in it
     every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
     for l in base["loras"]:
         l["audio"] = _lora_side(l.get("audio", 1.0) if every is None else every)
@@ -1049,6 +1114,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         if S["slot_changed"] and not S["seeds_set"]:
             S["seeds"] = max(S["seeds"], SLOT_SEEDS)
         arms.append({"n": len(arms), "label": a["label"], "changes": a["changes"], "control": a["control"], "S": S})
+    live_files = set_live(arms, lora_live or ())
+    for f in live_files:
+        check_live(f)
     for a in arms:
         a["diff"] = ["control (cache off)"] if a["control"] else diff_lines(a["S"], base)
         a["chain"] = chain_of(a["S"])
@@ -1215,6 +1283,16 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             plan += (f"\n  {what}: how clean H3 is shown every " + ("pinned and reference picture" if what == "pin hold" else "pinned and reference sound")
                      + f" ({own:g} is its own; H3 has one number for pins and references alike). Frames held by a mask "
                      "(a bridge's, the keystone, an edit, a copied sound) aren't touched")
+    if live_files:
+        plan += ("\n  lora sides: " + ", ".join(os.path.splitext(os.path.basename(f))[0] for f in live_files) + (" is" if len(live_files) == 1 else " are")
+                 + " added live in every arm of this run that has it on, the baseline too (some arm's picture or words number "
+                 "isn't 1): its attention and MLP layers stay out of the weights and each side's rows get their share at "
+                 "run time. On an int8 model that is not the same picture as the LoRA patched in, because Comfy "
+                 "re-quantizes a patched weight; so this baseline isn't the take the same settings give without the dial")
+    if any(a["S"]["sparse"] for a in arms):
+        plan += ("\n  note: sparse attention doesn't give the same picture twice on one seed (Comfy's own node, run twice, "
+                 "lands about half as far apart as sparse is from dense). A take with it is kept in the cache like any "
+                 "other; a control of it would differ")
     if slots:
         plan += "\n  slots: " + "; ".join(f"{{{s}}} = {v or '(empty)'}" for s, v in sorted(slots.items()))
     if place_on:
@@ -1296,8 +1374,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 tag.append(["lora audio", [list(x[:3]) for x in ch]])
             if lora_audio_method(ch) == "trim":
                 tag[-1].append("trim")
-        elif trimmed(S) or not sound_only(ch):  # another side, or a cut by blocks (the model's fingerprint samples its patches)
-            tag.append(["lora sides", [list(x) for x in ch], "trim"])
+        elif trimmed(S) or not sound_only(ch):  # a live LoRA, or a cut by blocks (the model's fingerprint samples its patches)
+            tag.append(["lora sides", [list(x) for x in ch], "live"])
         if S.get("sparse"):  # an attention override: a function, which the model's fingerprint only names
             tag.append(["sparse attention", S["sparse"]])
         return tag or None
@@ -1319,7 +1397,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             model_cache["base"] = nodes.UNETLoader().load_unet(S["model"], "default")[0]
             model_cache["unet"] = S["model"]
         m = model_cache["base"]
-        if any(x[2:5] != (1.0, 1.0, 1.0) for x in ch[1]):
+        if any(x[6] or x[2] != 1.0 for x in ch[1]):
             m = (trimmed_loras if lora_audio_method(ch[1]) == "trim" else modality_loras)(m, ch[1])
         else:
             for x in ch[1]:

@@ -688,6 +688,8 @@ class H3RollingRoyale:
         if lora_audio is not None:  # a job saved on 11-28 morning, when one number covered every slot
             base["lora_audio"] = float(lora_audio)
         extra = extra if isinstance(extra, dict) else {}
+        if (extra.get("h3royale_base") or {}).get("lora_live"):  # a run started from a take with LoRAs added live
+            base["lora_live"] = [str(x) for x in extra["h3royale_base"]["lora_live"]]
         if (extra.get("h3royale_base") or {}).get("exact"):  # a run started from a take that had an exact size
             base["exact"] = [int(x) for x in extra["h3royale_base"]["exact"]]
         job = {"prompt": job_graph, "node_id": str(node_id)} if job_graph and node_id is not None else None
