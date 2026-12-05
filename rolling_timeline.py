@@ -1335,22 +1335,24 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                              f"{tuple(v0.shape)}")
         return NT((video.to(v0), a0)), NT((vmask.to(v0), torch.ones_like(a0)))
 
-    def pasted(i, imgs):
+    def pasted(i, imgs, at=0):
         """An edit, after decoding: everything outside the mask is the source video's own frames again, brought to
         the take's size, so only the area that was made again has been through the VAE. The edge is the latent
-        cells' own (16 px, bilinear) plus 8 px of blur, as the pack's Edit Composite does it."""
+        cells' own (16 px, bilinear) plus 8 px of blur, as the pack's Edit Composite does it. imgs: the piece's
+        decoded frames from its frame `at` on; changed in place."""
         from comfy.ldm.minimax.model import FRAME_PER_TOKEN
         p, F_ = pieces[i], torch.nn.functional
         cells = edit_mask(i)[0, 0].float()
         latent_of = [t for t in range(cells.shape[0]) for _ in range(FRAME_PER_TOKEN[t % 5])]
         hh, ww = imgs.shape[1], imgs.shape[2]
         dev = comfy.model_management.get_torch_device()
+        latent_of = latent_of[at:]
         for j in range(0, min(imgs.shape[0], len(latent_of)), 16):
             k = min(imgs.shape[0], len(latent_of), j + 16)
             a = F_.interpolate(cells[latent_of[j:k]].to(dev)[:, None], size=(hh, ww), mode="bilinear", align_corners=False)
             a = F_.avg_pool2d(a, (1, 9), stride=1, padding=(0, 4), count_include_pad=False)
             a = F_.avg_pool2d(a, (9, 1), stride=1, padding=(4, 0), count_include_pad=False).movedim(1, -1)
-            s = source_video[p["astart"] + j:p["astart"] + k, ..., :3].to(dev).float().movedim(-1, 1)
+            s = source_video[p["astart"] + at + j:p["astart"] + at + k, ..., :3].to(dev).float().movedim(-1, 1)
             if s.shape[-2:] != (hh, ww):
                 small = hh * ww < s.shape[-2] * s.shape[-1]
                 s = (F_.interpolate(s, size=(hh, ww), mode="area") if small else
@@ -1559,12 +1561,14 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         used["rendered" if fresh_lo else "upscaled" if fresh else "cached"].append(name(i))
         return {"i": i, "lo": lo, "hi": hi, "len": bl}
 
-    def decode(r):
+    pasting = edit and sv["paste"]
+
+    def decode(r, paste=True):
         samples = r["hi"] if r["hi"] is not None else r["lo"]
         imgs = nodes.VAEDecode().decode(vae, {"samples": samples})[0].float().cpu()
         aud = vae_decode_audio(audio_vae, {"samples": samples})
         wf, sr = aud["waveform"].float().cpu(), aud["sample_rate"]
-        if edit and sv["paste"] and r.get("i") is not None:
+        if pasting and paste and r.get("i") is not None:
             imgs = pasted(r["i"], imgs)
         lead = r.get("lead", 0)
         if lead:
@@ -1618,8 +1622,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             ref = ref[:, ::4, ::4].reshape(-1, 3).float()
             return [(torch.quantile(src[:, ch], qs).numpy(), torch.quantile(ref[:, ch], qs).numpy()) for ch in range(3)]
 
-        ca = curve(imgs[f0:f0 + k], st["sink"].get(b0 + f0 - k, b0 + f0))
-        cb = curve(imgs[f1 - k:f1], b_imgs[:k])
+        # an edit that pastes: the shots' frames are already pasted and the bridge's aren't yet (the paste comes
+        # after the ease, so the source's own pixels are never eased). The curves compare like with like.
+        like = (lambda x, at: pasted(i, x.clone(), at)) if pasting else (lambda x, at: x)
+        ca = curve(like(imgs[f0:f0 + k], f0), st["sink"].get(b0 + f0 - k, b0 + f0))
+        cb = curve(like(imgs[f1 - k:f1], f1 - k), b_imgs[:k])
 
         # The ease is for the small brightness step between frames of one continuous picture. If an end of
         # the bridge shows a different picture from its shot (the bridge cut to another framing), the curve
@@ -1737,7 +1744,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         br = render_bridge(i - 1, lambda: get_enc(i - 1), prev, cur)
         if color:
             cur_dec = decode(cur)
-            br_dec = colorfix(i - 1, decode(br), cur_dec[0])
+            br_dec = colorfix(i - 1, decode(br, paste=False), cur_dec[0])
+            if pasting:
+                br_dec = (pasted(i - 1, br_dec[0]),) + tuple(br_dec[1:])
             place(i - 1, br, br_dec)
             del br_dec
             place(i, cur, cur_dec)
