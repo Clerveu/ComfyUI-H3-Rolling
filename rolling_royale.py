@@ -863,6 +863,45 @@ def trimmed_loras(model, chain_loras):
     return patched
 
 
+def probe_patch(model, file, block=10):
+    """For chasing a problem (royale_debug.json {"probe": true}): what Comfy's weight patch of a LoRA actually
+    does to a layer, measured. For each row layer of one block: the layer's output on random rows with the LoRA
+    patched in, minus its output without, against the LoRA's own part (alpha / rank x up x down x rows). Prints
+    how long the measured change is next to the LoRA's part (1.0 = the whole of it) and how well they line up."""
+    import torch
+    import comfy.model_management as mm
+    import comfy.utils
+    import folder_paths
+    sd = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("loras", file), safe_load=True)
+    patched = lora_on(model, file, 1.0)
+    dev = mm.get_torch_device()
+    out = {}
+    for which, mp in (("with", patched), ("without", model)):
+        mm.load_models_gpu([mp])
+        blk = mp.model.diffusion_model.blocks[block]
+        for name, layer in (("attn.qkv_proj", blk.attn.qkv_proj), ("attn.out_proj", blk.attn.out_proj),
+                            ("mlp.fc1", blk.mlp.fc1), ("mlp.fc2", blk.mlp.fc2)):
+            g = torch.Generator("cpu").manual_seed(7)
+            x = torch.randn((512, layer.weight.shape[1]), generator=g).to(dev, torch.bfloat16)
+            with torch.no_grad():
+                out[(which, name)] = (layer(x).float().cpu(), x.float().cpu())
+    for name in ("attn.qkv_proj", "attn.out_proj", "mlp.fc1", "mlp.fc2"):
+        base = f"diffusion_model.blocks.{block}.{name}"
+        down, up = sd.get(base + ".lora_A.weight"), sd.get(base + ".lora_B.weight")
+        if down is None:
+            print(f"{TAG} probe: {name}: the file has no lora_A / lora_B for block {block}")
+            continue
+        alpha = float(sd[base + ".alpha"]) if base + ".alpha" in sd else float(down.shape[0])
+        y1, x = out[("with", name)]
+        y0, _ = out[("without", name)]
+        want = (x @ down.float().T) @ up.float().T * (alpha / down.shape[0])
+        got = y1 - y0
+        cos = float((got * want).sum() / (got.norm() * want.norm() + 1e-12))
+        print(f"{TAG} probe: block {block} {name}: the patch changes the output by {float(got.norm()):.3f}, the LoRA's part is "
+              f"{float(want.norm()):.3f} (ratio {float(got.norm() / (want.norm() + 1e-12)):.3f}), lined up {cos:.3f}; "
+              f"the layer's own output is {float(y0.norm()):.1f}; what is left over, patch minus LoRA: {float((got - want).norm()):.3f}")
+
+
 def sides_note(ctx):
     """After a take: the kinds of wrapped layer that were never called through their wrapper, as one line (or
     None). A LoRA's share on that kind of layer was not split by side: a trimmed LoRA stayed whole there, and a
@@ -1457,6 +1496,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             model_cache["base"] = nodes.UNETLoader().load_unet(S["model"], "default")[0]
             model_cache["unet"] = S["model"]
         m = model_cache["base"]
+        if _debug().get("probe") and ch[1]:
+            probe_patch(m, ch[1][0][0])
         if any(x[6] or x[2] != 1.0 for x in ch[1]):
             m = (trimmed_loras if lora_audio_method(ch[1]) == "trim" else modality_loras)(m, ch[1])
             model_cache["sides"] = getattr(m, "h3_sides", None)  # kept here: the attention steps below clone the model
