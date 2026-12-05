@@ -19,12 +19,13 @@ The arms box
 What a line can change
   model = <name or a unique part of it>
   lora N = on | off | <strength>          lora N strength = 0.8          lora N file = <name or part>
+                                          (N is the row's number, or any part of its file name that only it has)
   lora 2 picture = 0.5    lora 2 sound = 0    lora 2 words = 0
                                           (how much of that LoRA reaches the picture rows, the sound rows, the text
                                            rows; 1 = left alone. A LoRA with any of the three off 1 in some arm is added
                                            live in every arm of the run, see set_live. Needs the H3 Modality LoRA
                                            Loader pack installed. lora 2 audio is the same as lora 2 sound)
-  loras sound = 0                         (the sound number of every slot at once)
+  loras sound = 0                         (the sound number of every row at once)
   lora 2 blocks = 0-24                    (which of H3's 50 blocks that LoRA goes onto; all = every block)
   eta = 0.5        s noise = 0.8          (the sampler's own two numbers, where it has them)
   pin hold = 0.9   pin hold sound = 0.9   (how clean H3 is shown pinned and reference pictures / sounds)
@@ -1151,7 +1152,7 @@ def _set_args(values, quiet=False):
 
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
-               place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, name=""):
+               place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, run_name=""):
     # place: {"on", "words", "seed"} from the node (see "The place" at the top of this file).
     # mods: a RefMod bundle from a RefMod Stack (rolling_refmods). refmod_weights: the weights a run started
     # from a take hands over, by name, in place of the stack's own.
@@ -1475,7 +1476,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     folder = os.path.join(folder_paths.get_output_directory(), "h3_royale", run_id)
     os.makedirs(folder, exist_ok=True)
     lab = rolling_core._lab()
-    man = {"v": 2, "id": run_id, "name": str(name or "").strip(), "privacy": "everything" if keep else "no words",
+    man = {"v": 2, "id": run_id, "name": str(run_name or "").strip(), "privacy": "everything" if keep else "no words",
            "status": "running", "started": time.time(), "finished": None, "fps": rolling_core.FPS, "seed": seed,
            "seed_step": SEED_STEP, "prompt": prompt if keep else "", "storyboard": storyboard if keep else "",
            "arms_box": arms_text if keep else "", "plan": plan if keep else "", "baseline": shown_base,

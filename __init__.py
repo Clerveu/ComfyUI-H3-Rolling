@@ -1,16 +1,21 @@
 """H3 Rolling: nodes for MiniMax H3 in ComfyUI.
 
-  H3 Rolling Royale     one scene rendered several ways (arms x seeds) for comparing settings, with a results
-                        page at /h3royale                      rolling_royale.py, royale_server.py, royale_page/
-  H3 Rolling Timeline   a long video from shots and bridges, written in the storyboard box
+  H3 Royale             one scene rendered several ways (arms x seeds) for comparing settings, with a results
+                        page at /h3royale. Its settings are one input, drawn as a panel by web/h3_royale_node.js
+                                                               rolling_royale.py, royale_server.py, royale_page/
+  H3 Royale Words       the prompt and the storyboard, wired into H3 Royale
+  H3 Timeline           a long video from shots and bridges, inside your own graph
                                                                rolling_timeline.py, storyboard.py
   H3 Rolling Ref2VA     a long source video re-rendered in chunks        rolling_core.py
   H3 Rolling Source     a video file cut to a time range, for Ref2VA
   H3 Rolling Picture    a picture slot that may be left empty
   H3 Notes              a text box kept in Comfy's user folder, not in the workflow
 
+royale_fields.py is the one list of settings (the panel, the Timeline node's inputs and saved jobs all come from
+it). royale_config.py reads h3_royale.json in Comfy's user folder: keep_words, and where the caches are and how big.
+
 The Royale and the Timeline share one engine (rolling_timeline.run_timeline) and one piece cache. rolling_core,
-rolling_timeline, rolling_royale, rolling_refmods and storyboard are reloaded on every run, so an edit to them
+rolling_timeline, rolling_royale, rolling_refmods, royale_fields, royale_config and storyboard are reloaded on every run, so an edit to them
 needs no restart; this file, royale_server.py and royale_proxy.py do."""
 
 import importlib
@@ -290,8 +295,6 @@ The node then writes the subject_definitions and retention_analysis lines for ea
 <Picture N> typed by hand always means picture_N. JSON (a list of pieces) is still accepted here."""
 
 
-KEYSTONE_TIP = ("Shot 1's first frame is locked into the hidden first frame of every later shot, so each shot starts from shot 1's place, framing and pose without another reference picture (roycho87's Geiru Keystone, here on shots rendered on their own). It keeps the place the same from shot to shot. Every later shot opens close to how shot 1 opened, so it suits a scene that stays in one spot; a scene that moves on gets pulled back. The locked frame is inside the run-up and is never shown.")
-
 ARMS_TIP = """The node's own settings are the baseline. Each line here is one more arm and only says what is different.
 
   hold = 22
@@ -555,7 +558,7 @@ class H3RollingRoyale:
             control_video=control_video, job=job, origin=extra.get("h3royale_origin"), mods=mods,
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),
             place={"on": bool(st["place"]), "words": st["place_prompt"] or "", "seed": int(st["place_seed"])},
-            name=st["name"])
+            run_name=st["name"])
         return {"ui": {"text": [report]}, "result": (report, folder)}
 
 

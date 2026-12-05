@@ -337,7 +337,7 @@ Delete a run: a button on the page, with a confirm; removes the folder. Delete a
 `h3_royale.json` in Comfy's user folder. Made with defaults the first time.
 ```
 keep_words        true
-cache_dir         ""          empty = Comfy's temp folder / h3_royale
+cache_dir         ""          empty = Comfy's user folder / h3_royale_cache  (not the temp folder: Comfy empties that at every start)
 cache_gb          8           pieces; oldest out first
 mask_cache_gb     4
 places_keep_days  30
