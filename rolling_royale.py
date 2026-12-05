@@ -692,6 +692,10 @@ def _trim_wrapper(prev_forward, ctx, cats):
         base = prev_forward(x)
         mask = ctx.mask
         if mask is None or x.dim() != 2 or mask.shape[0] != x.shape[0]:
+            if not getattr(ctx, "_h3_odd", False):  # said once: for a live LoRA this call goes without it
+                ctx._h3_odd = True
+                print(f"{TAG} lora sides: a wrapped layer was called with rows that aren't the packed sequence "
+                      f"({tuple(x.shape)}, the sequence is {None if mask is None else mask.shape[0]} rows); nothing was added there")
             return base
         if seen[0] is not mask:
             seen[0], seen[1] = mask, {mark: _runs(mask, mark) for mark, _, _ in cats}
