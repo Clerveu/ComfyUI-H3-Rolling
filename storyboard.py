@@ -24,6 +24,8 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      pin image 3 frame 48    ... its frame 48 (the shot's first frame is 0; -1 is the last)
      pin source first        the source video, as a clip, starting on this shot's first frame (last: ending on its
                              last frame; frame 48: starting there). A stretch of it is a pin given as JSON
+     pin audio frame 48      the sound wired into ref_audio, from its start, pinned from this shot's frame 48 on
+                             (pin audio 2 ...: the one in ref_audio_2)
    A pin holds one frame; whether the picture is also handed over as a reference is still "image 3" / "-image 3".
    On a bridge only:
      hold 5          this bridge holds 5 frames of each neighbour
@@ -59,7 +61,7 @@ TAKE_STEP = 7919
 
 MARK = re.compile(r"(?m)(?:^[ \t]*|(?<=[ \t]))([>~])(?=[ \t\r\n]|$)|^[ \t]*([>~])")
 SETTINGS = [
-    ("pin", re.compile(r"\[?pin\s+(?:image\s+(\d+)|source)\s+(first|last|frame\s+-?\d+)\]?(?=[\s,]|$)")),
+    ("pin", re.compile(r"\[?pin\s+(?:image\s+(\d+)|(source|audio(?:\s*[12])?))\s+(first|last|frame\s+-?\d+)\]?(?=[\s,]|$)")),
     ("seconds", re.compile(r"\[?(\d+(?:\.\d+)?)s\]?(?=[\s,]|$)")),
     ("frames", re.compile(r"\[?(\d+)f\]?(?=[\s,]|$)")),
     ("image", re.compile(r"\[?([+-]?)image\s+(\d+)\]?(?=[\s,]|$)")),
@@ -128,7 +130,7 @@ def parse(text):
                 if not s:
                     continue
                 if key == "pin":
-                    p.setdefault("pins", []).append({"what": int(s.group(1)) if s.group(1) else "source", "where": s.group(2)})
+                    p.setdefault("pins", []).append({"what": int(s.group(1)) if s.group(1) else s.group(2), "where": s.group(3)})
                 elif key == "image":
                     p["remove" if s.group(1) == "-" else "add"].append(int(s.group(2)))
                 elif key == "solo":
@@ -157,7 +159,8 @@ def read_pins(pins):
     what: "picture 3", "picture_3", "image 3" or 3; or "source", a clip out of the source video, which also has
     "start" (the clip's first frame in the source video, 0 if not said) and "frames" (how many; None = all of
     it from there). A clip is pinned as a clip: where is the frame its first frame lands on, and "last" ends it
-    on the shot's last frame. where: "first", "last", "first frame", "last frame",
+    on the shot's last frame. Or "audio" / "audio 2": the sound wired into ref_audio / ref_audio_2, from its
+    start, pinned from that frame on. where: "first", "last", "first frame", "last frame",
     "frame 48", "48" or 48. ref: the pinned picture is also handed over as a reference picture (default yes).
     on: False = this pin is left out (an arm switched it off); it keeps its place in the list.
     shot: which shot of a storyboard; None = the last shot for "last" (the video's last frame), the first shot
@@ -180,15 +183,20 @@ def read_pins(pins):
             raise ValueError(f"pin {n}: it needs \"what\" (picture 1) and \"where\" (first, last or a frame number)")
         what = " ".join(str(p["what"]).strip().lower().replace("_", " ").split())
         clip = what in ("source", "source video", "clip")
+        snd = re.fullmatch(r"audio ?([12])?", what)
         m = re.fullmatch(r"(?:(?:picture|image) ?)?(\d+)", what)
-        if not clip and (not m or not 1 <= int(m.group(1)) <= 9):
-            raise ValueError(f"pin {n}: \"what\" is picture 1 to picture 9, or source, got {p['what']!r}")
+        if not clip and not snd and (not m or not 1 <= int(m.group(1)) <= 9):
+            raise ValueError(f"pin {n}: \"what\" is picture 1 to picture 9, source, audio or audio 2, got {p['what']!r}")
         shot = p.get("shot")
         if shot is not None and (isinstance(shot, bool) or not isinstance(shot, int) or shot < 1):
             raise ValueError(f"pin {n}: \"shot\" is a shot number, 1 or more, got {shot!r}")
         for k in ("ref", "on"):
             if not isinstance(p.get(k, True), bool):
                 raise ValueError(f"pin {n}: \"{k}\" is true or false, got {p[k]!r}")
+        if snd:
+            out.append({"what": "audio 2" if snd.group(1) == "2" else "audio", "where": read_where(p["where"], f"pin {n}"),
+                        "ref": True, "on": p.get("on", True), "shot": shot})
+            continue
         if clip:
             start, frames = p.get("start", 0), p.get("frames")
             if isinstance(start, bool) or not isinstance(start, int) or start < 0:
@@ -221,8 +229,8 @@ def read_where(where, who="the pin"):
 
 
 def pin_slot(pin):
-    """The picture slot a pin names; None for a clip out of the source video."""
-    return None if pin["what"] == "source" else int(pin["what"].split()[-1])
+    """The picture slot a pin names; None for a clip out of the source video or a sound."""
+    return int(pin["what"].split()[-1]) if pin["what"].startswith("picture") else None
 
 
 def pin_words(pin):
@@ -231,6 +239,8 @@ def pin_words(pin):
     if what == "source":
         s, n = pin.get("start", 0), pin.get("frames")
         what = "the source video" + (f" from its frame {s}" if s else "") + (f", {n} frame{'s' if n != 1 else ''}" if n else "")
+    if what.startswith("audio"):
+        return ("ref_audio_2" if what.endswith("2") else "ref_audio") + " from " + (f"the {w} frame" if isinstance(w, str) else f"frame {w}")
     return f"{what} at " + (f"{w} frame" if isinstance(w, str) else f"frame {w}")
 
 

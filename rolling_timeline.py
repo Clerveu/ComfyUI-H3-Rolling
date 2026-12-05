@@ -182,12 +182,13 @@ def keystone_clash(pieces, keystone, runup):
         return
     for i, p in enumerate(pieces):
         g = p.get("gi", i)
-        if g % 2 == 0 and g > 0 and p["fpins"] and p["fpins"][0]["frame"] == 0:
-            raise ValueError(f"shot {g // 2 + 1}: {p['fpins'][0]['words']} is where the keystone goes when there is no "
+        seen = [x for x in p["fpins"] if "aud" not in x]  # a pinned sound takes no picture's frame
+        if g % 2 == 0 and g > 0 and seen and seen[0]["frame"] == 0:
+            raise ValueError(f"shot {g // 2 + 1}: {seen[0]['words']} is where the keystone goes when there is no "
                              "run-up; turn one of them off")
 
 
-def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None):
+def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None, wired=(False, False)):
     """Pins: a picture locked onto one frame of a shot, or a clip out of the source video locked onto a run of
     its frames (H3's keyframe guide, Comfy's Add Guide node).
 
@@ -196,7 +197,9 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None):
     loaded: the picture slot numbers (1-9) with a picture plugged in.
     hold: the run's (hold, drop) for bridges that don't set their own. A bridge with a drop draws the last
     `drop` frames of the shot before it itself, so a pin there would be rendered and never shown: refused.
-    sv: the source video as read_source gives it (None: none is wired).
+    sv: the source video as read_source gives it (None: none is wired). wired: is a sound wired into ref_audio,
+    into ref_audio_2. A pin can name one ("audio", "audio 2"): that sound, from its start, is pinned from the
+    pin's frame on (Add Guide's audio). It has "slot" None and "aud": 0 or 1, and takes no picture's frame.
 
     Sets p["fpins"] on every piece: [{"slot", "frame", "ref", "words"}] in frame order, "frame" counted in the
     shot as shown (0 = its first frame). A clip has "slot" None and "clip": (its first frame in the source video,
@@ -220,8 +223,23 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None):
             own = [x for x in storyboard.read_pins(p.get("pins")) if x["on"]]
         except ValueError as e:
             raise ValueError(f"{nm}: {e}")
+        heard = {}
         for g in extra.get(i // 2, []) + own:
             slot, w, n, clip = storyboard.pin_slot(g), g["where"], 1, None
+            if g["what"].startswith("audio"):  # a wired sound, from this frame on
+                k = int(g["what"].endswith("2"))
+                name = ("ref_audio", "ref_audio_2")[k]
+                if not wired[k]:
+                    raise ValueError(f"{nm}: {storyboard.pin_words(g)}: no sound is wired into {name}")
+                f = 0 if w == "first" else ln - 1 if w == "last" else w if w >= 0 else ln + w
+                if not 0 <= f < ln:
+                    raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the shot is {ln} frames, 0 to {ln - 1}")
+                if f in heard:
+                    raise ValueError(f"{nm}: {heard[f]} and {name} are both pinned from frame {f}; one sound starts at a frame")
+                heard[f] = name
+                p["fpins"].append({"slot": None, "frame": f, "ref": True, "aud": k,
+                                   "words": f"{name} from " + ("the first frame" if f == 0 else f"frame {f}") + " on"})
+                continue
             if slot is None:  # a clip out of the source video
                 if sv is None:
                     raise ValueError(f"{nm}: {storyboard.pin_words(g)}: nothing is plugged into source_video")
@@ -784,8 +802,9 @@ def sound_words(text, roles, has_video, auds, video, ended, where, voices=0):
     return re.sub(r"<Audio (\d+)>", sub, text)
 
 
-def sound_lines(roles, has, has_video, sound=True, sv=None):
-    """The plan's words for the sound settings, one phrase each. sv: the source video, settled (set_source)."""
+def sound_lines(roles, has, has_video, sound=True, sv=None, pinned=()):
+    """The plan's words for the sound settings, one phrase each. sv: the source video, settled (set_source).
+    pinned: the sounds (0, 1) a pin names."""
     full = sound_order(roles, has_video)
     out = []
     for k, r in enumerate(roles):
@@ -802,8 +821,10 @@ def sound_lines(roles, has, has_video, sound=True, sv=None):
                 "source = off, so it isn't used" if sv is None or not sv["on"] else
                 "held under the edit from the first frame" if sv["mode"] == "edit" else
                 "pinned with each clip of the source video, from the clip's first frame"))
-        elif has[k]:
+        elif has[k] and k not in pinned:
             out.append(f"the sound wired into {name} isn't used")
+        if has[k] and k in pinned:
+            out.append(f"{name} is pinned from a frame on (see the pins)")
     if not sound:
         out.append("sound off: the pieces are the same, and the file has no sound")
     return out
@@ -921,7 +942,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     # the sound that is held from the first frame: a copied one, or under an edit the source video's own
     hk = cp if cp is not None else clip_k if edit else None
     copied = sounds[hk] if hk is not None else None
-    pin_lines = plan_pins(pieces, frame_pins, slot_at, sv=sv)
+    pin_lines = plan_pins(pieces, frame_pins, slot_at, sv=sv, wired=[x is not None for x in sounds])
     for i, p in enumerate(pieces):
         if i % 2:
             need, why = 2 * p["hold"] + p["drop"] + 5, f"holds {p['hold']} frames at each end" + (
@@ -1020,6 +1041,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         ended = copied is not None and p["snd"] is None
         p["auds"] = [k for k in p["auds"] if roles[k] in ("reference", "copy") and not (k == cp and ended)]
         for g in p["fpins"]:
+            if "aud" in g:  # a wired sound from this frame on: as much of it as the shot has left
+                g["snd"] = fitted(sounds[g["aud"]], 0, p["render"] - p["lead"] - g["frame"])
+                if g["snd"] is None:
+                    raise ValueError(f"{name(i)}: {g['words']}: that sound is under {SOUND_MIN:g} seconds long")
+                continue
             if g.get("clip"):  # a clip of the source video, and its stretch of that video's sound when one is wired
                 g["snd"] = fitted(sounds[clip_k], *g["clip"]) if clip_k is not None and not edit else None
                 continue
@@ -1117,7 +1143,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                + (", and the rest is put back from the source's own frames" if sv["paste"] else ", and the rest is held, not put back")
                if edit else f" | carries on from the source video: its last {sv['tail']} frames are pinned from shot 1's first frame"
                if sv["mode"] == "continue" else "")
-            + "".join(" | " + x for x in sound_lines(roles, [x is not None for x in sounds], ref_video is not None, sound, sv))
+            + "".join(" | " + x for x in sound_lines(roles, [x is not None for x in sounds], ref_video is not None, sound, sv,
+                                                     {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}))
             + (f" | upscale to {upscale_megapixels} MP with {up_model}, {upscale_steps} steps @ {upscale_denoise}"
                if upscaler else "") + "\n" + "\n".join(([f"  {solo_line}"] if solo_line else []) + rows
                                                        + ["  " + x for x in pin_lines] + ["  note: " + n for n in notes]))
@@ -1197,7 +1224,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if src is not None and p["video"]:  # the stretch is the video's, already above
             lo += ["source", aud_ids[src]]
         if p["fpins"]:  # which frame of the render, and the picture itself; the size is in `common`
-            lo += ["pins", [[p["lead"] + g["frame"], pic_ids[g["pic"]]] if not g.get("clip") else
+            lo += ["pins", [[p["lead"] + g["frame"], "sound", aud_ids[g["aud"]]] if "aud" in g else
+                            [p["lead"] + g["frame"], pic_ids[g["pic"]]] if not g.get("clip") else
                             [p["lead"] + g["frame"], "clip", g["cid"], [aud_ids[clip_k], g["clip"][0]] if g["snd"] is not None else None]
                             for g in p["fpins"]]]
         if edit:  # the stretch and its mask, and how the mask is shaped. The size is in `common`; paste comes after decoding
@@ -1297,7 +1325,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         if p["fpins"]:
             from comfy_extras.nodes_minimax_h3 import MiniMaxH3AddGuide
         for g in p["fpins"]:
-            if g.get("clip"):  # a clip of the source video; with its own stretch of sound when that is wired
+            if "aud" in g:  # a sound alone
+                kw = {"audio": g["snd"], "audio_vae": audio_vae}
+            elif g.get("clip"):  # a clip of the source video; with its own stretch of sound when that is wired
                 kw = {"image": source_video[g["clip"][0]:g["clip"][0] + g["clip"][1]]}
                 if g["snd"] is not None:
                     kw.update(audio=g["snd"], audio_vae=audio_vae)
@@ -1778,7 +1808,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         report.update({"audio": audio, "audio_2": audio_2, "sound": bool(sound), "source": source_words(sv), "frames": F, "width": st["sink"].W, "height": st["sink"].H, "path": st["sink"].path, "used": used,
                        "pieces": [{"name": name(i), "kind": p["kind"], "start": starts[i], "frames": p["frames"],
                                    "hold": p.get("hold"),
-                                   "pins": [{"frame": g["frame"], "picture": g["slot"]} if not g.get("clip") else
+                                   "pins": [{"frame": g["frame"], "sound": ("ref_audio", "ref_audio_2")[g["aud"]]} if "aud" in g else
+                                            {"frame": g["frame"], "picture": g["slot"]} if not g.get("clip") else
                                             {"frame": g["frame"], "source": list(g["clip"])} for g in p["fpins"]]}
                                   for i, p in enumerate(pieces)]})
     return frames_out, final_audio, plan
