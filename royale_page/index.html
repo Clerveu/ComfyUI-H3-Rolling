@@ -553,7 +553,7 @@ function flat(s) {
   for (const [k, v] of Object.entries(s || {})) {
     if (k === "loras") (v || []).forEach((l, i) => { const on = l.on && l.file && l.file !== "none";
       o[`lora ${i + 1}`] = on ? l.file.replace(/\.safetensors$/, "") : "none"; o[`lora ${i + 1} strength`] = on ? l.strength : "off";
-      o[`lora ${i + 1} audio`] = on ? (l.audio ?? s.lora_audio ?? 1) : "off"; });
+      o[`lora ${i + 1} audio`] = on ? (l.sound ?? l.audio ?? 1) : "off"; });
     else if (k === "refmods") (v || []).forEach((r) => { for (const c of ["look", "voice"]) if (r[c] != null) o[`${r.name} ${c}`] = r[c]; });
     else if (k === "slots") { for (const [a, w] of Object.entries(v || {})) o[`{${a}}`] = w; }
     else if (k === "seeds" || k === "exact" || k === "width" || k === "height" || k === "lora_audio") continue;

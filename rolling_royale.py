@@ -984,7 +984,7 @@ def diff_lines(S, base):
     for a, b in zip(S["loras"], base["loras"]):
         if a["on"] and a["file"] not in ("", "none") and float(a.get("sound", 1.0)) != (
                 float(b.get("sound", 1.0)) if b["on"] and b["file"] == a["file"] else 1.0):
-            out.append(f"{os.path.splitext(os.path.basename(a['file']))[0]} sound {float(a.get('audio', 1.0)):g}")
+            out.append(f"{os.path.splitext(os.path.basename(a['file']))[0]} sound {float(a.get('sound', 1.0)):g}")
         if a["on"] and a["file"] not in ("", "none"):
             same = b["on"] and b["file"] == a["file"]
             nm = os.path.splitext(os.path.basename(a["file"]))[0]
