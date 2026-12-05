@@ -13,7 +13,7 @@ Signed 12-04-2026. Sections 1, 2, 3 and 5 were decided with the person who uses 
 ```
 two fixed columns         each section has a side and stays on it; a column only gets longer
 left: "Every render"      name, model, model kind, LoRAs, seed / Size and length / Sampling / Upscale / Reference pictures / For review
-right                     What to compare (arms, seeds_per_arm, mode) / Pins / Audio / Source video / Long scenes / The place
+right                     What to compare (arms, seeds_per_arm, mode) / Pins / Audio / Source video (with the structure lock) / Long scenes / The place
 order rule                what every render uses comes first; what authors this one clip comes after
 arrows                    the node's own chevrons and steppers, never the browser's
 ```
@@ -121,6 +121,7 @@ audio 2                                                          NEW   off | cop
 sound                                                            NEW   on | off: whether the file gets sound. Changes no piece
 pin hold                                                         NEW   0 to 1: how clean H3 is shown pinned AND reference pictures (0.999)
 pin hold sound                                                   NEW   0 to 1: the same for pinned and reference sounds (1)
+lock                                                             NEW   off | on, then strength / start / end, and for a drawn lock track / grow / people
 a ... z                                                          a slot's words
 ```
 
@@ -234,6 +235,39 @@ an edit's length          no longer than the source video (refused in the plan, 
 paste                     after decoding, everything outside the mask is the source's own frames again. On unless "no paste". Changes no piece
 keystone                  left off in an edit (every shot is already held to the source)
 ```
+**The structure lock** (built in 3f: `control_video`, and the setting `lock`)
+```
+what it is                Comfy's Apply MiniMax H3 Fun ControlNet: a model patch shown a control video (edges, a pose, depth).
+                          The control video steers the take; the prompt and the references draw it
+control_video             a socket: frames made anywhere. Wired = the lock is on at strength 1 unless lock = off
+lock = on, none wired     the node draws the control video from the source video (the old Ref2VA node's lock): SAM3 tracks who is
+                          being replaced, the rest of the frame becomes a Canny edge drawing, the tracked person's grown
+                          silhouette is blanked out of it. Needs source_video; a reference video alone is refused
+both                      a wired control video is the one used, and nothing is drawn. track / grow / people said with one
+                          wired is refused in the plan
+lock = ...                one setting with words, like source: off | on, then any of
+    strength 0.8          the control net's own strength (0 to 10; 1; 0 is off)
+    start 0.1, end 0.7    its own start_percent / end_percent. They are the control net's, so they live here and not with the dials
+    track "woman in red"  a drawn lock: who SAM3 tracks (person)
+    grow 40, people 2     a drawn lock: slack around them in source pixels; how many matches are kept
+as JSON                   {"mode": "on", "strength": 0.8, "track": "woman in red"}
+along the take            the control video runs along the timeline from frame 0, a later shot's run-up included, as an edit's
+                          source does. Every piece is sampled on its own patched copy of the model with its own stretch.
+                          Past the control video's end its last frame is held (a plan note)
+its size                  Comfy's node fits the stretch to the latent it is asked about (resized, cropped about the centre),
+                          so the upscale pass is steered by the same stretch at its own size
+the preview               a drawn lock is drawn once per run for the arms that share it, before the first take, and in a
+                          plan only run too. Its preview (tracked person in red | the drawing; flagged frames bordered) and
+                          the tracking's check list go in the plan; copies are in the run folder, manifest `lock_previews`.
+                          The Timeline node writes it to output/h3_rolling
+works with                source = edit / continue / pins, model kind = image, the keystone, bridges, copy
+refused                   upscaler = tiled under a lock (each tile would be shown the whole control video)
+an arm                    lock = off | strength 0.5 | 1 | track "man" grow 80
+fingerprint               per piece: ["control", the patch file, the id of the piece's own stretch of control frames, strength,
+                          start, end]. A drawn control video is named by its frames, so track / grow / people are in it
+manifest                  settings.lock (the words as said; "" when nothing was); lock_previews[] at the top
+```
+
 `audio = source` with a source video wired means that video's own soundtrack (with only a reference video wired it is that one's, as before). It goes where the source video goes: pinned with each clip of it, from the clip's first frame; held under an edit the way a copied sound is, without being an `<Audio n>`. It is never a reference, so it takes no tag.
 
 **Which `<Audio n>` a sound is**
@@ -263,6 +297,7 @@ v                2
 name             "Shift sweep, kitchen"       from the node's name box; the page can rename
 privacy          "everything" | "no words"
 finished         epoch seconds, or null while running
+lock_previews    ["lock_preview_1.mp4"]       only when a lock was drawn from the source video
 notes            a line about the whole run, typed on the page
 arms[].takes[]:
   still          "arm00_seed1.jpg"            made on the server when the take finishes
@@ -270,7 +305,7 @@ arms[].takes[]:
   pieces[]       + "sent": what this piece was sent (words, pictures, what was locked)   only when words are kept
 settings:
   loras          [{file, on, strength, picture, sound, words, blocks, live}]   any length (the sound number's key is `audio` until Phase 4's rows)
-  audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, model_kind, encoder
+  audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, lock, model_kind, encoder
   model_kind       "reference" | "image" (one name for the node's box, the arm and the manifest; this list said `family` before 3d)
   source           the setting as words ("continue 22", "edit grow 24"); "" when nothing was said
   pieces[].pins[]  {frame, picture} for a picture, {frame, source: [first frame in the source video, frames]} for a clip, {frame, sound: "ref_audio"} for a sound

@@ -129,6 +129,23 @@ source = off | pins | continue 22 | edit
     an edit's size            the source video's shape at the node's megapixels. An edit can't be longer than its source
     its sound                 wire it into ref_audio, audio = source: pinned with each clip; held under an edit
 
+lock = off | on | strength 0.6 | strength 1 start 0 end 0.6
+    the structure lock: Comfy's H3 Fun ControlNet. A control video steers the take; the prompt and references draw it
+    a control video wired     (control_video: edges, a pose, depth, made by any node) on unless lock = off
+    none wired, lock = on     the node draws one from the source video: an edge drawing of it with one person tracked and blanked out,
+                              so the scene, framing and camera follow the source and the person is drawn freely
+    strength 0.8              how hard it steers (1 if not said; 0 is off)
+    start 0.1 / end 0.7       which part of the steps it is on for (0 = the first step, 1 = the last)
+    track "woman in red"      a drawn lock: who is tracked, in plain words (person if not said)
+    grow 40 / people 2        a drawn lock: pixels of slack around them; how many matches are kept
+    along the take            the control video runs from the take's first frame; every piece gets its own stretch. Shorter than the
+                              take: its last frame is held. Another shape: resized and cropped about the centre
+    the preview               a drawn lock writes one before anything renders (plan only too): the tracked person in red beside
+                              the drawing, and a list of spots worth a look. A copy is in the run's folder
+    needs                     the Fun ControlNet Union patch in models/model_patches; a drawn lock also SAM3 (sam3.1_multiplex_fp16) in checkpoints
+    not with                  upscaler = tiled
+    on the node               no box yet (API: lock, and the control_video socket)
+
 pin 1 = off | on | first frame | last frame | frame 48
     pins are set on the node (JSON for now); an arm switches one off or moves it
 pin hold = 0.9 | 0.999
