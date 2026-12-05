@@ -905,7 +905,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             # what the source video is for in this arm; continue puts its clip on shot 1 as a pin
             sv = rolling_timeline.set_source(pieces, tl_pins, rolling_timeline.read_source(S["source"], source_video, source_mask),
                                              source_mask is not None)
-            a["source"] = rolling_timeline.source_words(sv)
+            a["source"], a["sv"] = rolling_timeline.source_words(sv), sv
             a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded, sv=sv)
             edit = sv is not None and sv["mode"] == "edit"
             if edit and bool(lab.get("keystone", S["keystone"])):
@@ -954,13 +954,14 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         plan += f"\n  source video ({source_video.shape[0]} frames): " + "; ".join(
             ("baseline" if a["n"] == 0 else f"arm {a['n']}") + f" {a['source'] or 'off'}"
             for a in arms if a["n"] == 0 or (not a["control"] and a["source"] != arms[0]["source"]))
-    said = rolling_timeline.sound_lines(roles_of(base), wired, ref_video is not None, base["sound"])
+    said = rolling_timeline.sound_lines(roles_of(base), wired, ref_video is not None, base["sound"], arms[0]["sv"])
     if said:
         plan += "\n  sound (baseline): " + "; ".join(said)
     for a in arms[1:]:  # an arm that changes what a sound is for: its own tags, since they can move
-        if not a["control"] and (a["S"]["audio"], a["S"]["audio_2"]) != (base["audio"], base["audio_2"]):
+        if not a["control"] and ((a["S"]["audio"], a["S"]["audio_2"]) != (base["audio"], base["audio_2"]) or (
+                "clip" in roles_of(a["S"]) and a["source"] != arms[0]["source"])):  # the source video's sound goes where it goes
             plan += f"\n  sound (arm {a['n']}): " + ("; ".join(rolling_timeline.sound_lines(
-                roles_of(a["S"]), wired, ref_video is not None, a["S"]["sound"])) or "H3 makes it")
+                roles_of(a["S"]), wired, ref_video is not None, a["S"]["sound"], a["sv"])) or "H3 makes it")
     if slots:
         plan += "\n  slots: " + "; ".join(f"{{{s}}} = {v or '(empty)'}" for s, v in sorted(slots.items()))
     if place_on:
