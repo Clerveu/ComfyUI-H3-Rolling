@@ -323,6 +323,28 @@ function makeWords(node, o) {
     pa.querySelector("textarea").value = W.prompt; sa.querySelector("textarea").value = W.storyboard; lay(); } };
 }
 
+// ---------------------------------------------------------------- the picture sockets grow as they are used
+// The node takes picture_1 to picture_9. Shown: every one up to the highest that is wired, and one free socket
+// after it. They are the last sockets in the list, so one more only makes the node longer at its bottom.
+const PIC = /^picture_(\d)$/;
+function syncPictures(node) {
+  if (!node.inputs || node.h3syncing) return;
+  node.h3syncing = true;
+  try {
+    const pics = () => node.inputs.map((inp, i) => ({ i, n: +(inp.name.match(PIC) || [])[1], wired: inp.link != null })).filter((p) => p.n);
+    const want = Math.min(9, Math.max(0, ...pics().filter((p) => p.wired).map((p) => p.n)) + 1);
+    for (const p of pics().sort((a, b) => b.i - a.i)) if (p.n > want && !p.wired) node.removeInput(p.i);
+    const have = new Set(pics().map((p) => p.n));
+    for (let n = 1; n <= want; n++) if (!have.has(n)) node.addInput(`picture_${n}`, "IMAGE", { shape: 7, tooltip: `image ${n} in the storyboard, <Picture ${n}> in the prompt` });
+    node.graph?.setDirtyCanvas?.(true, true);
+  } finally { node.h3syncing = false; }
+}
+// in the Vue renderer the sockets and the panel are two blocks in a column: the panel goes first, the sockets under it
+function panelFirst(root) {
+  const grid = root.closest(".lg-node-widgets");
+  if (grid && grid.style.order !== "-1") grid.style.order = "-1";
+}
+
 app.registerExtension({
   name: "H3Royale.Node",
   getCustomWidgets() {
@@ -334,6 +356,7 @@ app.registerExtension({
           getMinHeight: () => Math.max(...[...p.root.children].map((c) => c.scrollHeight), 200) + 8,
         });
         w.afterQueued = p.afterQueued; node.h3royale = p;
+        new ResizeObserver(() => panelFirst(p.root)).observe(p.root);
         return { widget: w };
       },
       H3_ROYALE_WORDS(node, inputName, inputData) {
@@ -344,8 +367,14 @@ app.registerExtension({
       },
     };
   },
+  loadedGraphNode(node) { if ((node.comfyClass || node.type) === "H3RollingRoyale") requestAnimationFrame(() => syncPictures(node)); },
   nodeCreated(node) {
     const t = node.comfyClass || node.type;
+    if (t === "H3RollingRoyale") {
+      const was = node.onConnectionsChange;
+      node.onConnectionsChange = function () { const r = was?.apply(this, arguments); if (!this.h3syncing) requestAnimationFrame(() => syncPictures(this)); return r; };
+      requestAnimationFrame(() => syncPictures(node));
+    }
     if (t === "H3RollingRoyale") { node.size[0] = Math.max(node.size[0], 900); requestAnimationFrame(() => { try { const s = node.computeSize(); node.setSize([Math.max(node.size[0], 900), Math.max(node.size[1], s[1])]); } catch {} }); }
     if (t === "H3RoyaleWords") node.setSize?.([Math.max(node.size[0], 560), Math.max(node.size[1], 560)]);
   },

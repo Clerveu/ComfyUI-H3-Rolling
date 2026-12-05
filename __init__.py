@@ -348,11 +348,12 @@ _told = set()
 
 def _wires(optional=None):
     optional = optional if optional is not None else {}
-    for i in range(1, 10):
-        optional[f"picture_{i}"] = ("IMAGE", {"tooltip": f"image {i} in the storyboard, <Picture {i}> in the prompt"})
     for name, kind in (("ref_video", "IMAGE"), ("ref_audio", "AUDIO"), ("ref_audio_2", "AUDIO"), ("mods", "H3_REF_MODS"),
                        ("source_video", "IMAGE"), ("source_mask", "MASK"), ("control_video", "IMAGE")):
         optional[name] = (kind, {"tooltip": WIRE_TIPS[name]})
+    # the pictures come last: on the Royale node only the wired ones and one free socket are shown, and the list grows
+    for i in range(1, 10):
+        optional[f"picture_{i}"] = ("IMAGE", {"tooltip": f"image {i} in the storyboard, <Picture {i}> in the prompt"})
     return optional
 
 
