@@ -88,6 +88,7 @@ control                                  the baseline again, cache off
 ```
 setting                  also            gone
 model
+model kind                                                       NEW   reference | image      (also as values: ref2va, fl2va)
 steps
 sampler                                  sampler name
 scheduler
@@ -154,6 +155,26 @@ source = off                             this arm ignores the source video      
 source = continue 5                      or any of what `source` takes, below                        NEW
 ```
 
+**The model kind** (built in 3d: the setting `model_kind`)
+```
+model kind = reference    ref2va checkpoints. Every piece is built by Comfy's Reference to Video: the prompt points at pictures,
+                          a video and sounds by tag; pins go on through Add Guide. What nothing said means
+model kind = image        fl2va checkpoints: text to video and image to video. Every piece is built by Comfy's Image to Video
+    first / last frame    a picture pinned on the very first or very last frame a piece renders goes in as that node's own
+                          first_frame (stretched to the size) or last_frame (cropped to fit); the text encoder is shown both
+    a later shot          renders its run-up before the frames that are shown, so its first shown frame is not the render's
+                          first: a pin there goes on through Add Guide. Its last frame is the render's last
+    every other pin       another frame, a clip of the source video, a sound: through Add Guide, as for reference
+    no references         wired pictures that aren't pinned, the reference video, a sound that is a reference or that video's
+                          own, RefMods and {still} are left out. The plan lists them
+    a tag in the words    <Picture n>, <Video n> or <Audio n> is refused in the plan
+    works as for reference    audio = copy, the source video (pins, continue, edit), bridges, the keystone, the upscale pass
+not read off the model    the two families' checkpoints have the same weights by name and shape. When the model's file name
+                          says fl2va and the kind is reference (or the other way round) the plan has a note; nothing is changed
+an arm                    model kind = image | reference
+fingerprint               an image piece carries the kind and which pins went in as first / last. Reference pieces keep their names
+```
+
 **The source video** (built in 3c: `source_video`, `source_mask`, and the setting `source`)
 ```
 source = off              not used. Pins that name it are left out; a sound that belongs to it isn't used
@@ -204,7 +225,8 @@ arms[].takes[]:
   pieces[]       + "sent": what this piece was sent (words, pictures, what was locked)   only when words are kept
 settings:
   loras          [{file, on, strength, picture, sound, words, blocks}]   any length
-  audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, family, encoder
+  audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, model_kind, encoder
+  model_kind       "reference" | "image" (one name for the node's box, the arm and the manifest; this list said `family` before 3d)
   source           the setting as words ("continue 22", "edit grow 24"); "" when nothing was said
   pieces[].pins[]  {frame, picture} for a picture, {frame, source: [first frame in the source video, frames]} for a clip, {frame, sound: "ref_audio"} for a sound
   lab            whatever lab.json overrode, written down

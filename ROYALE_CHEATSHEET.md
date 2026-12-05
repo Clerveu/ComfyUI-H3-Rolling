@@ -84,6 +84,13 @@ sound = on | off
     whether the file gets sound. Off renders nothing new: the same pieces, no sound stream.
     audio = silent            still works: generate, sound off
 
+model kind = reference | image
+    which family of checkpoint the model is. It can't be read off the file; if not said, reference
+    reference    ref2va: the prompt points at pictures, a video and sounds by tag
+    image        fl2va: text to video and image to video. A picture pinned on the first or last frame is the first or last
+                 frame; other pins work as always. Reference pictures, the reference video, reference sounds and RefMods
+                 are left out (the plan lists them), and a <Picture 1> in the words is refused
+
 source = off | pins | continue 22 | edit
     what the video wired into source_video is for (ref_video is something else: a video the prompt points at)
     off                       not used, and neither are pins that name it or its sound

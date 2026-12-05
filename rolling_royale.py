@@ -981,7 +981,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     if said:
         plan += "\n  sound (baseline): " + "; ".join(said)
     for a in arms[1:]:  # an arm that changes what a sound is for: its own tags, since they can move
-        if not a["control"] and ((a["S"]["audio"], a["S"]["audio_2"], a["S"]["model_kind"]) != (base["audio"], base["audio_2"], base["model_kind"]) or (
+        if not a["control"] and ((a["S"]["audio"], a["S"]["audio_2"]) != (base["audio"], base["audio_2"]) or (
+                any(wired) and a["S"]["model_kind"] != base["model_kind"]) or (
                 "clip" in roles_of(a["S"]) and a["source"] != arms[0]["source"])):  # the source video's sound goes where it goes
             plan += f"\n  sound (arm {a['n']}): " + ("; ".join(rolling_timeline.sound_lines(
                 kroles(a["S"]), wired, ref_video is not None and a["S"]["model_kind"] != "image", a["S"]["sound"], a["sv"],
