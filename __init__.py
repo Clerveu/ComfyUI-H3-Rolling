@@ -427,10 +427,10 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   a = locked-off tripod shot | (empty)          what goes where {a} is in the prompt or storyboard
   refmod 1 look = 0.6 | 1.0                     a RefMod from the stack wired into mods (by place or name)
   shift = 6 | 12                                where the steps are spent (12 = H3's own); audio shift = 3 | 6
-  lora 2 audio = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); lora audio = 0 is every slot
+  lora 2 sound = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); loras sound = 0 is every slot
   audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
   sound = on | off                              whether the file gets sound (changes nothing that is rendered)
-  lora 2 picture = 0.5; lora 2 words = 0        how much of that LoRA reaches the picture rows / the text rows (1 = left alone)
+  lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. A LoRA with a side off 1 is added live in every arm
   lora 2 blocks = 0-24 | 25-49 | all            which of H3's 50 blocks that LoRA goes onto
   eta = 0 | 0.5; s noise = 0.8                  the sampler's own two numbers (er_sde: 1 and 1)
   pin hold = 0.9 | 0.999                        how clean H3 is shown pinned and reference pictures; pin hold sound for sounds
@@ -439,7 +439,7 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   control                                       the baseline again with the piece cache off
   # a note
 
-Settings: model, lora N (on / off / a strength), lora N strength, lora N file, lora N audio, lora audio, steps, sampler, scheduler,
+Settings: model, lora N (on / off / a strength), lora N strength, lora N file, lora N sound, loras sound, steps, sampler, scheduler,
 mp (megapixels), aspect (9:16), size (an exact 1024x576), shot seconds, bridge seconds, hold (5 / 22), upscale (on / off), upscale mp, upscale steps,
 upscale denoise, upscaler, pictures (match / max), keystone, same seed, attention, sparse attention, shift, audio shift, eta, s noise,
 pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, audio 2, sound, encoder (the text encoder file),
@@ -545,8 +545,10 @@ class H3RollingRoyale:
             required[f"lora_{i}_audio"] = ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": (
                 "How much of this LoRA reaches the sound. 1: left alone, picture and sound alike (what a turbo LoRA or a "
                 "sound LoRA wants). 0: it shapes the picture and stays off the sound, so a LoRA trained on clips with one "
-                "voice in them stops pulling every seed to that voice. In between: that fraction. Any slot below 1 adds "
-                "about 2 seconds a take and needs the H3 Modality LoRA Loader pack installed. An arm can say "
+                "voice in them stops pulling every seed to that voice. In between: that fraction. A LoRA with this off 1 "
+                "(here or in any arm) is added live in every arm of the run: its attention and MLP layers stay out of the "
+                "weights and each side's rows get their share as it renders, which on an int8 model is not the same picture "
+                "as the LoRA patched in. Needs the H3 Modality LoRA Loader pack installed. An arm can say "
                 f"lora {i} audio = 0 | 0.3 | 1, or lora audio = 0 for every slot.")})
         required.update({
             "steps": ("INT", {"default": 6, "min": 1, "max": 100}),
