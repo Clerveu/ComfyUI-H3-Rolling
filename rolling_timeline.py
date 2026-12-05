@@ -11,7 +11,7 @@ choice of the loaded media, its own seed, and pictures pinned to its frames. Any
 comes from the run's defaults.
 
 In this file, in order: the timeline as data (parse_timeline; the storyboard box in storyboard.py writes one),
-pins (plan_pins), frame labels, the piece cache and what a fingerprint holds, what each wired sound is for and whether the file gets sound,
+pins (plan_pins), the source video (read_source, set_source), frame labels, the piece cache and what a fingerprint holds, what each wired sound is for and whether the file gets sound,
 run_timeline itself, and place_frame (a picture of a place drawn by H3).
 """
 import json
@@ -488,7 +488,10 @@ def draw_label(arr, n, pieces, starts):
 #                   and where its stretch starts, the reference sound, the still's source render
 #   when used       RefMods and their strengths; cond_tag (what the caller knows that the objects don't show: the
 #                   RefMod picture count, a trimmed LoRA's sound share); audio copy / source and the sound's
-#                   stretch; pins (frame and picture)
+#                   stretch; pins (frame and picture; for a clip of the source video its frames themselves, and
+#                   its sound and where the stretch starts); an edit (the piece's own stretch of the source video
+#                   and of the mask, grow, feather, invert; a held source sound counts as a copied one). Paste and
+#                   the source setting's name are not in it: paste happens after decoding
 #   a bridge        how it holds (mask / keyframe, hold, drop), both neighbours' fingerprints, the next shot's run-up
 #   a later shot    the keystone's source, when the keystone is on
 #   second stage    the first stage's fingerprint, the upscaler model, size and sigmas, its seed, and the
