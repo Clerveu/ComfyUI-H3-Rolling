@@ -51,7 +51,10 @@ be, and every later piece gets the still there and is never handed picture_2.
 """
 import re
 
-FPS = 24
+try:
+    from .royale_fields import FPS
+except ImportError:  # read on its own, outside the pack
+    from royale_fields import FPS
 MIN_LEN = 22
 # 'take N' on a piece: the seed it would have had (the run's seed + its place) + TAKE_STEP x (N - 1). A Royale run's
 # own takes are 1000 apart, so a step of 1000 made 'take 2' in the first take the very piece the second take

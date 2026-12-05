@@ -23,7 +23,7 @@ import time
 import numpy as np
 import torch
 
-from . import rolling_refmods
+from . import rolling_refmods, royale_config
 from .rolling_core import FPS, FrameSink, _lab, _mark, _stream_path, _T, align, video_latent_t
 
 PIN = 5       # frames a bridge shares with the shot on each side (one 1-frame latent + one 4-frame latent)
@@ -430,7 +430,7 @@ def read_upscaler(value):
     return v
 
 
-def pick_upscaler(kind):
+def pick_upscaler(kind, file=None):
     """-> (the pack's upscaler node, the model file) for upscaler = 3d | 2d | tiled. The file has to be of the
     node's own build: a 3D file through the 2D node (or the other way round) loads without a word and gives noise
     (seen 12-04, in Comfy's own graph too). So it goes by the file's name: 2d needs one that says 2d, 3d and tiled
@@ -443,6 +443,11 @@ def pick_upscaler(kind):
     if node is None:
         raise ValueError("the upscale pass needs the Minimax H3 Latent Upscaler node pack")
     names = [m for m in sys.modules[node.__module__].scan_models() if not m.startswith("(")]
+    if file not in (None, "", "auto"):  # the file picked on the node
+        if file not in names:
+            raise ValueError(f"upscale model {file} isn't in models/latent_upscale_models"
+                             + (f" (there: {', '.join(names)})" if names else " (the folder is empty)"))
+        return node, file
     if two:
         got = next((m for m in names if "2d" in m.lower()), None)
     else:
@@ -991,9 +996,7 @@ def weights_id(obj):
 
 
 def _cache_dir():
-    d = os.path.join(os.path.dirname(__file__), "piece_cache")
-    os.makedirs(d, exist_ok=True)
-    return d
+    return royale_config.cache_dir("pieces")
 
 
 def cache_has(fp):
@@ -1010,8 +1013,9 @@ def cache_get(fp):
     return d["v"], d["a"]
 
 
-def cache_put(fp, v, a, budget=8 * 2**30):
+def cache_put(fp, v, a, budget=None):
     d = _cache_dir()
+    budget = float(royale_config.load()["cache_gb"]) * 2**30 if budget is None else budget
     tmp = os.path.join(d, fp + ".tmp")
     torch.save({"v": v.detach().cpu(), "a": a.detach().cpu()}, tmp)
     os.replace(tmp, os.path.join(d, fp + ".pt"))
@@ -1085,16 +1089,12 @@ def read_sound_setting(audio, sound=None):
     return read_audio(audio), on
 
 
-def node_sound(audio, sound, soundtrack, has_sound):
-    """The node's settings -> (what the first sound is for, does the file get sound). Until the node has its own
-    boxes for them, the old soundtrack box stands in: silent is sound off, and with nothing in `audio` a wired
-    sound is a reference. `audio` and `sound` (job / API inputs) win over the box."""
+def node_sound(audio, sound, has_sound):
+    """The node's settings -> (what the first sound is for, does the file get sound). With nothing said in
+    `audio`, a wired sound is a reference."""
     if audio in (None, ""):
         audio = "reference" if has_sound else "generate"
-    mode, on = read_sound_setting(audio, sound)
-    if sound in (None, "") and str(soundtrack).lower() == "silent":
-        on = False
-    return mode, on
+    return read_sound_setting(audio, sound)
 
 
 def sound_roles(audio, audio_2, has_1, has_2, has_video, has_source=False):
@@ -1235,7 +1235,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
                  model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
-                 control_video=None, lock=None):
+                 control_video=None, lock=None, upscale_model=None):
     # control_video, lock: a control video for Comfy's Fun ControlNet, and its setting. See "the structure lock" above.
     # eta, s_noise, pin_hold, pin_hold_sound, upscaler: see "the dials" above. None = nothing said.
     # model_kind: reference | image, which Comfy node builds every piece's conditioning. See "the model kind" above.
@@ -1505,7 +1505,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     upscaler, up_model, tiler = None, None, None
     if upscale_pass:
-        upscaler, up_model = pick_upscaler(up_kind)
+        upscaler, up_model = pick_upscaler(up_kind, upscale_model)
         check_tiled(up_kind, P, edit)
         if up_kind == "tiled":
             tiler = [nodes.NODE_CLASS_MAPPINGS.get(n) for n in ("MMH3SplitUpscale", "MMH3TemporalSplitParamsV10", "MMH3SpatialSplitParamsV10")]
@@ -2334,8 +2334,8 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
     except Exception as e:  # the same failure turns the piece cache off in run_timeline; here it means: draw it again
         print(f"{tag} place: couldn't fingerprint the inputs ({e}); drawing it fresh, and it won't be found again")
         key = _fp("place, not fingerprinted", time.time(), words, int(seed))
-    d = os.path.join(_cache_dir(), "places")
-    os.makedirs(d, exist_ok=True)
+    d = royale_config.cache_dir("places")
+    royale_config.trim_days(d, royale_config.load()["places_keep_days"])
     path = os.path.join(d, key + ".png")
     info = {"cached": os.path.exists(path), "seconds": None, "file": path}
     if not info["cached"]:

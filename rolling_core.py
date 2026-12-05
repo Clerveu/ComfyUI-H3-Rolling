@@ -23,7 +23,8 @@ import math
 import numpy as np
 import torch
 
-FPS = 24
+from . import royale_config
+from .royale_fields import FPS
 
 
 def align(n):
@@ -261,7 +262,7 @@ def transcribe(audio, language="en"):
     n = mono.shape[-1]
     pcm = (mono.clamp(-1, 1) * 32767).round().to(torch.int16).numpy().tobytes()
     key = hashlib.sha1(pcm + language.encode()).hexdigest()[:20]
-    d = os.path.join(os.path.dirname(__file__), "transcript_cache")
+    d = royale_config.cache_dir("transcripts")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, key + ".json")
     if os.path.exists(path):
@@ -715,10 +716,7 @@ def _build_control(frames, lock):
 
 
 def _mask_cache_dir():
-    import os
-    d = os.path.join(os.path.dirname(__file__), "mask_cache")
-    os.makedirs(d, exist_ok=True)
-    return d
+    return royale_config.cache_dir("masks")
 
 
 def _mask_key(clip, settings):
@@ -742,7 +740,7 @@ def _mask_cache_get(key, shape):
     return torch.from_numpy(a.astype(np.float32) / 255.0)
 
 
-def _mask_cache_put(key, m, budget=4 * 2**30):
+def _mask_cache_put(key, m, budget=None):
     """Masks compress to almost nothing (mostly flat 0/1). Oldest-used files go past `budget` bytes."""
     import os
     d = _mask_cache_dir()
@@ -750,6 +748,7 @@ def _mask_cache_put(key, m, budget=4 * 2**30):
     tmp = os.path.join(d, key + ".tmp.npz")
     np.savez_compressed(tmp, m=a)
     os.replace(tmp, os.path.join(d, key + ".npz"))
+    budget = float(royale_config.load()["mask_cache_gb"]) * 2**30 if budget is None else budget
     files = sorted((os.path.join(d, f) for f in os.listdir(d) if f.endswith(".npz")), key=os.path.getmtime)
     total = sum(os.path.getsize(f) for f in files)
     while files and total > budget:

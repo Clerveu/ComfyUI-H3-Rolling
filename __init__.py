@@ -19,7 +19,7 @@ import os
 import comfy.samplers
 import folder_paths
 
-from . import rolling_core, rolling_refmods, rolling_royale, rolling_timeline
+from . import rolling_core, rolling_refmods, rolling_royale, rolling_timeline, royale_config, royale_fields
 
 VIDEO_EXTS = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v")
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff")
@@ -292,145 +292,17 @@ The node then writes the subject_definitions and retention_analysis lines for ea
 
 KEYSTONE_TIP = ("Shot 1's first frame is locked into the hidden first frame of every later shot, so each shot starts from shot 1's place, framing and pose without another reference picture (roycho87's Geiru Keystone, here on shots rendered on their own). It keeps the place the same from shot to shot. Every later shot opens close to how shot 1 opened, so it suits a scene that stays in one spot; a scene that moves on gets pulled back. The locked frame is inside the run-up and is never shown.")
 
-BRIDGE_HOLDS = {
-    "5 frames": (5, 0),
-    "22 frames": (22, 17),
-}
-
-
-class H3RollingTimeline:
-    """A long H3 video from pictures and prompts, no source video. The video is a list of pieces: shots rendered
-    on their own, and bridges pinned between each pair of shots. Nothing is ever rendered from a bridge.
-    The storyboard box says what the pieces are; leave it empty and every piece gets the prompt as typed."""
-
-    CATEGORY = "MiniMax H3/rolling"
-    RETURN_TYPES = ("IMAGE", "AUDIO", "STRING")
-    RETURN_NAMES = ("frames", "audio", "plan")
-    FUNCTION = "run"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        optional = {
-            "sampler": ("SAMPLER", {"tooltip": "Not wired = er_sde"}),
-            "sigmas": ("SIGMAS", {"tooltip": "Not wired = 6 steps, beta"}),
-        }
-        for i in range(1, 10):
-            optional[f"picture_{i}"] = ("IMAGE", {"tooltip": f"image {i} in the storyboard, <Picture {i}> in the prompt"})
-        optional["ref_video"] = ("IMAGE", {"tooltip": "Reference video frames at 24 fps (2-15s): <Video 1> in the prompt."})
-        optional["ref_audio"] = ("AUDIO", {"tooltip": "Standalone reference audio: <Audio 1> in the prompt."})
-        optional["mods"] = ("H3_REF_MODS", {"tooltip": MODS_TIP})
-        optional["pins"] = ("STRING", {"forceInput": True, "tooltip": PINS_TIP})
-        optional["audio"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_TIP})
-        optional["ref_audio_2"] = ("AUDIO", {"tooltip": AUDIO_2_IN_TIP})
-        optional["audio_2"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_2_TIP})
-        optional["sound"] = ("STRING", {"forceInput": True, "tooltip": SOUND_TIP})
-        optional["source_video"] = ("IMAGE", {"tooltip": SOURCE_VIDEO_TIP})
-        optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
-        optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP})
-        optional["control_video"] = ("IMAGE", {"tooltip": CONTROL_VIDEO_TIP})
-        optional["lock"] = ("STRING", {"forceInput": True, "tooltip": LOCK_TIP})
-        optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP})
-        optional["eta"] = ("STRING", {"forceInput": True, "tooltip": ETA_TIP + " Only when no sampler is wired in."})
-        optional["s_noise"] = ("STRING", {"forceInput": True, "tooltip": S_NOISE_TIP + " Only when no sampler is wired in."})
-        optional["pin_hold"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_TIP})
-        optional["pin_hold_sound"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_SOUND_TIP})
-        optional["upscaler"] = ("STRING", {"forceInput": True, "tooltip": UPSCALER_TIP})
-        return {
-            "required": {
-                "model": ("MODEL",),
-                "clip": ("CLIP",),
-                "vae": ("VAE", {"tooltip": "Video VAE"}),
-                "audio_vae": ("VAE", {"tooltip": "Audio VAE"}),
-                "prompt": ("STRING", {"multiline": True, "default": "",
-                                      "tooltip": "Sent to H3 as typed, for every piece, with the pictures that piece has. Optional: {beat} marks where each storyboard piece's text goes."}),
-                "storyboard": ("STRING", {"multiline": True, "default": "", "tooltip": STORYBOARD_TIP}),
-                "shots": ("INT", {"default": 1, "min": 1, "max": 500,
-                                  "tooltip": "How many shots when the storyboard has no pieces in it (one bridge between each pair). Ignored otherwise."}),
-                "shot_seconds": ("FLOAT", {"default": 5.0, "min": 0.9, "max": 15.0, "step": 0.1,
-                                           "tooltip": "Length of a shot that doesn't give its own. Snapped to H3's 17k+5 frames."}),
-                "bridge_seconds": ("FLOAT", {"default": 5.0, "min": 0.9, "max": 15.0, "step": 0.25,
-                                             "tooltip": "Length of a bridge that doesn't give its own, including the 5 frames it shares with the shot on each side."}),
-                "width": ("INT", {"default": 864, "min": 256, "max": 2048, "step": 32}),
-                "height": ("INT", {"default": 480, "min": 256, "max": 2048, "step": 32}),
-                "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True,
-                                 "tooltip": "Shot N uses seed + N - 1; bridge N uses seed + 50000 + N - 1. 'take' and 'seed' in the storyboard change one piece."}),
-                "ref_image_size": (["match", "max"], {"default": "max"}),
-                "soundtrack": (["generated", "silent"], {"default": "generated"}),
-                "upscale_pass": ("BOOLEAN", {"default": False,
-                                             "tooltip": "Per piece: latent-upscale with the Minimax H3 3D upscaler, then a short polish pass. Pieces already rendered at preview size are reused."}),
-                "upscale_megapixels": ("FLOAT", {"default": 1.5, "min": 0.2, "max": 4.0, "step": 0.1}),
-                "upscale_steps": ("INT", {"default": 2, "min": 1, "max": 30}),
-                "upscale_denoise": ("FLOAT", {"default": 0.4, "min": 0.05, "max": 1.0, "step": 0.05}),
-                "frame_labels": ("BOOLEAN", {"default": False,
-                                             "tooltip": "Burn in which piece and which frame of it every frame is, plus the frame number and time. For review."}),
-                "bridge_hold": (list(BRIDGE_HOLDS), {"default": "5 frames",
-                                                     "tooltip": "How much of its two neighbours a bridge holds. 5 frames: the last 5 of the shot before and 5 of the shot after. Good for short storyboard transitions. 22 frames: 22 at each end, which gives H3 about a second of real motion to match, so pace carries across the join. The bridge starts 17 frames before the shot's end and draws that ending itself, because the end of a clip tends to go stiff. This is roycho87's Geiru Context 39 / drop_last 17 with Geiru Anchoring 39 / drop_first 17. With 22, shots and bridges need to be about 3 seconds or longer. One bridge can override this with 'hold 5' or 'hold 22' on its storyboard line."}),
-                "keystone": ("BOOLEAN", {"default": False, "tooltip": KEYSTONE_TIP}),
-            },
-            "optional": optional,
-        }
-
-    def run(self, model, clip, vae, audio_vae, prompt, storyboard="", shots=1, shot_seconds=5.0, bridge_seconds=5.0,
-            width=864, height=480, seed=0, ref_image_size="max", soundtrack="generated",
-            upscale_pass=False, upscale_megapixels=1.5, upscale_steps=2, upscale_denoise=0.4, frame_labels=False,
-            bridge_hold="5 frames", keystone=False, sampler=None, sigmas=None, ref_video=None, ref_audio=None,
-            mods=None, pins=None, audio=None, ref_audio_2=None, audio_2=None, sound=None,
-            source_video=None, source_mask=None, source=None, model_kind=None,
-            eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None, control_video=None, lock=None,
-            # not on the node any more; still honoured from an API graph or lab.json
-            timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask", **pictures):
-        from . import storyboard as storyboard_mod
-        importlib.reload(rolling_core)
-        importlib.reload(rolling_refmods)
-        importlib.reload(rolling_timeline)
-        importlib.reload(storyboard_mod)
-        mod_groups = rolling_refmods.groups(mods)
-        lab = rolling_core._lab()
-        steps, sampler_name, scheduler = (lab.get("steps", steps), lab.get("sampler_name", sampler_name),
-                                          lab.get("scheduler", scheduler))
-        box = (storyboard or "").strip() or (timeline or "").strip()
-        solo, notes = None, []
-        pins = storyboard_mod.read_pins(lab.get("pins", pins))
-        audio, sound = rolling_timeline.node_sound(audio, sound, soundtrack, ref_audio is not None)
-        roles = rolling_timeline.sound_roles(audio, audio_2, ref_audio is not None, ref_audio_2 is not None,
-                                             ref_video is not None, source_video is not None)
-        if box[:1] in ("[", "{"):  # a timeline as JSON, as before
-            tl = box
-        else:
-            loaded = [i for i in range(1, 10) if pictures.get(f"picture_{i}") is not None]
-            built = storyboard_mod.build(box, prompt, shots, seed, loaded, ref_video is not None,
-                                         rolling_timeline.sound_media(roles), beat, pins=pins)
-            tl, solo, notes, pins = {"pieces": built["pieces"]}, built["solo"], built["notes"], None
-            for k, p in enumerate(built["pieces"]):
-                print(f"[H3 Rolling Timeline] piece {k + 1} ({p['kind']}) is sent:\n{p['prompt']}\n")
-        if lab.get("sparse"):  # for a test: the Royale's own sparse attention step on the wired model (not in the cache name)
-            importlib.reload(rolling_royale)
-            model = rolling_royale.with_sparse(model, rolling_royale._sparse(lab["sparse"]))
-        return rolling_timeline.run_timeline(
-            model, clip, vae, audio_vae, tl, prompt, beat, round(shot_seconds * rolling_core.FPS),
-            round(bridge_seconds * rolling_core.FPS), width, height, steps, sampler_name, scheduler, seed,
-            ref_image_size, pin_mode=pin_mode, audio=audio, audio_2=audio_2, ref_audio_2=ref_audio_2, sound=sound,
-            upscale_pass=upscale_pass,
-            upscale_megapixels=upscale_megapixels, upscale_steps=upscale_steps, upscale_denoise=upscale_denoise,
-            frame_labels=frame_labels, pictures=[pictures.get(f"picture_{i}") for i in range(1, 10)],
-            ref_video=ref_video, ref_audio=ref_audio, sampler=sampler, sigmas=sigmas, solo=solo, extra_notes=notes,
-            hold=BRIDGE_HOLDS.get(bridge_hold, (5, 0)), keystone=keystone, frame_pins=pins,
-            source_video=source_video, source_mask=source_mask, source=source, model_kind=model_kind,
-            eta=eta, s_noise=s_noise, pin_hold=pin_hold, pin_hold_sound=pin_hold_sound, upscaler=upscaler,
-            control_video=control_video, lock=lock,
-            mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None)
-
-
 ARMS_TIP = """The node's own settings are the baseline. Each line here is one more arm and only says what is different.
 
   hold = 22
   lora 2 = on; lora 1 = off; steps = 8          several changes on one line:  ;
   lora 1 strength = 0.6 | 0.8 | 1.0             a sweep, one arm per value:  |
+  lora grain = 0.6                              a LoRA row by any part of its file name that only it has
   cross: steps = 4 | 6; lora 1 strength = 0.8 | 1.0     two sweeps, every combination
   a = locked-off tripod shot | (empty)          what goes where {a} is in the prompt or storyboard
   refmod 1 look = 0.6 | 1.0                     a RefMod from the stack wired into mods (by place or name)
   shift = 6 | 12                                where the steps are spent (12 = H3's own); audio shift = 3 | 6
-  lora 2 sound = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); loras sound = 0 is every slot
+  lora 2 sound = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); loras sound = 0 is every row
   audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
   sound = on | off                              whether the file gets sound (changes nothing that is rendered)
   lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. A LoRA with a side off 1 is added live in every arm
@@ -451,86 +323,176 @@ seeds, and any slot letter.
 
 {a: handheld, slight sway} in the prompt is a slot with the words the baseline uses. An arm that sets a slot runs on at least 3 seeds unless its line says seeds = N."""
 
-LORA_SLOTS = 4
-PINS_TIP = ("Pictures locked onto frames, as JSON, from an API graph (the node has no rows for it yet): "
-            "[{\"what\": \"picture 1\", \"where\": \"first\"}, {\"what\": \"picture 2\", \"where\": \"last\"}]. "
-            "where is first, last or a frame number (0 is the first frame, -1 the last). One picture per frame. "
-            "On a storyboard a frame number counts inside one shot: shot 1, unless \"shot\": 2 puts it on another; "
-            "first is shot 1's first frame and last is the video's last frame. \"ref\": false stops the pinned picture also being "
-            "handed over as a reference picture. what can also be source (a clip of the source video: add \"start\" "
-            "and \"frames\", and where is the frame its first frame lands on) or audio / audio 2 (the sound wired into "
-            "ref_audio / ref_audio_2, from its start, pinned from that frame on).")
-AUDIO_TIP = ("What the sound wired into ref_audio is for, from an API graph (the node has no box for it yet): "
-             "generate (H3 makes the sound; the wired sound isn't used), reference (it is an <Audio n> in the "
-             "prompt, a voice to imitate), source (it is a video's own soundtrack: the source video's when one is wired, and then it goes "
-             "where that video goes, pinned with each clip of it or held under an edit; with only a reference video "
-             "wired it is that one's, paired with it), "
-             "copy (it is the take's sound: held from the first frame, and the picture is drawn to fit it). "
-             "Not wired: a wired sound is a reference.")
-AUDIO_2_IN_TIP = ("A second sound, so a voice to imitate can ride beside a video's own sound or beside a sound "
-                  "that is copied. What it is for is audio_2. With both sounds as references, ref_audio is "
-                  "<Audio 1> and this one <Audio 2>; a reference video's own soundtrack always comes first.")
-AUDIO_2_TIP = ("What the sound wired into ref_audio_2 is for, from an API graph: off, reference, source or copy, "
-               "as for the first sound. Not wired: a wired second sound is a reference. Only one of the two "
-               "sounds can be copy, and only one source.")
-SOUND_TIP = ("on or off, from an API graph: whether the finished file gets sound. Off changes nothing that is "
-             "rendered: the same pieces, from the cache if they are there. Not wired: the soundtrack box decides.")
-SOURCE_VIDEO_TIP = ("A video the take is built on, as frames at 24 fps (ref_video is something else: a video the prompt "
-                    "points at). What it is for is `source`. Its own sound goes into ref_audio or ref_audio_2 with that "
-                    "sound's setting on source.")
-SOURCE_MASK_TIP = ("For an edit of the source video: white is the area that is made again, the rest is held. One mask "
-                   "per frame of the source video, or a single mask for the whole clip.")
-SOURCE_TIP = ("What the source video is for, from an API graph (the node has no box for it yet): off; pins (used only "
-              "where a pin names it: {\"what\": \"source\", \"start\": 10, \"frames\": 22, \"where\": 48} locks that "
-              "stretch of it onto a shot from frame 48); continue or continue 22 (the take carries on from it: its last "
-              "22 frames are pinned from the first frame; 5, 22, 39 ... work); edit (video to video: each piece starts "
-              "from its own stretch of it and the mask's white is made again; then: grow 16, feather 8, invert, no "
-              "paste). Not wired: edit when a mask is wired, else pins when a pin names it, else continue.")
-CONTROL_VIDEO_TIP = ("A control video for the structure lock (Comfy's H3 Fun ControlNet): edges, a pose or depth, made by any "
-                     "node. It runs along the take from its first frame and steers every piece with its own stretch, while "
-                     "the prompt and the references draw the picture. Needs the Fun ControlNet Union patch in models/model_patches.")
-LOCK_TIP = ("The structure lock, from an API graph (the node has no box for it yet): off, or on, then any of strength 0.8, "
-            "start 0.1, end 0.7. With a control video wired it is on unless this says off. With none wired, on draws one "
-            "from the source video: SAM3 tracks who is being replaced (track \"woman in red\"; person if not said), the rest "
-            "of the frame becomes an edge drawing and the tracked person is blanked out of it (grow 40, people 2), so the "
-            "scene, framing and camera follow the source and the person is drawn freely. A preview is written.")
-KIND_TIP = ("Which family of H3 checkpoint the model is, from an API graph (the node has no box for it yet): reference "
-            "(ref2va checkpoints: the prompt points at pictures, a video and sounds, through Comfy's Reference to Video) "
-            "or image (fl2va checkpoints: text to video and image to video, through Comfy's Image to Video). With image, "
-            "a picture pinned on the first or last frame goes in as that node's first or last frame, other pins go on "
-            "through Add Guide, and reference pictures, the reference video, reference sounds and RefMods are left out "
-            "(the plan says which). It can't be read off the model file. Not wired: reference.")
-ETA_TIP = ("The sampler's eta, from an API graph (the node has no box for it yet). On er_sde it is Comfy's ER-SDE "
-           "sampler node's: how much fresh noise each step adds, 1 is its own, 0 makes it a plain ODE. On another "
-           "sampler it is that sampler's own eta; a sampler without one is refused. Not wired: the sampler's own.")
-S_NOISE_TIP = ("The sampler's s_noise (how strong the noise it adds is; 1 is its own), from an API graph. A sampler "
-               "without one is refused. Not wired: the sampler's own.")
-PIN_HOLD_TIP = ("How clean H3 is shown the pictures it is handed, 0 to 1, from an API graph: 0.999 is H3's own; lower "
-                "mixes that much noise in, so they hold less hard. H3 has one number for every picture in the "
-                "conditioning, so it covers pinned pictures and clips and reference pictures and videos alike. Frames "
-                "held by a mask (a bridge's shared frames, the keystone, an edit) aren't touched.")
-PIN_HOLD_SOUND_TIP = ("The same for sounds, 0 to 1, from an API graph: 1 is H3's own. It covers a pinned sound and "
-                      "reference sounds. A copied sound is held by a mask and isn't touched.")
-UPSCALER_TIP = ("What the upscale pass runs, from an API graph: 3d (the 3D latent upscaler, then the polish steps on "
-                "the whole piece; what not wired means), 2d (the pack's 2D upscaler, then the same polish), or tiled "
-                "(the 3D upscaler, then the pack's Split Upscale does the polish in 512 px tiles, for sizes the card "
-                "can't polish whole; a single shot only, and not an edit).")
-SPARSE_TIP = ("Comfy's Model Sparse Attention on the model, from an API graph: off, on (sol-attn 1.3), sol-attn 1.3, "
-              "sla 10 or vsa 10; then any of start 0.2, end 1, sink exact_kv, dense 0,1,47-49, extra 256, min 12288. "
-              "Faster on long pieces; sla and vsa want weights trained for them. An arm can say sparse attention = sla 10.")
-PLACE_TIP = ("H3 draws the place itself. Before any take, the node renders one 3-second clip from place_prompt alone, with "
-             "the baseline's model and settings and the scene's pictures and RefMods attached, and puts its middle frame "
-             "in the first free picture slot for every take of every arm. Write {place} in the prompt or storyboard where "
-             "that picture's tag goes, e.g. <Subject 2> is the den in {place}. The picture is saved in the run folder and "
-             "shown on the page.")
-MODS_TIP = ("RefMods from a Fantastic H3 RefMod Stack. In the prompt they come after the media: a look made from several "
-            "pictures is the next <Video n>, a voice the next <Audio n>; the report lists the exact tags.")
+BRIDGE_HOLDS = royale_fields.BRIDGE_HOLDS
+WIRE_TIPS = {
+    "ref_video": "Reference video frames at 24 fps (2-15s): <Video 1> in the prompt.",
+    "ref_audio": "A sound: a voice to imitate (<Audio 1> in the prompt), the take's own sound, or a video's soundtrack. What it is for is `audio`.",
+    "ref_audio_2": ("A second sound, so a voice to imitate can ride beside a video's own sound or beside a sound that is "
+                    "copied. What it is for is `audio 2`. With both as references, ref_audio is <Audio 1> and this one "
+                    "<Audio 2>; a reference video's own soundtrack always comes first."),
+    "mods": ("RefMods from a Fantastic H3 RefMod Stack. In the prompt they come after the media: a look made from several "
+             "pictures is the next <Video n>, a voice the next <Audio n>; the report lists the exact tags."),
+    "source_video": ("A video the take is built on, as frames at 24 fps (ref_video is something else: a video the prompt "
+                     "points at). What it is for is `source video`. Its own sound goes into ref_audio or ref_audio_2 with "
+                     "that sound set to source."),
+    "source_mask": ("For an edit of the source video: white is the area that is made again, the rest is held. One mask "
+                    "per frame of the source video, or a single mask for the whole clip."),
+    "control_video": ("A control video for the structure lock (Comfy's H3 Fun ControlNet): edges, a pose or depth, made by "
+                      "any node. It runs along the take from its first frame and steers every piece with its own stretch."),
+}
+_told = set()
+
+
+def _wires(optional=None):
+    optional = optional if optional is not None else {}
+    for i in range(1, 10):
+        optional[f"picture_{i}"] = ("IMAGE", {"tooltip": f"image {i} in the storyboard, <Picture {i}> in the prompt"})
+    for name, kind in (("ref_video", "IMAGE"), ("ref_audio", "AUDIO"), ("ref_audio_2", "AUDIO"), ("mods", "H3_REF_MODS"),
+                       ("source_video", "IMAGE"), ("source_mask", "MASK"), ("control_video", "IMAGE")):
+        optional[name] = (kind, {"tooltip": WIRE_TIPS[name]})
+    return optional
+
+
+def _packs():
+    """Which of the other packs are here: {"fantastic", "modality", "upscaler"} and the upscaler's model files.
+    The Fantastic pack is required (the shipped workflow is built on it); the other two switch extras on."""
+    import sys
+    import nodes
+    has = {"fantastic": rolling_refmods.ENCODER in nodes.NODE_CLASS_MAPPINGS,
+           "modality": rolling_royale.modality_pack(need=False)[0] is not None,
+           "upscaler": "MinimaxH3LatentUpscaler3D" in nodes.NODE_CLASS_MAPPINGS}
+    models = []
+    if has["upscaler"]:
+        try:
+            mod = sys.modules[nodes.NODE_CLASS_MAPPINGS["MinimaxH3LatentUpscaler3D"].__module__]
+            models = [m for m in mod.scan_models() if not m.startswith("(")]
+        except Exception:
+            pass
+    if not has["fantastic"] and "fantastic" not in _told:
+        _told.add("fantastic")
+        print(f"[H3 Royale] {rolling_refmods.PACK} isn't installed. The H3 Royale workflow needs it: install it "
+              "from the Manager and restart Comfy.")
+    import shutil
+    if shutil.which("ffmpeg") is None and "ffmpeg" not in _told:
+        _told.add("ffmpeg")
+        print("[H3 Royale] ffmpeg isn't on this machine's PATH, and every take is written with it. Install ffmpeg "
+              "(ffmpeg.org) and restart Comfy.")
+    return has, models
+
+
+class H3RollingTimeline:
+    """A long H3 video from pictures and prompts, inside your own graph: it hands out frames and audio. The video
+    is a list of pieces: shots rendered on their own, and bridges pinned between each pair of shots. The same
+    engine as H3 Royale, and its settings come from the same list (royale_fields), minus the arms."""
+
+    CATEGORY = "MiniMax H3/rolling"
+    RETURN_TYPES = ("IMAGE", "AUDIO", "STRING")
+    RETURN_NAMES = ("frames", "audio", "plan")
+    FUNCTION = "run"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        optional = _wires({
+            "sampler": ("SAMPLER", {"tooltip": "Not wired = er_sde"}),
+            "sigmas": ("SIGMAS", {"tooltip": "Not wired = 6 steps, beta"}),
+        })
+        required = {
+            "model": ("MODEL",),
+            "clip": ("CLIP",),
+            "vae": ("VAE", {"tooltip": "Video VAE"}),
+            "audio_vae": ("VAE", {"tooltip": "Audio VAE"}),
+            "prompt": ("STRING", {"multiline": True, "default": "",
+                                  "tooltip": "Sent to H3 as typed, for every piece, with the pictures that piece has. Optional: {beat} marks where each storyboard piece's text goes."}),
+            "storyboard": ("STRING", {"multiline": True, "default": "", "tooltip": STORYBOARD_TIP}),
+            "width": ("INT", {"default": 864, "min": 256, "max": 2048, "step": 32}),
+            "height": ("INT", {"default": 480, "min": 256, "max": 2048, "step": 32}),
+        }
+        required.update(royale_fields.native_inputs(lists={"upscale_models": [royale_fields.AUTO] + _packs()[1]}))
+        return {"required": required, "optional": optional}
+
+    def run(self, model, clip, vae, audio_vae, prompt, storyboard="", width=864, height=480, sampler=None, sigmas=None,
+            ref_video=None, ref_audio=None, ref_audio_2=None, mods=None, source_video=None, source_mask=None,
+            control_video=None,
+            # not on the node; honoured from an API graph or lab.json
+            timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask", **kw):
+        from . import storyboard as storyboard_mod
+        for mod in (royale_fields, royale_config, rolling_core, rolling_refmods, rolling_timeline, storyboard_mod):
+            importlib.reload(mod)
+        st = royale_fields.defaults()
+        st.update({k: kw.pop(k) for k in list(kw) if k in royale_fields.BY_KEY})
+        pictures, said = kw, royale_fields.said
+        mod_groups = rolling_refmods.groups(mods)
+        lab = rolling_core._lab()
+        steps, sampler_name, scheduler = (lab.get("steps", steps), lab.get("sampler_name", sampler_name),
+                                          lab.get("scheduler", scheduler))
+        box = (storyboard or "").strip() or (timeline or "").strip()
+        solo, notes = None, []
+        pins = storyboard_mod.read_pins(lab.get("pins", said(st["pins"])))
+        sound = st["sound"] if isinstance(st["sound"], str) else ("on" if st["sound"] else "off")
+        audio, sound = rolling_timeline.node_sound(said(st["audio"]), sound, ref_audio is not None)
+        audio_2 = said(st["audio_2"])
+        roles = rolling_timeline.sound_roles(audio, audio_2, ref_audio is not None, ref_audio_2 is not None,
+                                             ref_video is not None, source_video is not None)
+        if box[:1] in ("[", "{"):  # a timeline as JSON
+            tl = box
+        else:
+            loaded = [i for i in range(1, 10) if pictures.get(f"picture_{i}") is not None]
+            built = storyboard_mod.build(box, prompt, st["shots"], st["seed"], loaded, ref_video is not None,
+                                         rolling_timeline.sound_media(roles), beat, pins=pins)
+            tl, solo, notes, pins = {"pieces": built["pieces"]}, built["solo"], built["notes"], None
+            if royale_config.keep_words():
+                for k, p in enumerate(built["pieces"]):
+                    print(f"[H3 Rolling Timeline] piece {k + 1} ({p['kind']}) is sent:\n{p['prompt']}\n")
+        if lab.get("sparse"):  # for a test: the Royale's own sparse attention step on the wired model (not in the cache name)
+            importlib.reload(rolling_royale)
+            model = rolling_royale.with_sparse(model, rolling_royale._sparse(lab["sparse"]))
+        return rolling_timeline.run_timeline(
+            model, clip, vae, audio_vae, tl, prompt, beat, round(st["shot_seconds"] * rolling_core.FPS),
+            round(st["bridge_seconds"] * rolling_core.FPS), width, height, steps, sampler_name, scheduler, st["seed"],
+            st["ref_image_size"], pin_mode=pin_mode, audio=audio, audio_2=audio_2, ref_audio_2=ref_audio_2, sound=sound,
+            upscale_pass=st["upscale_pass"], upscale_megapixels=st["upscale_megapixels"],
+            upscale_steps=st["upscale_steps"], upscale_denoise=st["upscale_denoise"],
+            frame_labels=st["frame_labels"], pictures=[pictures.get(f"picture_{i}") for i in range(1, 10)],
+            ref_video=ref_video, ref_audio=ref_audio, sampler=sampler, sigmas=sigmas, solo=solo, extra_notes=notes,
+            hold=BRIDGE_HOLDS.get(st["bridge_hold"], (5, 0)), keystone=st["keystone"], frame_pins=pins,
+            source_video=source_video, source_mask=source_mask, source=said(st["source"]),
+            model_kind=said(st["model_kind"]), eta=said(st["eta"]), s_noise=said(st["s_noise"]),
+            pin_hold=said(st["pin_hold"]), pin_hold_sound=said(st["pin_hold_sound"]), upscaler=said(st["upscaler"]),
+            upscale_model=said(st["upscale_model"]), control_video=control_video, lock=said(st["lock"]),
+            mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None)
+
+
+class H3RoyaleWords:
+    """The prompt and the storyboard, in two boxes that can be as big as you like, wired into H3 Royale's prompt
+    and storyboard inputs. Any node that outputs text can be wired there instead."""
+
+    CATEGORY = "MiniMax H3/rolling"
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("prompt", "storyboard")
+    FUNCTION = "run"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"words": ("H3_ROYALE_WORDS", {"storyboard_tip": STORYBOARD_TIP, "prompt_tip": (
+            "Sent to H3 as typed, for every piece, with the pictures that piece has. {a}, {b} ... are slots an arm "
+            "can fill; {a: some words} gives the baseline's words.")})}}
+
+    def run(self, words=None):
+        import json
+        if isinstance(words, str):
+            try:
+                words = json.loads(words)
+            except ValueError:
+                words = {"prompt": words}
+        words = words if isinstance(words, dict) else {}
+        return (str(words.get("prompt") or ""), str(words.get("storyboard") or ""))
 
 
 class H3RollingRoyale:
-    """One Timeline scene rendered several ways on the same seeds, for comparing settings. The widgets are
-    the baseline; the arms box lists what each other arm changes. Loads the model and LoRAs itself so arms
-    can swap them. Writes one mp4 per take and royale.json to output/h3_royale/<time>/."""
+    """One scene rendered several ways on the same seeds, for comparing settings. The node's own settings are the
+    baseline; the arms say what each other arm changes. Loads the model and LoRAs itself so arms can swap them.
+    Writes one mp4 per take and royale.json to output/h3_royale/<time>/. Every setting is in the one `settings`
+    input (see royale_fields.py)."""
 
     CATEGORY = "MiniMax H3/rolling"
     RETURN_TYPES = ("STRING", "STRING")
@@ -540,124 +502,24 @@ class H3RollingRoyale:
 
     @classmethod
     def INPUT_TYPES(cls):
-        unets = folder_paths.get_filename_list("diffusion_models")
-        loras = ["none"] + folder_paths.get_filename_list("loras")
+        has, up_models = _packs()
+        panel = royale_fields.panel({
+            "unets": folder_paths.get_filename_list("diffusion_models"),
+            "loras": folder_paths.get_filename_list("loras"),
+            "samplers": list(comfy.samplers.KSampler.SAMPLERS), "schedulers": list(comfy.samplers.KSampler.SCHEDULERS),
+            "upscale_models": [royale_fields.AUTO] + up_models, "has": has})
+        panel["arms_tip"] = ARMS_TIP
         required = {
             "clip": ("CLIP",),
             "vae": ("VAE", {"tooltip": "Video VAE"}),
             "audio_vae": ("VAE", {"tooltip": "Audio VAE"}),
-            "model": (unets, {"tooltip": "The baseline's diffusion model. The node loads it itself, so an arm can swap it."}),
+            "prompt": ("STRING", {"forceInput": True, "tooltip": "The prompt, from H3 Royale Words or any node that outputs text."}),
+            "settings": ("H3_ROYALE_SETTINGS", {"panel": panel}),
         }
-        for i in range(1, LORA_SLOTS + 1):
-            required[f"lora_{i}"] = (loras, {"default": "none"})
-            required[f"lora_{i}_strength"] = ("FLOAT", {"default": 1.0, "min": -4.0, "max": 4.0, "step": 0.05})
-            required[f"lora_{i}_on"] = ("BOOLEAN", {"default": i == 1,
-                                                    "tooltip": "Off = sitting in the slot but not used by the baseline; an arm can turn it on."})
-            required[f"lora_{i}_audio"] = ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": (
-                "How much of this LoRA reaches the sound. 1: left alone, picture and sound alike (what a turbo LoRA or a "
-                "sound LoRA wants). 0: it shapes the picture and stays off the sound, so a LoRA trained on clips with one "
-                "voice in them stops pulling every seed to that voice. In between: that fraction. A LoRA with this off 1 "
-                "(here or in any arm) is added live in every arm of the run: its attention and MLP layers stay out of the "
-                "weights and each side's rows get their share as it renders, which on an int8 model is not the same picture "
-                "as the LoRA patched in. Needs the H3 Modality LoRA Loader pack installed. An arm can say "
-                f"lora {i} audio = 0 | 0.3 | 1, or lora audio = 0 for every slot.")})
-        required.update({
-            "steps": ("INT", {"default": 6, "min": 1, "max": 100}),
-            "sampler_name": (comfy.samplers.KSampler.SAMPLERS, {"default": "er_sde"}),
-            "scheduler": (comfy.samplers.KSampler.SCHEDULERS, {"default": "beta"}),
-            "prompt": ("STRING", {"multiline": True, "default": "",
-                                  "tooltip": "As on the Timeline node. {a}, {b} ... are slots an arm can fill; {a: some words} gives the baseline's words."}),
-            "storyboard": ("STRING", {"multiline": True, "default": "", "tooltip": STORYBOARD_TIP}),
-            "arms": ("STRING", {"multiline": True, "default": "", "tooltip": ARMS_TIP}),
-            "shots": ("INT", {"default": 1, "min": 1, "max": 500, "tooltip": "How many shots when the storyboard has no pieces in it."}),
-            "shot_seconds": ("FLOAT", {"default": 5.0, "min": 0.9, "max": 15.0, "step": 0.1}),
-            "bridge_seconds": ("FLOAT", {"default": 5.0, "min": 0.9, "max": 15.0, "step": 0.25}),
-            "aspect_ratio": (list(rolling_royale.ASPECTS), {"default": "16:9 (Widescreen)",
-                                                            "tooltip": "The shape of the picture. Same list as Seed Hunter's Video Settings."}),
-            "megapixels": ("FLOAT", {"default": 0.4, "min": 0.1, "max": 4.0, "step": 0.1, "display": "slider",
-                                     "tooltip": "How big. 0.4 at 16:9 is 864x480, 0.6 is 1056x608; the plan shows the exact size. The same sum as Seed Hunter's Video Settings, snapped to 32."}),
-            "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True,
-                             "tooltip": "Every arm uses this seed. With more seeds per arm, take 2 uses seed + 1000, take 3 seed + 2000."}),
-            "seeds_per_arm": ("INT", {"default": 1, "min": 1, "max": 10,
-                                      "tooltip": "How many seeds every arm is rendered on. One take per arm compares luck as much as settings."}),
-            "ref_image_size": (["match", "max"], {"default": "max"}),
-            "soundtrack": (["generated", "silent"], {"default": "generated"}),
-            "upscale_pass": ("BOOLEAN", {"default": False}),
-            "upscale_megapixels": ("FLOAT", {"default": 1.5, "min": 0.2, "max": 4.0, "step": 0.1}),
-            "upscale_steps": ("INT", {"default": 2, "min": 1, "max": 30}),
-            "upscale_denoise": ("FLOAT", {"default": 0.4, "min": 0.05, "max": 1.0, "step": 0.05}),
-            "frame_labels": ("BOOLEAN", {"default": False,
-                                         "tooltip": "Burn in which piece and which frame of it every frame is."}),
-            "bridge_hold": (list(BRIDGE_HOLDS), {"default": "5 frames"}),
-            "mode": (["run", "plan only", "places only"], {"default": "run", "tooltip": (
-                "plan only: list the arms, count the takes and estimate the time, render nothing. places only (with the "
-                "place switch on): draw four candidate places, on place_seed and the three seeds after it, show them on "
-                "the page and stop. Put the seed of the one you like in place_seed, set this back to run and queue again; "
-                "it comes from the cache.")}),
-            "keystone": ("BOOLEAN", {"default": False, "tooltip": "The baseline's setting; an arm can say keystone = on / off. " + KEYSTONE_TIP}),
-            "attention": (list(rolling_royale.ATTENTIONS), {"default": "default", "tooltip": (
-                "comfy kitchen: Comfy's INT8 attention (the Model Attention Backend node's 'comfy kitchen attention', which Seed Hunter "
-                "has switched on). default: the model as loaded, what every royale before 11-26 used. The baseline's setting; "
-                "an arm can say attention = kitchen / default. The same seed gives a slightly different take under each.")}),
-            "shift": ("FLOAT", {"default": 12.0, "min": 0.01, "max": 100.0, "step": 0.5, "tooltip": (
-                "Where the steps are spent. Higher: more of them on layout and motion. Lower: more on fine detail. 12 is H3's own "
-                "(with audio_shift at 3 the model is left untouched). LoRA authors use 12 with about 18 steps and no turbo, 6 with "
-                "8 to 12 steps and turbo. An arm can say shift = 6 | 12.")}),
-            "audio_shift": ("FLOAT", {"default": 3.0, "min": 0.01, "max": 100.0, "step": 0.5,
-                                      "tooltip": "The same for the sound. 3 is H3's own. An arm can say audio shift = 3 | 6."}),
-            "refmod_pictures": (list(rolling_royale.STACK_PICTURES), {"default": "every 4th", "tooltip": (
-                "For a RefMod made from several pictures: how many of them H3's text encoder (the part that reads the prompt "
-                "and works out who is who) is shown. every 4th: the first and every fourth after it, so one picture of a "
-                "three-picture RefMod (the pack's default, and what every run before 11-27 used). all: every picture; a "
-                "little slower. The model itself always gets all of them. An arm can say refmod pictures = every 4th | all.")}),
-            "place": ("BOOLEAN", {"default": False, "tooltip": PLACE_TIP}),
-            "place_prompt": ("STRING", {"multiline": True, "default": "", "tooltip": (
-                "The place, in words, for the place switch: the room and what is in it, the light, where the camera sits, "
-                "and that no people are visible. Sent to H3 as typed, on its own, with the scene's pictures and RefMods.")}),
-            "place_seed": ("INT", {"default": -1, "min": -1, "max": 0xffffffffffffffff, "tooltip": (
-                "The seed the place is drawn on. -1: the run's seed. mode = places only draws this seed and the next "
-                "three; type the one you like here. The same words, seed and settings give the same place every run.")}),
-            "same_seed": ("BOOLEAN", {"default": False, "tooltip": (
-                "On: every shot and bridge renders on the take's seed, so only the words and what is locked into a piece "
-                "make it different from the others. Off: shot N uses seed + N - 1 and bridge N seed + 50000 + N - 1. "
-                "'seed' and 'take' on a storyboard line still change one piece. The baseline's setting; an arm can say "
-                "same seed = on / off.")}),
-        })
-        optional = {f"picture_{i}": ("IMAGE", {"tooltip": f"image {i} in the storyboard, <Picture {i}> in the prompt"})
-                    for i in range(1, 10)}
-        optional["ref_video"] = ("IMAGE", {"tooltip": "Reference video frames at 24 fps (2-15s): <Video 1> in the prompt."})
-        optional["ref_audio"] = ("AUDIO", {"tooltip": "Standalone reference audio: <Audio 1> in the prompt."})
-        optional["mods"] = ("H3_REF_MODS", {"tooltip": MODS_TIP + " An arm can say refmod 1 look = 0.6, refmod 1 voice = 0, refmod 1 = off."})
-        optional["pins"] = ("STRING", {"forceInput": True, "tooltip": PINS_TIP + " An arm can say pin 1 = off, pin 1 = last frame, pin 1 = frame 48."})
-        optional["audio"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_TIP + " An arm can say audio = copy."})
-        optional["ref_audio_2"] = ("AUDIO", {"tooltip": AUDIO_2_IN_TIP})
-        optional["audio_2"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_2_TIP + " An arm can say audio 2 = copy."})
-        optional["sound"] = ("STRING", {"forceInput": True, "tooltip": SOUND_TIP + " An arm can say sound = off."})
-        optional["source_video"] = ("IMAGE", {"tooltip": SOURCE_VIDEO_TIP})
-        optional["source_mask"] = ("MASK", {"tooltip": SOURCE_MASK_TIP})
-        optional["source"] = ("STRING", {"forceInput": True, "tooltip": SOURCE_TIP + " An arm can say source = off, source = continue 5."})
-        optional["control_video"] = ("IMAGE", {"tooltip": CONTROL_VIDEO_TIP})
-        optional["lock"] = ("STRING", {"forceInput": True, "tooltip": LOCK_TIP + " An arm can say lock = off, lock = strength 0.6 | 1."})
-        optional["model_kind"] = ("STRING", {"forceInput": True, "tooltip": KIND_TIP + " An arm can say model kind = image."})
-        optional["eta"] = ("STRING", {"forceInput": True, "tooltip": ETA_TIP + " An arm can say eta = 0 | 0.5."})
-        optional["s_noise"] = ("STRING", {"forceInput": True, "tooltip": S_NOISE_TIP + " An arm can say s noise = 0.8."})
-        optional["pin_hold"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_TIP + " An arm can say pin hold = 0.9."})
-        optional["pin_hold_sound"] = ("STRING", {"forceInput": True, "tooltip": PIN_HOLD_SOUND_TIP + " An arm can say pin hold sound = 0.9."})
-        optional["upscaler"] = ("STRING", {"forceInput": True, "tooltip": UPSCALER_TIP + " An arm can say upscaler = 2d | tiled."})
-        optional["sparse_attention"] = ("STRING", {"forceInput": True, "tooltip": SPARSE_TIP})
-        for i in range(1, LORA_SLOTS + 1):  # the other two sides and the blocks of each LoRA slot; the sound's is the lora_N_audio box
-            optional[f"lora_{i}_picture"] = ("STRING", {"forceInput": True, "tooltip": (
-                f"How much of the LoRA in slot {i} reaches the picture rows (the video, pinned frames, reference pictures), 0 to 2, "
-                f"from an API graph. 1: left alone. Needs the H3 Modality LoRA Loader pack. An arm can say lora {i} picture = 0.5.")})
-            optional[f"lora_{i}_words"] = ("STRING", {"forceInput": True, "tooltip": (
-                f"How much of the LoRA in slot {i} reaches the text rows, 0 to 2, from an API graph. 1: left alone. "
-                f"An arm can say lora {i} words = 0.")})
-            optional[f"lora_{i}_blocks"] = ("STRING", {"forceInput": True, "tooltip": (
-                f"Which of H3's 50 blocks (0 to 49) the LoRA in slot {i} goes onto, from an API graph: 0-24, or 0-9,40-49, or all. "
-                f"Its parts that aren't in a block always go on. An arm can say lora {i} blocks = 0-24 | 25-49.")})
+        optional = {"storyboard": ("STRING", {"forceInput": True, "tooltip": "Optional. " + STORYBOARD_TIP.split("\n")[0]})}
         # hidden: the whole job as queued (saved into the run folder so the results page can start a new run
         # from one of this run's takes), this node's id in it, and what the page sent along when it did
-        return {"required": required, "optional": optional,
+        return {"required": required, "optional": _wires(optional),
                 "hidden": {"job_graph": "PROMPT", "node_id": "UNIQUE_ID", "extra": "EXTRA_PNGINFO"}}
 
     @classmethod
@@ -667,41 +529,19 @@ class H3RollingRoyale:
         # Finished pieces and takes come from our own caches, so a queue with nothing new is quick.
         return float("NaN")
 
-    def run(self, clip, vae, audio_vae, model, steps, sampler_name, scheduler, prompt, storyboard, arms, shots,
-            shot_seconds, bridge_seconds, aspect_ratio, megapixels, seed, seeds_per_arm, ref_image_size, soundtrack,
-            upscale_pass, upscale_megapixels, upscale_steps, upscale_denoise, frame_labels, bridge_hold, mode,
-            keystone=False, attention="default", shift=12.0, audio_shift=3.0, refmod_pictures="every 4th",
-            place=False, place_prompt="", place_seed=-1, same_seed=False,
-            lora_audio=None, ref_video=None, ref_audio=None, mods=None, pins=None, audio=None,
-            ref_audio_2=None, audio_2=None, sound=None, source_video=None, source_mask=None, source=None,
-            model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
-            sparse_attention=None, control_video=None, lock=None, job_graph=None, node_id=None,
-            extra=None, **kw):
+    def run(self, clip, vae, audio_vae, prompt, settings=None, storyboard="", ref_video=None, ref_audio=None,
+            ref_audio_2=None, mods=None, source_video=None, source_mask=None, control_video=None,
+            job_graph=None, node_id=None, extra=None, **kw):
         from . import storyboard as storyboard_mod
-        for mod in (rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
+        for mod in (royale_fields, royale_config, rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
             importlib.reload(mod)
-        base = {
-            "model": model,
-            "loras": [{"file": kw.get(f"lora_{i}", "none"), "strength": float(kw.get(f"lora_{i}_strength", 1.0)),
-                       "on": bool(kw.get(f"lora_{i}_on", False)), "audio": float(kw.get(f"lora_{i}_audio", 1.0)),
-                       "picture": 1.0 if kw.get(f"lora_{i}_picture") in (None, "") else kw[f"lora_{i}_picture"],
-                       "words": 1.0 if kw.get(f"lora_{i}_words") in (None, "") else kw[f"lora_{i}_words"],
-                       "blocks": kw.get(f"lora_{i}_blocks")}
-                      for i in range(1, LORA_SLOTS + 1)],
-            "steps": steps, "sampler": sampler_name, "scheduler": scheduler, "aspect": aspect_ratio, "mp": float(megapixels),
-            "shot_seconds": shot_seconds, "bridge_seconds": bridge_seconds, "hold": BRIDGE_HOLDS.get(bridge_hold, (5, 0))[0],
-            "upscale": upscale_pass, "upscale_mp": upscale_megapixels, "upscale_steps": upscale_steps,
-            "upscale_denoise": upscale_denoise, "ref_image_size": ref_image_size, "seeds": seeds_per_arm,
-            "keystone": bool(keystone), "attention": attention, "shift": float(shift), "audio_shift": float(audio_shift),
-            "refmod_pictures": refmod_pictures, "same_seed": bool(same_seed),
-            "pins": storyboard_mod.read_pins(rolling_core._lab().get("pins", pins)),
-            "audio_2": audio_2, "source": source, "model_kind": model_kind, "lock": lock,
-            "eta": eta, "s_noise": s_noise, "pin_hold": pin_hold, "pin_hold_sound": pin_hold_sound,
-            "upscaler": upscaler, "sparse": sparse_attention,
-        }
-        base["audio"], base["sound"] = rolling_timeline.node_sound(audio, sound, soundtrack, ref_audio is not None)
-        if lora_audio is not None:  # a job saved on 11-28 morning, when one number covered every slot
-            base["lora_audio"] = float(lora_audio)
+        st = royale_fields.read(settings)
+        if not st["model"]:
+            raise ValueError("no model is picked on the node")
+        base = royale_fields.base_of(st)
+        base["pins"] = storyboard_mod.read_pins(rolling_core._lab().get("pins", base["pins"]))
+        base["audio"], base["sound"] = rolling_timeline.node_sound(base["audio"], "on" if st["sound"] else "off",
+                                                                   ref_audio is not None)
         extra = extra if isinstance(extra, dict) else {}
         if (extra.get("h3royale_base") or {}).get("lora_live"):  # a run started from a take with LoRAs added live
             base["lora_live"] = [str(x) for x in extra["h3royale_base"]["lora_live"]]
@@ -709,12 +549,13 @@ class H3RollingRoyale:
             base["exact"] = [int(x) for x in extra["h3royale_base"]["exact"]]
         job = {"prompt": job_graph, "node_id": str(node_id)} if job_graph and node_id is not None else None
         report, folder = rolling_royale.run_royale(
-            clip, vae, audio_vae, prompt, storyboard, arms, base, shots, seed, frame_labels, mode,
-            [kw.get(f"picture_{i}") for i in range(1, 10)], ref_video=ref_video, ref_audio=ref_audio,
-            ref_audio_2=ref_audio_2, source_video=source_video, source_mask=source_mask, control_video=control_video,
-            job=job, origin=extra.get("h3royale_origin"), mods=mods,
+            clip, vae, audio_vae, prompt or "", storyboard or "", st["arms"], base, st["shots"], st["seed"],
+            st["frame_labels"], st["mode"], [kw.get(f"picture_{i}") for i in range(1, 10)], ref_video=ref_video,
+            ref_audio=ref_audio, ref_audio_2=ref_audio_2, source_video=source_video, source_mask=source_mask,
+            control_video=control_video, job=job, origin=extra.get("h3royale_origin"), mods=mods,
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),
-            place={"on": bool(place), "words": place_prompt or "", "seed": int(place_seed)})
+            place={"on": bool(st["place"]), "words": st["place_prompt"] or "", "seed": int(st["place_seed"])},
+            name=st["name"])
         return {"ui": {"text": [report]}, "result": (report, folder)}
 
 
@@ -743,14 +584,16 @@ NODE_CLASS_MAPPINGS = {
     "H3RollingRef2VA": H3RollingRef2VA,
     "H3RollingTimeline": H3RollingTimeline,
     "H3RollingRoyale": H3RollingRoyale,
+    "H3RoyaleWords": H3RoyaleWords,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "H3Notes": "H3 Notes (kept outside the workflow)",
     "H3RollingSource": "H3 Rolling Source (scrub)",
     "H3RollingPicture": "H3 Rolling Picture (may be empty)",
     "H3RollingRef2VA": "H3 Rolling Ref2VA",
-    "H3RollingTimeline": "H3 Rolling Timeline (shots + bridges)",
-    "H3RollingRoyale": "H3 Rolling Royale (compare settings)",
+    "H3RollingTimeline": "H3 Timeline (shots + bridges)",
+    "H3RollingRoyale": "H3 Royale",
+    "H3RoyaleWords": "H3 Royale Words",
 }
 WEB_DIRECTORY = "./web"
 

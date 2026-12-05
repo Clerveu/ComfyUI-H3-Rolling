@@ -957,7 +957,7 @@ function looseJson(text) {
 // job.json is the job as Comfy ran it: every node that fed the Royale node, with every box's value. Comfy's own
 // description of each node (/object_info) gives the order of the boxes, which is all a workflow file adds.
 const WF_NAME = "H3_Rolling_Royale";
-const BOXES = new Set(["INT", "FLOAT", "STRING", "BOOLEAN", "COMBO"]);
+const BOXES = new Set(["INT", "FLOAT", "STRING", "BOOLEAN", "COMBO", "H3_ROYALE_SETTINGS", "H3_ROYALE_WORDS"]);  // the last two: the Royale node's panel and the Words node's boxes, one value each
 async function jobToWorkflow(job) {
   const P = job.prompt, me = String(job.node_id);
   const isLink = (v) => Array.isArray(v) && v.length === 2 && typeof v[1] === "number" && P[String(v[0])] !== undefined;
@@ -984,7 +984,7 @@ async function jobToWorkflow(job) {
       const v = (n.inputs || {})[name], wired = isLink(v);
       if (!box || wired) inputs.push({ name, type: combo ? "COMBO" : spec[0], link: null, ...(grp === "optional" ? { shape: 7 } : {}), ...(box ? { widget: { name } } : {}), src: wired ? v : null });
       if (!box) continue;
-      const dflt = combo ? (opts.default ?? spec[0][0] ?? "") : spec[0] === "COMBO" ? (opts.default ?? (opts.options || [""])[0]) : (opts.default ?? { INT: 0, FLOAT: 0, STRING: "", BOOLEAN: false }[spec[0]]);
+      const dflt = combo ? (opts.default ?? spec[0][0] ?? "") : spec[0] === "COMBO" ? (opts.default ?? (opts.options || [""])[0]) : (opts.default ?? { INT: 0, FLOAT: 0, STRING: "", BOOLEAN: false, H3_ROYALE_SETTINGS: {}, H3_ROYALE_WORDS: {} }[spec[0]]);
       boxes.push(wired || v === undefined ? dflt : v);
       if (opts.control_after_generate) boxes.push("fixed");
       if (opts.image_upload) boxes.push("image");

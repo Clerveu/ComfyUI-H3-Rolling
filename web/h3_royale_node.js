@@ -1,0 +1,352 @@
+// The H3 Royale node's panel and the H3 Royale Words node's two boxes.
+//
+// The Royale node has one input for all of its settings, `settings`, and this file draws it: two fixed columns,
+// every setting showing, from the field list the server sends along (royale_fields.py -> the input's "panel").
+// The widget's value is a plain object {name: value}; that object is what is saved in the workflow and what the
+// node receives. Keys that start with _ are the panel's own (which view the arms are in, what the seed does
+// after a run) and the node ignores them.
+import { app } from "../../scripts/app.js";
+
+const CSS_ID = "h3-royale-css";
+function css() {
+  if (document.getElementById(CSS_ID)) return;
+  const l = document.createElement("link");
+  l.id = CSS_ID; l.rel = "stylesheet"; l.href = new URL("./h3_royale.css", import.meta.url).href;
+  document.head.appendChild(l);
+}
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const opts = (list, cur, label) => list.map((o) => `<option value="${esc(o)}"${String(o) === String(cur) ? " selected" : ""}>${esc(label ? label(o) : o)}</option>`).join("");
+const short = (f) => String(f).split(/[\\/]/).pop().replace(/\.safetensors$|\.gguf$|\.pt$/i, "");
+const clone = (v) => JSON.parse(JSON.stringify(v));
+// keys and clicks inside the panel stay in the panel (the canvas would otherwise take Delete, Ctrl+A, a drag ...)
+function quiet(root) {
+  for (const ev of ["keydown", "keyup", "keypress", "pointerdown", "mousedown", "dblclick", "wheel", "contextmenu", "paste", "copy", "cut"])
+    root.addEventListener(ev, (e) => { if (ev !== "wheel" || e.target.closest("textarea, select")) e.stopPropagation(); });
+}
+
+// ---------------------------------------------------------------- arms: text <-> table
+const ARM_SETTINGS = ["steps", "shift", "audio shift", "sampler", "scheduler", "eta", "s noise", "model", "mp", "aspect", "size",
+  "shot seconds", "bridge seconds", "hold", "keystone", "same seed", "upscale", "upscale mp", "upscale steps", "upscale denoise",
+  "upscaler", "pictures", "attention", "sparse attention", "pin hold", "pin hold sound", "audio", "audio 2", "sound", "source",
+  "lock", "model kind", "encoder", "refmod pictures", "refmod 1", "refmod 1 look", "refmod 1 voice", "loras sound", "seeds",
+  "a", "b", "c", "control"];
+function armsRows(text) {
+  const lines = String(text || "").split("\n").map((s) => s.trim()).filter(Boolean);
+  const one = (part) => { if (part.toLowerCase() === "control") return { setting: "control", vals: "" };
+    const i = part.indexOf("="); if (i < 0) return null; return { setting: part.slice(0, i).trim().toLowerCase().replace(/\s+/g, " "), vals: part.slice(i + 1).trim() }; };
+  if (lines.length === 1 && /^cross:/i.test(lines[0])) {
+    const rows = lines[0].slice(6).split(";").map((p) => p.trim()).filter(Boolean).map(one);
+    return rows.some((r) => !r) ? null : { rows, cross: true };
+  }
+  const rows = [];
+  for (const ln of lines) { if (ln.startsWith("#") || ln.includes(";") || /^cross:/i.test(ln)) return null; const r = one(ln); if (!r) return null; rows.push(r); }
+  return { rows, cross: false };
+}
+const armLine = (a) => a.setting === "control" ? "control" : `${a.setting} = ${a.vals}`;
+const armReal = (a) => a.setting === "control" || (a.setting && a.vals.trim());
+const armsText = (rows, cross) => { const r = rows.filter(armReal); return cross && r.length ? "cross: " + r.map(armLine).join("; ") : r.map(armLine).join("\n"); };
+function armsCount(text) {
+  let n = 0;
+  for (const raw of String(text || "").split("\n")) {
+    let ln = raw.trim(); if (!ln || ln.startsWith("#")) continue;
+    const cross = /^cross:/i.test(ln); if (cross) ln = ln.slice(6);
+    const sweeps = ln.split(";").map((p) => p.trim()).filter(Boolean).map((p) => p.toLowerCase() === "control" ? 1 : p.slice(p.indexOf("=") + 1).split("|").length);
+    n += cross ? sweeps.reduce((a, b) => a * b, 1) : Math.max(1, ...sweeps);
+  }
+  return n;
+}
+
+// ---------------------------------------------------------------- source and lock: words <-> boxes
+function sourceParts(text) { const t = String(text || "").trim().split(/\s+/).filter(Boolean); const mode = (t.shift() || "auto").toLowerCase(); return { mode, rest: t.join(" ") }; }
+const sourceText = (p) => p.mode === "auto" ? "" : (p.mode + " " + (p.mode === "continue" || p.mode === "edit" ? p.rest : "")).trim();
+const LOCK_KEYS = ["strength", "start", "end", "grow", "people"];
+function lockParts(text) {
+  let rest = String(text || "").trim(); const p = { mode: "auto", track: "" };
+  const m = rest.match(/\btrack\s+("[^"]*"|'[^']*'|\S+)/i); if (m) { p.track = m[1].replace(/^["']|["']$/g, ""); rest = rest.replace(m[0], " "); }
+  for (const k of LOCK_KEYS) { const mm = rest.match(new RegExp("\\b" + k + "\\s+(\\S+)", "i")); p[k] = mm ? mm[1] : ""; if (mm) rest = rest.replace(mm[0], " "); }
+  const w = rest.trim().toLowerCase().split(/\s+/)[0]; if (w === "on" || w === "off") p.mode = w;
+  return p;
+}
+function lockText(p) {
+  if (p.mode === "off") return "off";
+  const parts = LOCK_KEYS.filter((k) => String(p[k] ?? "").trim() !== "").map((k) => `${k} ${String(p[k]).trim()}`);
+  if (p.track.trim()) parts.push(`track "${p.track.trim().replace(/"/g, "")}"`);
+  return ((p.mode === "on" ? "on " : "") + parts.join(" ")).trim();
+}
+
+// ---------------------------------------------------------------- the panel
+function makePanel(node, panel) {
+  css();
+  const F = {}; panel.fields.forEach((f) => (F[f.key] = f));
+  const defaults = () => { const d = {}; panel.fields.forEach((f) => (d[f.key] = clone(f.default))); d._arms_view = "table"; d._seed_after = "fixed"; return d; };
+  let S = defaults(), armRows = [], armCross = false, openLoras = new Set();
+  const root = el("div", "h3r"); quiet(root);
+  const watchers = [];
+  const changed = () => { watchers.forEach((f) => f()); fit(); node.graph?.setDirtyCanvas?.(true, true); };
+  let fitting = 0;
+  const fit = () => { if (fitting) return; fitting = requestAnimationFrame(() => { fitting = 0;
+    try { const s = node.computeSize?.(); if (s && Math.abs(node.size[1] - s[1]) > 2) node.setSize([node.size[0], s[1]]); } catch {} }); };
+  const has = panel.has || {};
+  const need = (f) => f.key.startsWith("upscale") && f.key !== "upscale_pass" && !has.upscaler ? "needs the Minimax H3 Latent Upscaler pack" :
+    f.key === "upscale_pass" && !has.upscaler ? "needs the Minimax H3 Latent Upscaler pack" : "";
+
+  function numBox(get, set, f, cls) {
+    const i = el("input", cls); i.type = "number"; if (f.step) i.step = f.step; i.value = get(); if (f.ph) i.placeholder = f.ph;
+    const read = () => { if (i.value === "") return f.t === "optnum" ? set("") : null; let n = +i.value; if (Number.isNaN(n)) return;
+      if (f.t === "int") n = Math.round(n); if (f.min != null) n = Math.max(f.min, n); if (f.max != null) n = Math.min(f.max, n); set(n); };
+    i.oninput = () => { read(); changed(); }; i.onchange = () => { read(); const v = get(); i.value = v === "" || v == null ? "" : v; changed(); };
+    return i;
+  }
+
+  function row(key) {
+    const f = F[key];
+    if (f.t === "area") {
+      const a = el("div", "area", `<div class="lab">${esc(f.lab)}</div>`), ta = el("textarea");
+      ta.rows = f.rows || 3; ta.value = S[key]; ta.placeholder = f.ph || ""; ta.spellcheck = false; ta.title = f.tip || "";
+      ta.oninput = () => { S[key] = ta.value; changed(); }; a.appendChild(ta); new ResizeObserver(fit).observe(ta); return a;
+    }
+    const r = el("div", "row", `<span class="lab">${esc(f.lab)}</span><span class="val"></span>`), v = r.querySelector(".val");
+    r.title = f.tip || ""; r.dataset.key = key;
+    const why = need(f); if (why) { r.classList.add("off"); r.title = why + ". " + r.title; }
+    if (f.t === "bool") { const t = el("span", "tog" + (S[key] ? " on" : "")); t.onclick = () => { S[key] = !S[key]; t.classList.toggle("on", S[key]); changed(); }; v.appendChild(t); }
+    else if (f.t === "combo") { const s = el("select"); const list = f.opts.includes(S[key]) || S[key] === "" ? f.opts : [S[key], ...f.opts];
+      s.innerHTML = opts(list, S[key], key === "model" ? short : null); s.onchange = () => { S[key] = s.value; changed(); }; v.appendChild(s); }
+    else if (f.t === "text") { const i = el("input"); i.type = "text"; i.value = S[key]; i.placeholder = f.ph || ""; i.oninput = () => { S[key] = i.value; changed(); }; v.appendChild(i); }
+    else { const i = numBox(() => S[key], (n) => (S[key] = n), f);
+      const nudge = (dir) => { const st = f.step || 1, cur = i.value === "" ? +(f.ph && !Number.isNaN(+f.ph) ? f.ph : 0) : +i.value; i.value = +(Math.round((cur + dir * st) / st) * st).toFixed(4); i.onchange(); };
+      const a = el("span", "step", "&#9664;"), b = el("span", "step", "&#9654;"); a.onclick = () => nudge(-1); b.onclick = () => nudge(1); v.append(a, i, b);
+      if (key === "seed") { const s = el("select", "after"); s.title = "what the seed does after each queue"; s.innerHTML = opts(["fixed", "increment", "randomize"], S._seed_after);
+        s.onchange = () => { S._seed_after = s.value; changed(); }; v.appendChild(s); r.seedBox = i; } }
+    watchers.push(() => r.classList.toggle("changed", JSON.stringify(S[key]) !== JSON.stringify(f.default)));
+    return r;
+  }
+
+  function loras() {
+    const box = el("div", "list"); box.title = F.loras.tip;
+    const draw = () => {
+      box.innerHTML = `<div class="cap">LoRAs<span class="count">${S.loras.filter((l) => l.on && l.file !== "none").length} on of ${S.loras.length}</span></div>`;
+      S.loras.forEach((l, i) => {
+        const li = el("div", "li");
+        const t = el("span", "tog" + (l.on ? " on" : "")); t.title = "off = in the list but not used by the baseline; an arm can turn it on"; t.onclick = () => { l.on = !l.on; draw(); changed(); };
+        const n = el("span", "num", String(i + 1));
+        const f = el("select", "file"); f.innerHTML = opts(panel.loras.includes(l.file) ? panel.loras : [l.file, ...panel.loras], l.file, short); f.title = l.file; f.onchange = () => { l.file = f.value; draw(); changed(); };
+        const s = numBox(() => l.strength, (x) => (l.strength = x === "" ? 1 : x), { t: "num", step: 0.05, min: -4, max: 4 }, "n"); s.title = "strength";
+        const m = el("span", "more", openLoras.has(l) ? "&#9662;" : "&#9656;"); m.title = "picture / sound / words, and which blocks"; m.onclick = () => { openLoras.has(l) ? openLoras.delete(l) : openLoras.add(l); draw(); fit(); };
+        if ([l.picture, l.sound, l.words].some((x) => +x !== 1) || l.blocks) m.classList.add("set");
+        const x = el("span", "x", "&times;"); x.title = "remove"; x.onclick = () => { S.loras.splice(i, 1); draw(); changed(); };
+        li.append(n, t, f, s, m, x); box.appendChild(li);
+        if (openLoras.has(l)) {
+          const sub = el("div", "sub");
+          if (!has.modality) sub.title = "picture / sound / words need the H3 Modality LoRA Loader pack";
+          for (const k of ["picture", "sound", "words"]) { const b = numBox(() => l[k], (x) => (l[k] = x === "" ? 1 : x), { t: "num", step: 0.05, min: 0, max: 2 }); b.dataset.side = k; b.disabled = !has.modality;
+            b.title = `how much of this LoRA reaches the ${k === "words" ? "text" : k} rows; 1 = left alone. A LoRA with one of these off 1 is added live in every arm of the run`; sub.append(k + " ", b); }
+          const bl = el("input"); bl.type = "text"; bl.value = l.blocks || ""; bl.placeholder = "all"; bl.className = "blocks"; bl.title = "which of H3's 50 blocks: 0-24, or 0-9,40-49; empty = all";
+          bl.oninput = () => { l.blocks = bl.value.trim(); changed(); }; sub.append("blocks ", bl);
+          box.appendChild(sub);
+        }
+      });
+      const add = el("span", "add", "+ add a LoRA"); add.onclick = () => { S.loras.push(Object.assign(clone(panel.lora_row), { on: false })); draw(); changed(); };
+      box.appendChild(add);
+    };
+    box.redraw = draw; draw(); return box;
+  }
+
+  function pins() {
+    const box = el("div", "list"); box.title = F.pins.tip;
+    const WHAT = ["picture 1", "picture 2", "picture 3", "picture 4", "picture 5", "picture 6", "picture 7", "picture 8", "picture 9", "source", "audio", "audio 2"];
+    const whatLab = (o) => o === "source" ? "a clip of the source video" : o === "audio" ? "the sound in ref_audio" : o === "audio 2" ? "the sound in ref_audio_2" : o;
+    const kind = (p) => typeof p.where === "number" ? "frame" : p.where === "last" ? "last frame" : "first frame";
+    const spot = (p) => typeof p.where === "number" ? "frame " + p.where : kind(p);
+    const pic = (p) => /^picture/.test(p.what);
+    const takenBy = (where, me) => S.pins.find((q) => q !== me && pic(q) && kind(q) === where && where !== "frame");
+    const draw = () => {
+      const pics = S.pins.filter(pic), clash = pics.filter((p) => pics.some((q) => q !== p && spot(q) === spot(p)));
+      box.innerHTML = `<div class="cap">Pins<span class="count">${S.pins.length ? S.pins.length + " locked" : "nothing locked"}</span></div>`;
+      S.pins.forEach((p, i) => {
+        const li = el("div", "li");
+        const w = el("select"); w.innerHTML = opts(WHAT, p.what, whatLab); w.onchange = () => { p.what = w.value; if (p.what === "source") { p.start = p.start ?? 0; p.frames = p.frames ?? 22; } else { delete p.start; delete p.frames; } draw(); changed(); };
+        li.append(w);
+        if (p.what === "source") {
+          const a = numBox(() => p.start ?? 0, (x) => (p.start = x === "" ? 0 : x), { t: "int", min: 0 }, "n"); a.title = "the clip's first frame in the source video";
+          const b = numBox(() => p.frames ?? "", (x) => (p.frames = x === "" ? null : x), { t: "optnum", min: 1, ph: "all" }, "n"); b.title = "how many frames of it; empty = all of it from there";
+          li.append(el("span", "dim", "from"), a, el("span", "dim", "for"), b);
+        }
+        li.append(el("span", "dim", pic(p) ? "at" : p.what === "source" ? "onto" : "from"));
+        const wh = el("select"); wh.innerHTML = ["first frame", "last frame", "frame"].map((o) => { const t = pic(p) && takenBy(o, p);
+          return `<option value="${o}"${o === kind(p) ? " selected" : ""}${t ? " disabled" : ""}>${o}${t ? " (" + t.what + " is there)" : ""}</option>`; }).join("");
+        wh.onchange = () => { p.where = wh.value === "frame" ? 48 : wh.value.split(" ")[0]; draw(); changed(); };
+        li.append(wh);
+        if (kind(p) === "frame") { const n = numBox(() => p.where, (x) => (p.where = x === "" ? 0 : x), { t: "int" }, "n"); n.title = "frame number; negative counts from the end"; n.onchange = () => { p.where = Math.round(+n.value || 0); draw(); changed(); }; li.appendChild(n); }
+        const sp = el("span"); sp.style.flex = "1"; const x = el("span", "x", "&times;"); x.onclick = () => { S.pins.splice(i, 1); draw(); changed(); };
+        li.append(sp, x); box.appendChild(li);
+        if (clash.includes(p)) { li.classList.add("clash"); box.appendChild(el("div", "sub bad", `two pins on ${spot(p)}: a frame holds one picture. Move one, or the run won't start.`)); }
+      });
+      const add = el("span", "add", "+ lock a frame"); add.onclick = () => {
+        const free = ["first", "last"].find((o) => !takenBy(o + " frame", null)); let n = 48; while (S.pins.some((q) => q.where === n)) n += 24;
+        const used = S.pins.filter(pic).map((q) => +q.what.split(" ")[1]); let k = 1; while (used.includes(k) && k < 9) k++;
+        S.pins.push({ what: "picture " + k, where: free || n }); draw(); changed(); };
+      box.appendChild(add);
+    };
+    box.redraw = draw; draw(); return box;
+  }
+
+  function arms() {
+    const box = el("div", "list");
+    const count = () => { const n = armsCount(S.arms), seeds = S.seeds_per_arm; return `baseline + ${n} = ${n + 1} arms x ${seeds} seed${seeds > 1 ? "s" : ""} = ${(n + 1) * seeds} takes`; };
+    const sync = () => { S.arms = armsText(armRows, armCross); const c = box.querySelector(".count"); if (c) c.textContent = count(); changed(); };
+    const draw = () => {
+      let view = S._arms_view === "text" ? "text" : "table";
+      const parsed = view === "table" && !armRows.length ? armsRows(S.arms) : null;
+      if (view === "table" && S.arms.trim() && armsText(armRows, armCross) !== S.arms) { const p = armsRows(S.arms); if (p) { armRows = p.rows; armCross = p.cross; } else view = "text*"; }
+      else if (parsed) { armRows = parsed.rows; armCross = parsed.cross; }
+      box.innerHTML = `<div class="cap">Arms<span class="seg"><span data-v="table" class="${view === "table" ? "on" : ""}">table</span><span data-v="text" class="${view !== "table" ? "on" : ""}">text</span></span><span class="count">${count()}</span></div>`;
+      box.querySelectorAll(".seg span").forEach((s) => (s.onclick = () => { S._arms_view = s.dataset.v; if (s.dataset.v === "table") armRows = []; draw(); changed(); }));
+      if (view !== "table") {
+        const ta = el("textarea", "armstext"); ta.rows = Math.max(4, S.arms.split("\n").length + 1); ta.value = S.arms; ta.spellcheck = false; ta.title = panel.arms_tip || "";
+        ta.placeholder = "steps = 6 | 8\nlora 2 = on; shift = 6\ncross: steps = 4 | 6; shift = 6 | 12\ncontrol";
+        ta.oninput = () => { S.arms = ta.value; box.querySelector(".count").textContent = count(); changed(); }; box.appendChild(ta); new ResizeObserver(fit).observe(ta);
+        if (view === "text*") box.appendChild(el("div", "sub", "These arms have a line the table can't show (several changes on one line, or a note), so they stay as text."));
+        return;
+      }
+      box.appendChild(el("div", "head", `<span style="width:150px">setting</span><span>values, one arm each, split with |</span>`));
+      const names = [...ARM_SETTINGS.slice(0, -4), ...S.loras.flatMap((_, i) => [`lora ${i + 1}`, `lora ${i + 1} strength`, `lora ${i + 1} file`, `lora ${i + 1} picture`, `lora ${i + 1} sound`, `lora ${i + 1} words`, `lora ${i + 1} blocks`]),
+        ...S.pins.map((_, i) => `pin ${i + 1}`), ...ARM_SETTINGS.slice(-4)];
+      armRows.forEach((a, i) => {
+        const li = el("div", "li"); let s;
+        if (a.free || (a.setting && !names.includes(a.setting))) { s = el("input", "setting"); s.type = "text"; s.value = a.setting; s.placeholder = "a setting, or a slot letter"; s.oninput = () => { a.setting = s.value.trim().toLowerCase(); sync(); }; }
+        else { s = el("select", "setting"); s.innerHTML = opts(names, a.setting, (o) => o.length === 1 ? `slot {${o}}` : o) + `<option value="\u0000">(type it)</option>`;
+          s.onchange = () => { if (s.value === "\u0000") { a.free = true; a.setting = ""; } else a.setting = s.value; sync(); draw(); }; }
+        const v = el("input", "vals"); v.type = "text"; v.value = a.vals; v.disabled = a.setting === "control"; v.title = panel.arms_tip || "";
+        v.placeholder = a.setting === "control" ? "the baseline again, cache off" : "6 | 9 | 12"; v.oninput = () => { a.vals = v.value; sync(); };
+        const x = el("span", "x", "&times;"); x.onclick = () => { armRows.splice(i, 1); sync(); draw(); };
+        li.append(s, v, x); box.appendChild(li);
+      });
+      const add = el("span", "add", "+ add an arm"); add.onclick = () => { armRows.push({ setting: "steps", vals: "" }); draw(); fit(); };
+      const cr = el("label", "cross", `<input type="checkbox" ${armCross ? "checked" : ""}> every combination (cross)`);
+      cr.querySelector("input").onchange = (e) => { armCross = e.target.checked; sync(); };
+      const foot = el("div"); foot.append(add, cr); box.appendChild(foot);
+    };
+    watchers.push(() => { const c = box.querySelector(".count"); if (c) c.textContent = count(); });
+    box.redraw = () => { armRows = []; draw(); }; draw(); return box;
+  }
+
+  function source() {
+    const wrap = el("div"); wrap.title = F.source.tip;
+    const draw = () => {
+      const p = sourceParts(S.source); wrap.innerHTML = "";
+      const r = el("div", "row", `<span class="lab">source video</span><span class="val"></span>`); r.dataset.key = "source";
+      const s = el("select"); s.innerHTML = opts(["auto", "off", "pins", "continue", "edit"], p.mode, (o) => ({ auto: "auto (from what is wired)", off: "not used", pins: "only where a pin names it", continue: "continue from its last frames", edit: "edit: make the mask's white again" }[o]));
+      s.onchange = () => { p.mode = s.value; p.rest = ""; S.source = sourceText(p); draw(); changed(); }; r.querySelector(".val").appendChild(s); wrap.appendChild(r);
+      if (p.mode === "continue") { const r2 = el("div", "row", `<span class="lab">frames carried over</span><span class="val"></span>`); const c = el("select"); c.innerHTML = opts(["5", "22", "39", "56"], p.rest || "22");
+        c.onchange = () => { p.rest = c.value; S.source = sourceText(p); changed(); }; r2.querySelector(".val").appendChild(c); wrap.appendChild(r2); }
+      if (p.mode === "edit") { const r2 = el("div", "row", `<span class="lab">edit</span><span class="val"></span>`); const i = el("input"); i.type = "text"; i.value = p.rest; i.placeholder = "grow 16 feather 8 invert no paste";
+        i.oninput = () => { p.rest = i.value.trim(); S.source = sourceText(p); changed(); }; r2.querySelector(".val").appendChild(i); wrap.appendChild(r2); }
+      r.classList.toggle("changed", !!S.source);
+    };
+    wrap.redraw = draw; draw(); return wrap;
+  }
+
+  function lock() {
+    const wrap = el("div"); wrap.title = F.lock.tip;
+    const draw = () => {
+      const p = lockParts(S.lock); wrap.innerHTML = "";
+      const put = () => { S.lock = lockText(p); r.classList.toggle("changed", !!S.lock); changed(); };
+      const r = el("div", "row", `<span class="lab">structure lock</span><span class="val"></span>`); r.dataset.key = "lock";
+      const s = el("select"); s.innerHTML = opts(["auto", "off", "on"], p.mode, (o) => ({ auto: "auto (on when a control video is wired)", off: "off", on: "on" }[o]));
+      s.onchange = () => { p.mode = s.value; put(); draw(); }; r.querySelector(".val").appendChild(s); wrap.appendChild(r);
+      if (p.mode !== "off") {
+        const li = el("div", "row lockrow");
+        for (const [k, ph, tip] of [["strength", "1", "0 to 10"], ["start", "0", "the share of the steps it comes on at"], ["end", "1", "the share of the steps it goes off at"]]) {
+          const b = numBox(() => p[k], (x) => (p[k] = x), { t: "optnum", step: 0.05, min: 0, ph }); b.title = tip; b.dataset.lock = k; b.addEventListener("input", put); li.append(el("span", "lab", k), b); }
+        wrap.appendChild(li);
+        const l2 = el("div", "row lockrow"); l2.title = "For a lock drawn from the source video (no control video wired): who is tracked and blanked out of the drawing, how far the blank is widened, how many people.";
+        const t = el("input"); t.type = "text"; t.value = p.track; t.placeholder = "person"; t.dataset.lock = "track"; t.oninput = () => { p.track = t.value; put(); }; l2.append(el("span", "lab", "track"), t);
+        for (const [k, ph] of [["grow", "40"], ["people", "2"]]) { const b = numBox(() => p[k], (x) => (p[k] = x), { t: "optnum", min: 0, ph }); b.dataset.lock = k; b.addEventListener("input", put); l2.append(el("span", "lab", k), b); }
+        wrap.appendChild(l2);
+      }
+      r.classList.toggle("changed", !!S.lock);
+    };
+    wrap.redraw = draw; draw(); return wrap;
+  }
+
+  const special = { loras, pins, arms, source, lock };
+  const parts = [];
+  function build() {
+    root.innerHTML = ""; watchers.length = 0; parts.length = 0;
+    const L = el("div", "col"), R = el("div", "col");
+    for (const [id, title, side] of panel.groups) {
+      const col = side === "left" ? L : R; col.appendChild(el("div", "sec", esc(title)));
+      for (const f of panel.fields.filter((x) => x.group === id)) { const p = special[f.t] ? special[f.t]() : row(f.key); parts.push(p); col.appendChild(p); }
+    }
+    root.append(L, R); watchers.forEach((f) => f()); fit();
+  }
+  build();
+
+  return {
+    root,
+    get: () => clone(S),
+    set(v) {
+      if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = {}; } }
+      S = Object.assign(defaults(), v && typeof v === "object" && !Array.isArray(v) ? clone(v) : {});
+      S.loras = (S.loras || []).map((l) => Object.assign(clone(panel.lora_row), typeof l === "string" ? { file: l } : l));
+      if (typeof S.pins === "string") { try { S.pins = JSON.parse(S.pins || "[]"); } catch { S.pins = []; } }
+      S.pins = (S.pins || []).map((p) => Object.assign({}, p, { where: p.where === "first frame" ? "first" : p.where === "last frame" ? "last" : p.where }));
+      armRows = []; armCross = false; openLoras = new Set(); build();
+    },
+    afterQueued() {
+      if (S._seed_after === "randomize") S.seed = Math.floor(Math.random() * 0xffffffffffff);
+      else if (S._seed_after === "increment") S.seed = +S.seed + 1; else return;
+      const box = root.querySelector('.row[data-key="seed"] input[type=number]'); if (box) box.value = S.seed;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- the words node
+function makeWords(node, o) {
+  css();
+  let W = { prompt: "", storyboard: "", _split: 0.5 };
+  const root = el("div", "h3r h3w"); quiet(root);
+  const area = (key, hint, tip) => { const a = el("div", "area", `<div class="lab">${key}<span class="hint">${hint}</span></div>`), ta = el("textarea"); ta.spellcheck = false; ta.title = tip || ""; ta.dataset.key = key;
+    ta.oninput = () => { W[key] = ta.value; node.graph?.setDirtyCanvas?.(true, true); }; a.appendChild(ta); return a; };
+  const pa = area("prompt", "{a: words} is a slot an arm can fill", o.prompt_tip), sa = area("storyboard", "empty = one shot from the prompt", o.storyboard_tip);
+  sa.querySelector("textarea").placeholder = ">  a shot      ~  a bridge\n> 5s\nShe walks down the pier.\n~ 3s\nShe slows and looks at the water.";
+  const split = el("div", "split"); split.title = "drag to give one box more room";
+  const lay = () => { const s = Math.min(0.9, Math.max(0.1, +W._split || 0.5)); pa.style.flex = `${s} 1 0`; sa.style.flex = `${1 - s} 1 0`; };
+  split.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); split.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, a0 = pa.getBoundingClientRect().height, b0 = sa.getBoundingClientRect().height;
+    split.onpointermove = (m) => { const d = Math.max(60 - a0, Math.min(b0 - 60, m.clientY - y0)); W._split = (a0 + d) / (a0 + b0); lay(); };
+    split.onpointerup = () => { split.onpointermove = split.onpointerup = null; node.graph?.setDirtyCanvas?.(true, true); }; };
+  root.append(pa, split, sa); lay();
+  return { root, get: () => clone(W), set(v) { if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = { prompt: v }; } }
+    W = Object.assign({ prompt: "", storyboard: "", _split: 0.5 }, v && typeof v === "object" ? v : {});
+    pa.querySelector("textarea").value = W.prompt; sa.querySelector("textarea").value = W.storyboard; lay(); } };
+}
+
+app.registerExtension({
+  name: "H3Royale.Node",
+  getCustomWidgets() {
+    return {
+      H3_ROYALE_SETTINGS(node, inputName, inputData) {
+        const p = makePanel(node, (inputData[1] || {}).panel);
+        const w = node.addDOMWidget(inputName, "H3_ROYALE_SETTINGS", p.root, {
+          getValue: p.get, setValue: p.set, hideOnZoom: false,
+          getMinHeight: () => Math.max(...[...p.root.children].map((c) => c.scrollHeight), 200) + 8,
+        });
+        w.afterQueued = p.afterQueued; node.h3royale = p;
+        return { widget: w };
+      },
+      H3_ROYALE_WORDS(node, inputName, inputData) {
+        const p = makeWords(node, inputData[1] || {});
+        const w = node.addDOMWidget(inputName, "H3_ROYALE_WORDS", p.root, { getValue: p.get, setValue: p.set, hideOnZoom: false, getMinHeight: () => 300 });
+        node.h3words = p;
+        return { widget: w };
+      },
+    };
+  },
+  nodeCreated(node) {
+    const t = node.comfyClass || node.type;
+    if (t === "H3RollingRoyale") { node.size[0] = Math.max(node.size[0], 900); requestAnimationFrame(() => { try { const s = node.computeSize(); node.setSize([Math.max(node.size[0], 900), Math.max(node.size[1], s[1])]); } catch {} }); }
+    if (t === "H3RoyaleWords") node.setSize?.([Math.max(node.size[0], 560), Math.max(node.size[1], 560)]);
+  },
+});

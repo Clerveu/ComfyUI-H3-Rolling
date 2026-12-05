@@ -1,9 +1,9 @@
-// The Royale node's text boxes (prompt, storyboard, arms) each get a drag handle at their bottom right corner.
-// The node grows and shrinks with them, and each box's height is saved in the workflow with the node.
+// The Notes node's text box gets a drag handle at its bottom right corner.
+// The node grows and shrinks with it, and the box's height is saved in the workflow with the node.
 // For the Vue node renderer (Comfy.VueNodes.Enabled), where a node is page layout and sizes to what is in it.
 import { app } from "../../scripts/app.js";
 
-const TYPES = new Set(["H3RollingRoyale", "H3Notes"]);
+const TYPES = new Set(["H3Notes"]);
 const KEY = "h3_box_heights";   // node.properties[KEY] = [prompt px, storyboard px, arms px]
 const MIN = 64;
 

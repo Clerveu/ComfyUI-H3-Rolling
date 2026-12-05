@@ -76,17 +76,15 @@ import re
 import statistics
 import time
 
-from . import rolling_core, rolling_refmods, rolling_timeline, royale_proxy
+from . import rolling_core, rolling_refmods, rolling_timeline, royale_config, royale_proxy
+from .royale_fields import ASPECTS, BRIDGE_HOLDS
 from . import storyboard as storyboard_mod
 
 TAG = "[H3 Rolling Royale]"
 SLOT = re.compile(r"\{([a-z])(?::([^{}]*))?\}")
-HOLDS = {5: (5, 0), 22: (22, 17)}
-# The same list and the same sum as Comfy's own Resolution Selector (comfy_extras/nodes_resolution.py), which is
-# what Seed Hunter's Video Settings uses; sizes snap to 32 as Seed Hunter's does.
-ASPECTS = {"1:1 (Square)": (1, 1), "2:3 (Portrait Photo)": (2, 3), "3:2 (Photo)": (3, 2), "3:4 (Portrait Standard)": (3, 4),
-           "4:3 (Standard)": (4, 3), "9:16 (Portrait Widescreen)": (9, 16), "16:9 (Widescreen)": (16, 9),
-           "21:9 (Ultrawide)": (21, 9)}
+HOLDS = {v[0]: v for v in BRIDGE_HOLDS.values()}
+# The aspect list (royale_fields.ASPECTS) and the sum are Comfy's own Resolution Selector's
+# (comfy_extras/nodes_resolution.py); sizes snap to 32.
 SIZE_MULTIPLE = 32
 
 
@@ -99,7 +97,7 @@ def size_for(aspect, megapixels, multiple=SIZE_MULTIPLE):
 def resolve_size(S):
     """Fill in S['width'] and S['height']: the exact size if one was given, else from aspect and megapixels."""
     S["width"], S["height"] = S["exact"] if S.get("exact") else size_for(S["aspect"], S["mp"])
-SEED_STEP = 1000      # take k of an arm uses seed + 1000 * k (Seed Hunter's spacing)
+SEED_STEP = 1000      # take k of an arm uses seed + 1000 * k: far enough apart that a storyboard's shots (seed + N) never meet
 SLOT_SEEDS = 3
 PLACE_CANDIDATES = 4  # mode = places only: this many places, on place_seed and the seeds after it
 BASE_PIXELS = 864 * 480
@@ -195,16 +193,28 @@ def _onoff(v):
 
 def apply_change(S, key, value, unets, loras, slots):
     """Change one setting in S (in place). Raises ValueError with what was wrong."""
-    m = re.fullmatch(r"lora (\d)(?: (strength|file|audio|sound|picture|words|blocks))?", key)
+    if key in ("loras sound", "lora audio", "lora sound"):  # every row at once
+        v = _lora_side(value, "sound")
+        for slot in S["loras"]:
+            slot["sound"] = v
+        return
+    m = re.fullmatch(r"lora (.+?)(?: (strength|file|audio|sound|picture|words|blocks))?", key)
     if m:
-        i = int(m.group(1)) - 1
-        if not 0 <= i < len(S["loras"]):
-            raise ValueError(f"there are {len(S['loras'])} LoRA slots")
+        who = m.group(1)
+        if who.isdigit():
+            i = int(who) - 1
+            if not 0 <= i < len(S["loras"]):
+                raise ValueError(f"lora {who}: there " + ("is 1 LoRA row" if len(S["loras"]) == 1 else f"are {len(S['loras'])} LoRA rows") + " on the node")
+        else:  # by any part of the file name that only one row has
+            hits = [k for k, l in enumerate(S["loras"]) if who in os.path.basename(l["file"]).lower()]
+            if len(hits) != 1:
+                raise ValueError(f"lora {who}: " + ("no row's file name has that in it" if not hits else f"{len(hits)} rows' file names have that in them; say more of the name, or the row's number"))
+            i = hits[0]
         slot = S["loras"][i]
         if m.group(2) == "strength":
             slot["strength"] = float(value)
         elif m.group(2) in ("audio", "sound"):
-            slot["audio"] = _lora_side(value, "sound")
+            slot["sound"] = _lora_side(value, "sound")
             return
         elif m.group(2) in ("picture", "words"):
             slot[m.group(2)] = _lora_side(value, m.group(2))
@@ -221,11 +231,6 @@ def apply_change(S, key, value, unets, loras, slots):
                 slot["on"] = _onoff(value)
         if slot["on"] and slot["file"] in ("", "none"):
             raise ValueError(f"lora {i + 1} is on and has no file (pick one on the node, or  lora {i + 1} file = ...)")
-        return
-    if key in ("loras sound", "lora audio", "lora sound"):  # every slot at once
-        v = _lora_side(value, "sound")
-        for slot in S["loras"]:
-            slot["audio"] = v
         return
     if key in ("refmod pictures", "refmod stack pictures", "stack pictures"):
         S["refmod_pictures"] = _stack_pictures(value)
@@ -361,7 +366,7 @@ def wired_encoder(job):
 
 
 def short_encoder(name):
-    return os.path.splitext(os.path.basename(name or ""))[0].replace("qwen3vl_32b_minimax_h3_", "") or "(wired)"
+    return os.path.splitext(os.path.basename(name or ""))[0] or "(wired)"
 
 
 SHIFTS = (12.0, 3.0)  # H3's own video and audio shift (comfy/supported_models.py); at these the model is left as loaded
@@ -579,7 +584,7 @@ def settle_dials(S):
     S["upscaler"] = rolling_timeline.read_upscaler(S.get("upscaler"))
     S["sparse"] = _sparse(S.get("sparse"))
     for l in S["loras"]:
-        l["audio"], l["picture"], l["words"] = (_lora_side(l.get(k, 1.0), w) for k, w in (("audio", "sound"), ("picture", "picture"), ("words", "words")))
+        l["sound"], l["picture"], l["words"] = (_lora_side(l.get(k, 1.0), k) for k in ("sound", "picture", "words"))
         l["blocks"] = _lora_blocks(l.get("blocks"))
 
 
@@ -588,7 +593,7 @@ def chain_of(S):
     attention). audio / picture / words = how much of that LoRA reaches the sound, the picture and the text rows;
     1 = left alone. blocks = which blocks it goes onto ("0-24"), None = all. live = it is added at run time and
     not patched into the weights (set_live says why and when)."""
-    return (S["model"], tuple((l["file"], round(float(l["strength"]), 4), round(float(l.get("audio", 1.0)), 4),
+    return (S["model"], tuple((l["file"], round(float(l["strength"]), 4), round(float(l.get("sound", 1.0)), 4),
                                round(float(l.get("picture", 1.0)), 4), round(float(l.get("words", 1.0)), 4), l.get("blocks"),
                                bool(l.get("live")))
                               for l in S["loras"] if l["on"] and l["file"] not in ("", "none")),
@@ -618,7 +623,7 @@ def set_live(arms, also=()):
     take a run was started from."""
     live = {l["file"] for a in arms for l in a["S"]["loras"]
             if l["on"] and l["file"] not in ("", "none")
-            and (float(l.get("audio", 1.0)), float(l.get("picture", 1.0)), float(l.get("words", 1.0))) != (1.0, 1.0, 1.0)}
+            and (float(l.get("sound", 1.0)), float(l.get("picture", 1.0)), float(l.get("words", 1.0))) != (1.0, 1.0, 1.0)}
     live |= {f for f in also if f}
     for a in arms:
         for l in a["S"]["loras"]:
@@ -752,6 +757,55 @@ def _rows_wrapper(prev_forward, ctx, cats, name=""):
     return wrapper
 
 
+def modality_pack(need=True):
+    """-> (the H3 Modality LoRA Loader's node class, its module), the one place this pack reaches into that one.
+    It uses five of that pack's private names, so a copy of it without them is refused in plain words.
+    need=False: (None, None) when it isn't installed or isn't the build this was made against."""
+    import sys
+    import nodes
+    cls = nodes.NODE_CLASS_MAPPINGS.get("H3ModalityLoraLoader")
+    ml = sys.modules.get(cls.__module__) if cls is not None else None
+    missing = ([] if cls is None else [n for n in ("_build_key_map", "_resolve_linear_forward") if not hasattr(cls, n)]
+               + [n for n in ("MaskContext", "_pristine_forward", "_make_forward_wrapper") if not hasattr(ml, n)])
+    if cls is not None and not missing:
+        return cls, ml
+    if not need:
+        return None, None
+    if cls is None:
+        raise ValueError("lora picture / sound / words needs the H3 Modality LoRA Loader pack "
+                         "(ComfyUI-H3-Modality-Lora-Loader) in custom_nodes")
+    raise ValueError("lora picture / sound / words: this copy of the H3 Modality LoRA Loader pack doesn't have "
+                     f"{', '.join(missing)}, which the split by side is built on. It was made against the pack as of December 2026")
+
+
+def blank_words(graph, node_id):
+    """A saved job with what was typed taken out (keep_words off): the prompt and storyboard, whichever node they
+    are wired from, and the arms and the place's words in the node's own settings. Every setting stays."""
+    graph = copy.deepcopy(graph)
+    node = graph.get(str(node_id)) or {}
+    ins = node.get("inputs") or {}
+    for key in ("prompt", "storyboard"):
+        v = ins.get(key)
+        if isinstance(v, list) and len(v) == 2 and str(v[0]) in graph:  # a wire: blank the text boxes of the node it comes from
+            src = graph[str(v[0])].get("inputs") or {}
+            for k, x in list(src.items()):
+                if isinstance(x, str):
+                    src[k] = ""
+                elif isinstance(x, dict):
+                    src[k] = {kk: ("" if isinstance(vv, str) else vv) for kk, vv in x.items()}
+        elif key in ins:
+            ins[key] = ""
+    st = ins.get("settings")
+    if isinstance(st, str):
+        try:
+            st = json.loads(st)
+        except ValueError:
+            st = {}
+    if isinstance(st, dict):
+        ins["settings"] = dict(st, arms="", place_prompt="")
+    return graph
+
+
 def sided_loras(model, chain_loras):
     """chain_loras = (file, strength, audio, picture, words, blocks, live) each; at least one is live.
     A LoRA that isn't live goes on the usual way (weight patches; one cut by blocks, only onto those blocks). A live
@@ -765,11 +819,7 @@ def sided_loras(model, chain_loras):
     import comfy.utils
     import nodes
     from comfy.patcher_extension import CallbacksMP
-    cls = nodes.NODE_CLASS_MAPPINGS.get("H3ModalityLoraLoader")
-    if cls is None:
-        raise ValueError("lora picture / sound / words needs the H3 Modality LoRA Loader pack "
-                         "(ComfyUI-H3-Modality-Lora-Loader) in custom_nodes")
-    ml = sys.modules[cls.__module__]
+    cls, ml = modality_pack()
     m = model
     for file, strength, _, _, _, blocks, live in chain_loras:
         m = lora_on(m, file, strength, blocks, rows=not live)  # a live LoRA: only its parts outside the row layers
@@ -931,8 +981,8 @@ def diff_lines(S, base):
     if S.get("attention", "default") != base.get("attention", "default"):
         out.append(f"{S.get('attention', 'default')} attention")
     for a, b in zip(S["loras"], base["loras"]):
-        if a["on"] and a["file"] not in ("", "none") and float(a.get("audio", 1.0)) != (
-                float(b.get("audio", 1.0)) if b["on"] and b["file"] == a["file"] else 1.0):
+        if a["on"] and a["file"] not in ("", "none") and float(a.get("sound", 1.0)) != (
+                float(b.get("sound", 1.0)) if b["on"] and b["file"] == a["file"] else 1.0):
             out.append(f"{os.path.splitext(os.path.basename(a['file']))[0]} sound {float(a.get('audio', 1.0)):g}")
         if a["on"] and a["file"] not in ("", "none"):
             same = b["on"] and b["file"] == a["file"]
@@ -986,7 +1036,7 @@ def diff_lines(S, base):
 # ---------------------------------------------------------------- time estimate
 
 def _timing_file():
-    return os.path.join(os.path.dirname(__file__), "royale_timing.json")
+    return os.path.join(royale_config.cache_dir(), "royale_timing.json")
 
 
 def _timings():
@@ -1101,7 +1151,7 @@ def _set_args(values, quiet=False):
 
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
-               place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None):
+               place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, name=""):
     # place: {"on", "words", "seed"} from the node (see "The place" at the top of this file).
     # mods: a RefMod bundle from a RefMod Stack (rolling_refmods). refmod_weights: the weights a run started
     # from a take hands over, by name, in place of the stack's own.
@@ -1109,6 +1159,11 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     import folder_paths
     import nodes
 
+    import shutil
+    if mode != "plan only" and shutil.which("ffmpeg") is None:
+        raise ValueError("ffmpeg isn't on this machine's PATH, and every take is written with it. Install ffmpeg "
+                         "(ffmpeg.org), make sure a terminal can run  ffmpeg -version , and restart Comfy")
+    keep = royale_config.keep_words()
     unets = folder_paths.get_filename_list("diffusion_models")
     loras = folder_paths.get_filename_list("loras")
     slots = slots_in(prompt, storyboard)
@@ -1136,9 +1191,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     base["lock"] = " ".join(str(base.get("lock") or "").split())
     base["model_kind"] = rolling_timeline.read_kind(base.get("model_kind"))
     lora_live = base.pop("lora_live", None)  # a run started from a take: the LoRA files that were live in it
-    every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
     for l in base["loras"]:
-        l["audio"] = _lora_side(l.get("audio", 1.0) if every is None else every)
+        l["sound"] = _lora_side(l.get("sound", 1.0))
     try:
         settle_dials(base)
     except ValueError as e:
@@ -1389,7 +1443,30 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                      f"on seed {place_seed}; its middle frame is <Picture {place_slot + 1}> for every take"))
     for x in place_notes:
         plan += "\n  note: " + x
-    print(f"{TAG} {plan}")
+    # ---- words kept or not (the config file's keep_words): what is written down and printed
+    numbered = {}
+
+    def shown(S):
+        """S as it is written down: with words not kept, a slot's words are (words 1), (words 2) ..."""
+        S = {kk: v for kk, v in S.items() if kk not in ("slot_changed", "seeds_set")}
+        if not keep:
+            S["slots"] = {k: (f"(words {numbered.setdefault((k, v), sum(1 for x in numbered if x[0] == k) + 1)})" if v else "")
+                          for k, v in sorted(S["slots"].items())}
+        return S
+
+    shown_base = shown(base)
+    for a in arms:
+        a["shown"] = shown(a["S"])
+        if not keep and not a["control"]:
+            a["diff"] = diff_lines(dict(a["shown"], seeds_set=a["S"].get("seeds_set")), shown_base)
+            a["label"] = "baseline" if a["n"] == 0 else "; ".join(
+                f"{k} = {a['shown']['slots'].get(k) or '(empty)'}" if k in slots else f"{k} = {v if v != '' else '(empty)'}" for k, v in a["changes"])
+    if keep:
+        print(f"{TAG} {plan}")
+    else:
+        print(f"{TAG} {len(arms)} arms, {takes_total} takes (words are not kept: keep_words is off in {royale_config.path()})")
+        for a in arms:
+            print(f"{TAG}   arm {a['n']}: {' | '.join(a['diff']) or 'baseline'}")
     if mode == "plan only":
         return plan, ""
 
@@ -1397,19 +1474,23 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     run_id = time.strftime("%Y%m%d_%H%M%S")
     folder = os.path.join(folder_paths.get_output_directory(), "h3_royale", run_id)
     os.makedirs(folder, exist_ok=True)
-    man = {"id": run_id, "status": "running", "started": time.time(), "fps": rolling_core.FPS, "seed": seed,
-           "prompt": prompt, "storyboard": storyboard, "arms_box": arms_text, "plan": plan,
-           "baseline": {kk: v for kk, v in base.items() if kk not in ("slot_changed", "seeds_set")},
+    lab = rolling_core._lab()
+    man = {"v": 2, "id": run_id, "name": str(name or "").strip(), "privacy": "everything" if keep else "no words",
+           "status": "running", "started": time.time(), "finished": None, "fps": rolling_core.FPS, "seed": seed,
+           "seed_step": SEED_STEP, "prompt": prompt if keep else "", "storyboard": storyboard if keep else "",
+           "arms_box": arms_text if keep else "", "plan": plan if keep else "", "baseline": shown_base,
            "arms": [{"n": a["n"], "label": a["label"], "diff": a["diff"], "control": a["control"],
                      "units": round(_units(a["S"], a["frames_list"]), 4), "n_pieces": len(a["frames_list"]),
-                     "settings": {kk: v for kk, v in a["S"].items() if kk not in ("slot_changed", "seeds_set")},
+                     "settings": a["shown"],
                      "takes": ([] if mode == "places only" else
                                [{"seed": seed + SEED_STEP * t, "status": "waiting"} for t in range(a["S"]["seeds"])])}
                     for a in arms]}
+    if lab:  # whatever lab.json overrode in this run
+        man["lab"] = lab
     if mode == "places only":
         man["mode"] = mode
     if place_on:
-        man["place"] = {"words": place["words"], "seed": place_seed, "slot": place_slot + 1}
+        man["place"] = {"words": place["words"] if keep else "", "seed": place_seed, "slot": place_slot + 1}
         man["places"] = []
     if lock_previews:  # the tracked person in red beside the drawing H3 is steered by: a copy in the run's folder
         import shutil
@@ -1425,12 +1506,14 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     if job:  # the job as queued, so the results page can start a new run from one of these takes
         try:
             with open(os.path.join(folder, "job.json"), "w", encoding="utf-8") as f:
-                clean = dict(job, saved=time.time())
+                clean = dict(job, saved=time.time(), v=2, words=keep)
                 if isinstance(clean.get("prompt"), dict):
                     # Comfy writes each node's IS_CHANGED answer onto the job. Ours is NaN (so every queue
                     # runs), and NaN in a JSON file is something Python reads and a browser refuses.
                     clean["prompt"] = {k: ({kk: vv for kk, vv in v.items() if kk != "is_changed"}
                                            if isinstance(v, dict) else v) for k, v in clean["prompt"].items()}
+                    if not keep:
+                        clean["prompt"] = blank_words(clean["prompt"], clean["node_id"])
                 json.dump(clean, f)
         except (OSError, TypeError, ValueError) as e:
             print(f"{TAG} couldn't save the job ({e}); this run can't be upscaled from the page")
@@ -1532,7 +1615,13 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 draw_place(place_seed + j, False)
             order = []
         elif place_on:
-            pictures[place_slot] = draw_place(place_seed, True)
+            try:
+                pictures[place_slot] = draw_place(place_seed, True)
+            except mm.InterruptProcessingException:
+                raise
+            except Exception as e:  # no place, no takes: the run stops here and says why
+                man["error"] = f"the place couldn't be drawn, so no take was rendered: {type(e).__name__}: {e}"
+                raise ValueError(man["error"])
         for a in order:
             S, entry = a["S"], man["arms"][a["n"]]
             for t in range(S["seeds"]):
@@ -1591,7 +1680,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         source_video=source_video, source_mask=source_mask, source=S["source"],
                         control_video=control_video, lock=S["lock"],
                         model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
-                        pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"],
+                        pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"], upscale_model=S.get("upscale_model"),
                         mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
                         stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
                         progress=on_progress)
@@ -1609,7 +1698,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                     take.update({"status": "done", "seconds": round(secs, 1), "frames": rep.get("frames"),
                                  "width": rep.get("width"), "height": rep.get("height"), "pieces": rep.get("pieces"),
                                  "rendered": len(used.get("rendered", [])), "upscaled": len(used.get("upscaled", [])),
-                                 "cached": len(used.get("cached", [])), "plan": take_plan})
+                                 "cached": len(used.get("cached", [])), "plan": take_plan if keep else ""})
                     if not used.get("cached") and not used.get("upscaled") and rep.get("pieces"):
                         _remember(S, a["frames_list"], secs)
                 except mm.InterruptProcessingException:
