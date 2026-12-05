@@ -30,7 +30,7 @@ place_prompt              stays a small box on the main node
 
 **LoRA rows.** Any number of rows. A row is on/off, file, strength. Picture / sound / words / blocks are behind the arrow at the row's end, sound included.
 
-**Pins.** A row reads `picture N` at `first frame | last frame | frame N`.
+**Pins.** A row reads `picture N` at `first frame | last frame | frame N`. A row can also be a clip of the source video: `source`, from its frame, how many frames, at a frame.
 ```
 one picture per frame     a spot another pin holds is greyed out in the other rows' dropdowns and names who has it
 new row                   gets the next free spot: first frame, last frame, then a free frame number
@@ -151,7 +151,23 @@ prompt = <a whole second prompt>         two full prompts as two arms (in the ar
 pin 1 = off                              leave pin 1 out for this arm                                NEW
 pin 1 = last frame                       move it: first frame | last frame | frame 48                NEW
 source = off                             this arm ignores the source video                           NEW
+source = continue 5                      or any of what `source` takes, below                        NEW
 ```
+
+**The source video** (built in 3c: `source_video`, `source_mask`, and the setting `source`)
+```
+source = off              not used. Pins that name it are left out; a sound that belongs to it isn't used
+source = pins             used only where a pin names it
+source = continue [N]     the take carries on from it: its last N frames (22; or 5, 39, 56 ...) pinned from shot 1's first frame
+source = edit             video to video; needs source_mask (white = made again). Then any of: grow 16, feather 8, invert, no paste
+nothing said              edit when a mask is wired; else pins when a pin names it; else continue
+a pin of it               {"what": "source", "start": 10, "frames": 22, "where": 48}; on a storyboard line: > pin source first
+an edit's size            the source video's shape at the node's pixel count, never enlarged; every piece is its own stretch of the source
+an edit's length          no longer than the source video (refused in the plan, with the length that fits)
+paste                     after decoding, everything outside the mask is the source's own frames again. On unless "no paste". Changes no piece
+keystone                  left off in an edit (every shot is already held to the source)
+```
+`audio = source` with a source video wired means that video's own soundtrack (with only a reference video wired it is that one's, as before). It goes where the source video goes: pinned with each clip of it, from the clip's first frame; held under an edit the way a copied sound is, without being an `<Audio n>`. It is never a reference, so it takes no tag.
 
 **Which `<Audio n>` a sound is**
 ```
@@ -188,6 +204,8 @@ arms[].takes[]:
 settings:
   loras          [{file, on, strength, picture, sound, words, blocks}]   any length
   audio, audio_2, sound, eta, s_noise, sparse, upscaler, pin_hold, pin_hold_sound, pins[], source, family, encoder
+  source           the setting as words ("continue 22", "edit grow 24"); "" when nothing was said
+  pieces[].pins[]  {frame, picture} for a picture, {frame, source: [first frame in the source video, frames]} for a clip
   lab            whatever lab.json overrode, written down
 ```
 Run list (`/h3royale/runs`): kept in an index the server updates when a run changes, not rebuilt from every manifest per call. Each row: `id, name, started, finished, status, arms, seeds, takes, done, failed, mode, still, what, notes`. `?q=` searches name, what, notes, arm labels and take notes. `?since=` returns only what changed, for the live list.

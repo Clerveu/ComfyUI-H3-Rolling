@@ -65,7 +65,9 @@ audio = generate | copy | reference | source
     copy         the wired sound IS the take's sound, from the first frame. It is held and the picture is drawn to fit it.
                  A sound shorter than the video: H3 makes the rest.
     reference    the wired sound is a voice to imitate. Not copied.
-    source       the wired sound is the reference video's own soundtrack, handed over with it.
+    source       the wired sound is a video's own soundtrack.
+                 a source video is wired: it is that video's, and goes where the video goes (see source, below)
+                 only a reference video: it is that one's, handed over with it
 
 audio 2 = off | copy | reference | source
     the same, for the sound wired into ref_audio_2. One copy and one source at most between the two.
@@ -81,6 +83,27 @@ which <Audio n> a sound is
 sound = on | off
     whether the file gets sound. Off renders nothing new: the same pieces, no sound stream.
     audio = silent            still works: generate, sound off
+
+source = off | pins | continue 22 | edit
+    what the video wired into source_video is for (ref_video is something else: a video the prompt points at)
+    off                       not used, and neither are pins that name it or its sound
+    pins                      used only where a pin names it
+    continue                  the take carries on from it: its last 22 frames are pinned from the first frame
+    continue 5 | 39 | 56      the same with that many frames (5, 22, 39, 56 ...)
+    edit                      video to video: needs source_mask. White is made again, the rest is held
+    edit grow 24              widen the mask by 24 source pixels (16 if not said)
+    edit feather 8            a soft edge
+    edit invert               make everything again except the masked thing
+    edit no paste             leave the held area as H3 decoded it (if not said, it is put back from the source's own frames)
+    nothing said              edit when a mask is wired; else pins when a pin names it; else continue
+    an edit's size            the source video's shape at the node's megapixels. An edit can't be longer than its source
+    its sound                 wire it into ref_audio, audio = source: pinned with each clip; held under an edit
+
+pin 1 = off | on | first frame | last frame | frame 48
+    pins are set on the node (JSON for now); an arm switches one off or moves it
+    a pin of the source video     {"what": "source", "start": 10, "frames": 22, "where": 48}     frames 10-31 of it, from frame 48
+    on a storyboard line          > pin source first        > pin source frame 48        (the whole source video, as a clip)
+    a clip is                     1 frame, or 5, 22, 39 ... frames; anything else is cut down to the next of those
 
 steps = 6 | 10 | 16
     with turbo   8 to 12 (authors turn the turbo down to 0.5 - 0.85)
