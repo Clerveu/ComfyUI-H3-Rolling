@@ -287,8 +287,13 @@ def apply_change(S, key, value, unets, loras, slots):
         S["shift"] = _shift(value, "shift")
     elif key == "audio shift":
         S["audio_shift"] = _shift(value, "audio shift")
-    elif key == "audio":
-        S["audio"] = rolling_timeline.read_audio(value)
+    elif key == "audio":  # silent is the old word for generate with the sound off
+        S["audio"], on = rolling_timeline.read_sound_setting(value)
+        S["sound"] = S.get("sound", True) and on
+    elif key in ("audio 2", "audio_2"):
+        S["audio_2"] = rolling_timeline.read_audio_2(value)
+    elif key == "sound":
+        S["sound"] = rolling_timeline.read_onoff(value)
     elif key == "seeds":
         S["seeds"], S["seeds_set"] = max(1, int(value)), True
     elif re.fullmatch(r"[a-z]", key):
@@ -615,6 +620,10 @@ def diff_lines(S, base):
             out.append(f"{word} {float(S.get(key, own)):g}")
     if S.get("audio", "generate") != base.get("audio", "generate"):
         out.append(f"audio {S.get('audio', 'generate')}")
+    if S.get("audio_2", "off") != base.get("audio_2", "off"):
+        out.append(f"audio 2 {S.get('audio_2', 'off')}")
+    if S.get("sound", True) != base.get("sound", True):
+        out.append("sound on" if S.get("sound", True) else "sound off")
     out += rolling_refmods.diff(S.get("refmods"), base.get("refmods"))
     for i, (a, b) in enumerate(zip(S.get("pins") or [], base.get("pins") or []), 1):
         if a != b:
@@ -751,7 +760,7 @@ def _set_args(values, quiet=False):
 
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
-               place=None):
+               place=None, ref_audio_2=None):
     # place: {"on", "words", "seed"} from the node (see "The place" at the top of this file).
     # mods: a RefMod bundle from a RefMod Stack (rolling_refmods). refmod_weights: the weights a run started
     # from a take hands over, by name, in place of the stack's own.
@@ -772,7 +781,14 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         base.update({"aspect": "16:9 (Widescreen)", "mp": 0.4, "exact": [base.pop("width"), base.pop("height")]})
     base.setdefault("exact", None)
     base["pins"] = storyboard_mod.read_pins(base.get("pins"))
-    base["audio"] = rolling_timeline.read_audio(base.get("audio"))  # what ref_audio is for: rolling_timeline, "sound"
+    # what each wired sound is for, and whether the file gets sound: rolling_timeline, "sound"
+    base["audio"], base["sound"] = rolling_timeline.read_sound_setting(base.get("audio"), base.get("sound"))
+    base["audio_2"] = rolling_timeline.read_audio_2(base.get("audio_2"), ref_audio_2 is not None)
+    sounds = [ref_audio, ref_audio_2]
+    wired = [x is not None for x in sounds]
+
+    def roles_of(S):
+        return rolling_timeline.sound_roles(S["audio"], S["audio_2"], wired[0], wired[1], ref_video is not None)
     every = base.pop("lora_audio", None)  # a job from 11-28 morning, when there was one number for all the slots
     for l in base["loras"]:
         l["audio"] = _lora_audio(l.get("audio", 1.0) if every is None else every)
@@ -864,7 +880,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         if s_text[:1] in ("[", "{"):  # a timeline as data: the engine puts the pins on its shots
             return s_text, p_text, None, [], S["pins"]
         built = storyboard_mod.build(s_text, p_text, shots, take_seed, loaded, ref_video is not None,
-                                     rolling_timeline.sound_ref(S["audio"], ref_audio is not None), "", pins=S["pins"])
+                                     rolling_timeline.sound_media(roles_of(S)), "", pins=S["pins"])
         return {"pieces": built["pieces"]}, p_text, built["solo"], built["notes"], None
 
     k, k_n = _k()
@@ -872,7 +888,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     for a in arms:
         S = a["S"]
         try:  # a pin that can't be placed, or a sound setting with nothing wired for it, stops the run here
-            rolling_timeline.check_audio(S["audio"], ref_audio is not None, ref_video is not None)
+            roles = roles_of(S)
             tl, p_text, solo_i, _, tl_pins = timeline_for(S, seed)
             pieces, _ = rolling_timeline.parse_timeline(tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
                                                         round(S["bridge_seconds"] * rolling_core.FPS))
@@ -883,6 +899,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             solo_first = None if solo_i is None else solo_i - solo_i % 2  # a solo run without shot 1 drops the keystone
             rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first,
                                             int(lab.get("runup", 17)))
+            # a sound tag in a piece's words for a sound that piece won't be handed
+            rolling_timeline.check_sound_words(pieces, roles, sounds, ref_video is not None,
+                                               len(loaded), int(lab.get("runup", 17)))
         except ValueError as e:
             raise ValueError(f"arm {a['n']} ({a['label']}): {e}")
         a["frames_list"] = [p["frames"] + (17 if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]
@@ -913,16 +932,15 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         loaded_n = sum(1 for p in pictures if p is not None)
         plan += "\n  RefMods (baseline, with all the media): " + ("; ".join(rolling_refmods.tags(
             rolling_refmods.rows(mod_groups, base["refmods"]), loaded_n, ref_video is not None,
-            rolling_timeline.sound_tagged(base["audio"], ref_audio is not None, ref_video is not None)))
+            len(rolling_timeline.sound_order(roles_of(base), ref_video is not None))))
             or "all switched off")
-    if base["audio"] != "generate" or any(a["S"]["audio"] != "generate" for a in arms):
-        plan += "\n  audio (baseline): " + {
-            "generate": "generate", "silent": "silent: the pieces generate makes, and no sound in the file",
-            "reference": "reference: the wired sound is a voice to imitate",
-            "source": "source: the reference video's own sound, paired with it; it is <Audio 1>",
-            "copy": "copy: the wired sound is held and the picture is drawn to fit it"}[base["audio"]]
-        if ref_audio is not None and any(a["S"]["audio"] in ("generate", "silent") for a in arms):
-            plan += "\n  note: an arm on audio generate or silent doesn't use the sound wired into ref_audio"
+    said = rolling_timeline.sound_lines(roles_of(base), wired, ref_video is not None, base["sound"])
+    if said:
+        plan += "\n  sound (baseline): " + "; ".join(said)
+    for a in arms[1:]:  # an arm that changes what a sound is for: its own tags, since they can move
+        if not a["control"] and (a["S"]["audio"], a["S"]["audio_2"]) != (base["audio"], base["audio_2"]):
+            plan += f"\n  sound (arm {a['n']}): " + ("; ".join(rolling_timeline.sound_lines(
+                roles_of(a["S"]), wired, ref_video is not None, a["S"]["sound"])) or "H3 makes it")
     if slots:
         plan += "\n  slots: " + "; ".join(f"{{{s}}} = {v or '(empty)'}" for s, v in sorted(slots.items()))
     if place_on:
@@ -1115,7 +1133,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
                         round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
                         S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode="mask",
-                        audio=S["audio"], upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
+                        audio=S["audio"], audio_2=S["audio_2"], ref_audio_2=ref_audio_2, sound=S["sound"],
+                        upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
                         upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
                         frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
                         solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],

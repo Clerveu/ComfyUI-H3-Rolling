@@ -321,6 +321,9 @@ class H3RollingTimeline:
         optional["mods"] = ("H3_REF_MODS", {"tooltip": MODS_TIP})
         optional["pins"] = ("STRING", {"forceInput": True, "tooltip": PINS_TIP})
         optional["audio"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_TIP})
+        optional["ref_audio_2"] = ("AUDIO", {"tooltip": AUDIO_2_IN_TIP})
+        optional["audio_2"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_2_TIP})
+        optional["sound"] = ("STRING", {"forceInput": True, "tooltip": SOUND_TIP})
         return {
             "required": {
                 "model": ("MODEL",),
@@ -360,7 +363,7 @@ class H3RollingTimeline:
             width=864, height=480, seed=0, ref_image_size="max", soundtrack="generated",
             upscale_pass=False, upscale_megapixels=1.5, upscale_steps=2, upscale_denoise=0.4, frame_labels=False,
             bridge_hold="5 frames", keystone=False, sampler=None, sigmas=None, ref_video=None, ref_audio=None,
-            mods=None, pins=None, audio=None,
+            mods=None, pins=None, audio=None, ref_audio_2=None, audio_2=None, sound=None,
             # not on the node any more; still honoured from an API graph or lab.json
             timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask", **pictures):
         from . import storyboard as storyboard_mod
@@ -375,21 +378,23 @@ class H3RollingTimeline:
         box = (storyboard or "").strip() or (timeline or "").strip()
         solo, notes = None, []
         pins = storyboard_mod.read_pins(lab.get("pins", pins))
-        audio = rolling_timeline.audio_setting(audio, soundtrack, ref_audio is not None)
-        rolling_timeline.check_audio(audio, ref_audio is not None, ref_video is not None)
+        audio, sound = rolling_timeline.node_sound(audio, sound, soundtrack, ref_audio is not None)
+        roles = rolling_timeline.sound_roles(audio, audio_2, ref_audio is not None, ref_audio_2 is not None,
+                                             ref_video is not None)
         if box[:1] in ("[", "{"):  # a timeline as JSON, as before
             tl = box
         else:
             loaded = [i for i in range(1, 10) if pictures.get(f"picture_{i}") is not None]
             built = storyboard_mod.build(box, prompt, shots, seed, loaded, ref_video is not None,
-                                         rolling_timeline.sound_ref(audio, ref_audio is not None), beat, pins=pins)
+                                         rolling_timeline.sound_media(roles), beat, pins=pins)
             tl, solo, notes, pins = {"pieces": built["pieces"]}, built["solo"], built["notes"], None
             for k, p in enumerate(built["pieces"]):
                 print(f"[H3 Rolling Timeline] piece {k + 1} ({p['kind']}) is sent:\n{p['prompt']}\n")
         return rolling_timeline.run_timeline(
             model, clip, vae, audio_vae, tl, prompt, beat, round(shot_seconds * rolling_core.FPS),
             round(bridge_seconds * rolling_core.FPS), width, height, steps, sampler_name, scheduler, seed,
-            ref_image_size, pin_mode=pin_mode, audio=audio, upscale_pass=upscale_pass,
+            ref_image_size, pin_mode=pin_mode, audio=audio, audio_2=audio_2, ref_audio_2=ref_audio_2, sound=sound,
+            upscale_pass=upscale_pass,
             upscale_megapixels=upscale_megapixels, upscale_steps=upscale_steps, upscale_denoise=upscale_denoise,
             frame_labels=frame_labels, pictures=[pictures.get(f"picture_{i}") for i in range(1, 10)],
             ref_video=ref_video, ref_audio=ref_audio, sampler=sampler, sigmas=sigmas, solo=solo, extra_notes=notes,
@@ -407,13 +412,14 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   refmod 1 look = 0.6 | 1.0                     a RefMod from the stack wired into mods (by place or name)
   shift = 6 | 12                                where the steps are spent (12 = H3's own); audio shift = 3 | 6
   lora 2 audio = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); lora audio = 0 is every slot
-  audio = generate | copy | reference           what the sound wired into ref_audio is for; also source, silent
+  audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
+  sound = on | off                              whether the file gets sound (changes nothing that is rendered)
   control                                       the baseline again with the piece cache off
   # a note
 
 Settings: model, lora N (on / off / a strength), lora N strength, lora N file, lora N audio, lora audio, steps, sampler, scheduler,
 mp (megapixels), aspect (9:16), size (an exact 1024x576), shot seconds, bridge seconds, hold (5 / 22), upscale (on / off), upscale mp, upscale steps,
-upscale denoise, pictures (match / max), keystone, same seed, attention, shift, audio shift, audio, encoder (the text encoder file),
+upscale denoise, pictures (match / max), keystone, same seed, attention, shift, audio shift, audio, audio 2, sound, encoder (the text encoder file),
 refmod pictures (every 4th / all), refmod N (on / off / a weight), refmod N look, refmod N voice,
 seeds, and any slot letter.
 
@@ -426,12 +432,19 @@ PINS_TIP = ("Pictures locked onto frames, as JSON, from an API graph (the node h
             "On a storyboard a frame number counts inside one shot: shot 1, unless \"shot\": 2 puts it on another; "
             "first is shot 1's first frame and last is the video's last frame. \"ref\": false stops the pinned picture also being "
             "handed over as a reference picture.")
-AUDIO_TIP = ("What the take's sound is and what the sound wired into ref_audio is for, from an API graph (the node "
-             "has no box for it yet): generate (H3 makes the sound; a wired sound isn't used), silent (the same "
-             "pieces, no sound in the file), reference (the wired sound is <Audio 1>, a voice to imitate), source "
-             "(the wired sound is the reference video's own soundtrack, paired with it), copy (the wired sound is "
-             "held from the first frame and the picture is drawn to fit it). Not wired: the soundtrack box decides, "
-             "and a wired sound is a reference.")
+AUDIO_TIP = ("What the sound wired into ref_audio is for, from an API graph (the node has no box for it yet): "
+             "generate (H3 makes the sound; the wired sound isn't used), reference (it is an <Audio n> in the "
+             "prompt, a voice to imitate), source (it is the reference video's own soundtrack, paired with it), "
+             "copy (it is the take's sound: held from the first frame, and the picture is drawn to fit it). "
+             "Not wired: a wired sound is a reference.")
+AUDIO_2_IN_TIP = ("A second sound, so a voice to imitate can ride beside a video's own sound or beside a sound "
+                  "that is copied. What it is for is audio_2. With both sounds as references, ref_audio is "
+                  "<Audio 1> and this one <Audio 2>; a reference video's own soundtrack always comes first.")
+AUDIO_2_TIP = ("What the sound wired into ref_audio_2 is for, from an API graph: off, reference, source or copy, "
+               "as for the first sound. Not wired: a wired second sound is a reference. Only one of the two "
+               "sounds can be copy, and only one source.")
+SOUND_TIP = ("on or off, from an API graph: whether the finished file gets sound. Off changes nothing that is "
+             "rendered: the same pieces, from the cache if they are there. Not wired: the soundtrack box decides.")
 PLACE_TIP = ("H3 draws the place itself. Before any take, the node renders one 3-second clip from place_prompt alone, with "
              "the baseline's model and settings and the scene's pictures and RefMods attached, and puts its middle frame "
              "in the first free picture slot for every take of every arm. Write {place} in the prompt or storyboard where "
@@ -542,6 +555,9 @@ class H3RollingRoyale:
         optional["mods"] = ("H3_REF_MODS", {"tooltip": MODS_TIP + " An arm can say refmod 1 look = 0.6, refmod 1 voice = 0, refmod 1 = off."})
         optional["pins"] = ("STRING", {"forceInput": True, "tooltip": PINS_TIP + " An arm can say pin 1 = off, pin 1 = last frame, pin 1 = frame 48."})
         optional["audio"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_TIP + " An arm can say audio = copy."})
+        optional["ref_audio_2"] = ("AUDIO", {"tooltip": AUDIO_2_IN_TIP})
+        optional["audio_2"] = ("STRING", {"forceInput": True, "tooltip": AUDIO_2_TIP + " An arm can say audio 2 = copy."})
+        optional["sound"] = ("STRING", {"forceInput": True, "tooltip": SOUND_TIP + " An arm can say sound = off."})
         # hidden: the whole job as queued (saved into the run folder so the results page can start a new run
         # from one of this run's takes), this node's id in it, and what the page sent along when it did
         return {"required": required, "optional": optional,
@@ -560,7 +576,7 @@ class H3RollingRoyale:
             keystone=False, attention="default", shift=12.0, audio_shift=3.0, refmod_pictures="every 4th",
             place=False, place_prompt="", place_seed=-1, same_seed=False,
             lora_audio=None, ref_video=None, ref_audio=None, mods=None, pins=None, audio=None,
-            job_graph=None, node_id=None,
+            ref_audio_2=None, audio_2=None, sound=None, job_graph=None, node_id=None,
             extra=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
@@ -577,8 +593,9 @@ class H3RollingRoyale:
             "keystone": bool(keystone), "attention": attention, "shift": float(shift), "audio_shift": float(audio_shift),
             "refmod_pictures": refmod_pictures, "same_seed": bool(same_seed),
             "pins": storyboard_mod.read_pins(rolling_core._lab().get("pins", pins)),
-            "audio": rolling_timeline.audio_setting(audio, soundtrack, ref_audio is not None),
+            "audio_2": audio_2,
         }
+        base["audio"], base["sound"] = rolling_timeline.node_sound(audio, sound, soundtrack, ref_audio is not None)
         if lora_audio is not None:  # a job saved on 11-28 morning, when one number covered every slot
             base["lora_audio"] = float(lora_audio)
         extra = extra if isinstance(extra, dict) else {}
@@ -588,7 +605,7 @@ class H3RollingRoyale:
         report, folder = rolling_royale.run_royale(
             clip, vae, audio_vae, prompt, storyboard, arms, base, shots, seed, frame_labels, mode,
             [kw.get(f"picture_{i}") for i in range(1, 10)], ref_video=ref_video, ref_audio=ref_audio,
-            job=job, origin=extra.get("h3royale_origin"), mods=mods,
+            ref_audio_2=ref_audio_2, job=job, origin=extra.get("h3royale_origin"), mods=mods,
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),
             place={"on": bool(place), "words": place_prompt or "", "seed": int(place_seed)})
         return {"ui": {"text": [report]}, "result": (report, folder)}

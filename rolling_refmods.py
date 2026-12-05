@@ -144,7 +144,7 @@ def diff(st, base):
 
 def tags(bundle, n_pictures=0, has_video=False, has_audio=False):
     """What the prompt calls each RefMod when a piece is handed all the media: the media are numbered first."""
-    count = {"image": n_pictures, "video": int(bool(has_video)), "audio": int(bool(has_audio))}
+    count = {"image": n_pictures, "video": int(bool(has_video)), "audio": int(has_audio)}  # has_audio: how many sound tags come first
     lines = []
     for mod, _ in bundle:
         count[mod.kind] += 1

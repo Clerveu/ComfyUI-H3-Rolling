@@ -75,8 +75,10 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
         i["pins"] = json.dumps(S["pins"])
     else:
         i.pop("pins", None)
-    if S.get("audio"):  # the take's own sound setting (an arm may have changed it); it wins over the soundtrack box
+    if S.get("audio"):  # the take's own sound settings (an arm may have changed them); they win over the soundtrack box
         i["audio"] = S["audio"]
+        i["audio_2"] = S.get("audio_2", "off")
+        i["sound"] = "on" if S.get("sound", True) else "off"
     # the place the old run was made in stays the place: its seed is pinned, since place_seed = -1 would follow
     # this take's own seed
     # a job saved before the node had these (12-02) doesn't carry them, and Comfy refuses a job with a box missing

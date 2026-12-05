@@ -312,9 +312,10 @@ def compose(prompt, beat, have, images, where, notes):
     return text.strip()
 
 
-def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=False, beat="", pins=None):
+def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), beat="", pins=None):
     """Everything the node was given -> {"pieces": timeline pieces, "solo": piece index or None, "notes": [...]}.
     loaded = the picture slot numbers (1-9) that have a picture plugged in.
+    audios = the media names of the sounds every piece is handed as references (rolling_timeline.sound_media).
     pins = the run's own pins (see read_pins). Each lands on its shot, beside any that shot's line names; a pin
     that says "ref": false takes its picture out of what that shot is handed as references."""
     sb = parse(storyboard)
@@ -410,7 +411,7 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, has_audio=Fa
                "prompt": compose(still_words(prompt, i == 0), still_words(p["text"] or beat, i == 0), mine,
                                  images, where, notes),
                "media": [f"picture_{loaded.index(n) + 1}" for n in mine]
-                        + ["video"] * bool(has_video) + ["audio"] * bool(has_audio)}
+                        + ["video"] * bool(has_video) + list(audios)}
         if not out["prompt"]:
             notes.append(f"{where} has no words (nothing after its marker and no prompt in the prompt box); H3 gets an empty prompt")
         if my_pins:
