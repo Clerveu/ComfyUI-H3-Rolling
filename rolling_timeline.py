@@ -670,7 +670,7 @@ def check_edit(pieces, sv, mask, runup, total, roles=()):
 
 LOCK_PATCH = "minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors"
 LOCK_OWN = {"strength": 1.0, "start": 0.0, "end": 1.0, "track": "person", "grow": 40, "people": 2}
-# kept across the reload each queue does: the last control video drawn, and the patch file
+# kept across the reload each queue does: the last few control videos drawn, and the patch file
 _LOCK_MEMO = globals().get("_LOCK_MEMO") or {}
 
 
@@ -756,18 +756,19 @@ def check_lock(lk, upscaler, upscale_pass):
 
 def lock_control(lk, control_video, source_video):
     """The control video a lock steers by -> (frames [N, H, W, 3], uint8 or float; the tracking's check list; the
-    preview file). A drawn one is kept until another is drawn, so the arms and takes of a run share it."""
+    preview file). The last four drawn are kept, so the arms and takes of a run share them."""
     if lk["from"] == "wire":
         return control_video, "", None
     from . import rolling_core
     key = (_tensor_id(source_video), lk["track"], lk["grow"], lk["people"])
-    if _LOCK_MEMO.get("key") != key:
-        _LOCK_MEMO.pop("ctrl", None)
+    drawn = _LOCK_MEMO.setdefault("drawn", {})
+    if key not in drawn:
+        while len(drawn) >= 4:  # the last few, so arms that draw it differently don't redraw it take by take
+            drawn.pop(next(iter(drawn)))
         spec = {"track": lk["track"], "grow": lk["grow"], "max_objects": lk["people"]}
         ctrl, checks = rolling_core._build_control(source_video, spec)
-        _LOCK_MEMO.update(key=key, ctrl=(ctrl[..., :3].clamp(0, 1) * 255).round().to(torch.uint8), checks=checks,
-                          preview=spec.get("preview_file"))
-    return _LOCK_MEMO["ctrl"], _LOCK_MEMO["checks"], _LOCK_MEMO["preview"]
+        drawn[key] = ((ctrl[..., :3].clamp(0, 1) * 255).round().to(torch.uint8), checks, spec.get("preview_file"))
+    return drawn[key]
 
 
 def lock_patch():
@@ -1375,7 +1376,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     ctrl = lock_checks = lock_preview = None
     if lk is not None:
         ctrl, lock_checks, lock_preview = lock_control(lk, control_video, source_video)
-        if ctrl.shape[0] < F + (runup if P > 1 else 0):
+        if ctrl.shape[0] < F:
             notes.append(f"structure lock: the control video is {ctrl.shape[0]} frames and the take is longer; its last "
                          "frame is held from there on")
 
