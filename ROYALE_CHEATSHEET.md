@@ -22,6 +22,7 @@ model = singularity
 lora 2 = on
 lora 2 = off
 lora 2 = 0.6                             on, at 0.6
+lora 2 = 0                               off: not loaded, the same take as lora 2 = off
 lora 1 strength = 0.2 | 0.5 | 0.8        strength only
 lora 3 file = detailer
 lora 2 blocks = 0-24 | 25-49             which of H3's 50 blocks (0 to 49) that LoRA goes onto
@@ -186,7 +187,7 @@ encoder = nvfp4 | int8
 mp = 0.5 | 0.8
 aspect = 9:16
 size = 1024x576                          exact, instead of mp + aspect
-shot seconds = 5 | 10
+shot seconds = 5 | 10                    a length snaps to the nearest H3 can make (17k+5 frames: 4 s = 90 frames)
 bridge seconds = 3
 hold = 5 | 22
 ```
@@ -211,6 +212,9 @@ upscaler = 3d | 2d | tiled
 pictures = match | max
 keystone = on
 same seed = on                           every shot and bridge renders on the take's seed (off: each piece counts up from it)
+lead in = off                            later shots render from their first shown frame (on: 17 hidden frames ahead of it)
+bridge colour = off                      a bridge's colours aren't eased onto its two shots (changes nothing that is rendered)
+bridge method = keyframe                 a bridge gets its shots as guides and each join is a crossfade (mask: their own frames, plain cuts)
 seeds = 3                                this arm's own number of seeds
 ```
 
@@ -225,7 +229,7 @@ A slot arm runs on the node's seeds like any other arm, or on its own `seeds = N
 ```
 picture_1 to 9    picture_1 = <Picture 1>, up to nine; ref_audio = <Audio 1>. Any node that outputs an image works
 RefMod Stack      wired into mods; its tags come after the pictures
-mode = plan only  lists every arm and the exact tags, renders nothing
+mode = plan only  lists every arm and the exact tags, prints the exact words shot 1 is sent, renders nothing
 ```
 
 **The place: H3 draws it** (the `place` switch on the node)
@@ -239,6 +243,11 @@ mode = places only                       draws 4 candidates (place_seed and the 
     then     type the seed you like into place_seed, set mode = run, queue again. It comes from the cache
     what it is     one 3 s clip from place_prompt, with the scene's pictures and RefMods attached and the baseline's settings. Its middle frame is the picture
     good for     a scene where people move and change: it holds the room and says nothing about them
+    switch off   {place} is sent as typed; nothing is taken out of the prompt
++ add a place                            a second, third ... place: its own words and seed, drawn into the next free picture slot
+{place 2}, {place 3}                     in the prompt or storyboard: that place's tag ({place 1} is {place})
+> -image 4                               a storyboard line stops handing a place over like any picture, by its slot (the plan says which)
+    places only  draws candidates of the first place
 ```
 
 **The place: from a photo, or from shot 1** (in the prompt)
@@ -254,12 +263,14 @@ mode = places only                       draws 4 candidates (place_seed and the 
 keystone = on                            shot 1's first frame locked into the hidden start of every later shot, so every shot opens the way shot 1 did
     good for     one act in one spot, held for a long video
     turn it off  when people move or change clothes and stay changed: every shot gets pulled toward how shot 1 opened
+> keystone off                           on a storyboard line: this shot doesn't get it (keystone on: this shot does); the node's switch is for the rest
 ```
 
 **On the node**
 ```
 seeds_per_arm = 2     every arm on seed and seed + 1000
 a LoRA row switched off     in the list, not in the baseline; an arm can turn it on
+a LoRA row with no file     greyed, not used
 prompt, storyboard    in the H3 Royale Words node
 pictures              picture_1 to picture_9: a new socket shows when the last one is wired
 h3_royale.json        in Comfy's user folder: where the caches are and how big, and keep_words (false = nothing typed is written anywhere)

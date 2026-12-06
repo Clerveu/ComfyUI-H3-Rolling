@@ -340,9 +340,13 @@
      "bridge_hold": "5 frames",
      "keystone": false,
      "same_seed": false,
+     "lead_in": true,
+     "bridge_color": true,
+     "bridge_method": "mask",
      "place": false,
      "place_prompt": "",
-     "place_seed": -1
+     "place_seed": -1,
+     "more_places": []
     }
    ]
   },
