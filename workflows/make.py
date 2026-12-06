@@ -22,7 +22,7 @@ NODES = [
     ("royale", "H3RollingRoyale", None, [780, 60], [900, 1328], None),
     ("media", "MiniMaxH3MediaLoader", None, [40, 690], [660, 562], ["[]", None, None, ""]),
     ("split", "MiniMaxH3ReferenceSplitter", None, [40, 1322], [245, 366], None),
-    ("howto", "H3RoyaleHowTo", None, [1720, 60], [660, 1328], None),   # the cheat sheet, read from the pack each time
+    ("howto", "H3RoyaleHowTo", None, [1720, 60], [960, 1328], None),   # the cheat sheet, read from the pack each time
 ]
 # (from node, its output, to node, its input)
 WIRES = [("clip", "CLIP", "royale", "clip"), ("vae", "VAE", "royale", "vae"), ("audio_vae", "VAE", "royale", "audio_vae"),

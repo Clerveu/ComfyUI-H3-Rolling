@@ -1,7 +1,7 @@
 {
  "id": "00000000-0000-4000-8000-0000000000a1",
  "revision": 0,
- "last_node_id": 7,
+ "last_node_id": 8,
  "last_link_id": 18,
  "nodes": [
   {
@@ -523,6 +523,35 @@
    ],
    "properties": {
     "Node name for S&R": "MiniMaxH3ReferenceSplitter"
+   }
+  },
+  {
+   "id": 8,
+   "type": "H3RoyaleHowTo",
+   "pos": [
+    1720,
+    60
+   ],
+   "size": [
+    960,
+    1328
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "sheet",
+     "type": "H3_ROYALE_HOWTO",
+     "widget": {
+      "name": "sheet"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "H3RoyaleHowTo"
    }
   }
  ],
