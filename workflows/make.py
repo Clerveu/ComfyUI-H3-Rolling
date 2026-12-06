@@ -3,12 +3,15 @@ can't drift from the node: every socket, and every setting at its default, is re
 
     python workflows/make.py                         a Comfy on this machine, port 8188
     python workflows/make.py http://192.168.1.5:8188
+    python workflows/make.py http://192.168.1.5:8188 --install    also puts it in that Comfy's own workflow list,
+                                                                  as H3_Rolling_Royale, over the one of that name
 
 That Comfy needs this pack and the Fantastic H3 Prompt Builder pack (its Media Loader and Reference Splitter
 are in the workflow). Run it again after any change to the Royale node's inputs or to royale_fields.py."""
 import json, os, sys, urllib.request
 
-URL = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8188").rstrip("/")
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+URL = (ARGS[0] if ARGS else "http://127.0.0.1:8188").rstrip("/")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "H3_Rolling_Royale.json")
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "BOOLEAN", "COMBO")
 OWN_WIDGETS = ("H3_ROYALE_SETTINGS", "H3_ROYALE_WORDS", "H3_ROYALE_HOWTO")  # drawn by web/h3_royale_node.js, saved as one value each
@@ -91,6 +94,11 @@ def main():
         json.dump(flow, f, indent=1)
         f.write("\n")
     print(f"{OUT}: {len(nodes)} nodes, {len(links)} wires, {len(settings)} settings at their defaults")
+    if "--install" in sys.argv:
+        req = urllib.request.Request(f"{URL}/api/userdata/workflows%2FH3_Rolling_Royale.json?overwrite=true",
+                                     data=json.dumps(flow).encode("utf-8"), method="POST", headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=20).read()
+        print(f"and in the workflow list of the Comfy at {URL}, as H3_Rolling_Royale")
 
 
 main()
