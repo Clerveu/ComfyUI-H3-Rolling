@@ -2,6 +2,7 @@
 // The node grows and shrinks with it, and the box's height is saved in the workflow with the node.
 // For the Vue node renderer (Comfy.VueNodes.Enabled), where a node is page layout and sizes to what is in it.
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 
 const TYPES = new Set(["H3Notes"]);
 const KEY = "h3_box_heights";   // node.properties[KEY] = [prompt px, storyboard px, arms px]
@@ -47,9 +48,52 @@ function sweep(root) {
   else root.querySelectorAll?.("textarea").forEach(dress);
 }
 
+// ---------------------------------------------------------------- the How To box
+// Shows the pack's cheat sheet (ROYALE_CHEATSHEET.md) as it is on disk, read again every time a workflow with the
+// box in it opens. Nothing of it is saved in the workflow.
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function sheetHtml(text) {
+  const out = []; let code = null, para = [];
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  const flush = () => { if (para.length) out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; };
+  for (const ln of String(text).split(/\r?\n/)) {
+    if (/^```/.test(ln)) { if (code) { out.push("<pre>" + esc(code.join("\n")) + "</pre>"); code = null; } else { flush(); code = []; } continue; }
+    if (code) { code.push(ln); continue; }
+    const h = ln.match(/^(#{1,4})\s+(.*)/);
+    if (h) { flush(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); continue; }
+    if (!ln.trim()) { flush(); continue; }
+    para.push(ln);
+  }
+  if (code) out.push("<pre>" + esc(code.join("\n")) + "</pre>");
+  flush(); return out.join("");
+}
+function howTo(node) {
+  const root = document.createElement("div"); root.className = "h3howto";
+  for (const ev of ["pointerdown", "mousedown", "dblclick", "wheel", "contextmenu", "keydown", "copy"]) root.addEventListener(ev, (e) => e.stopPropagation());
+  const read = async () => {
+    try { const r = await api.fetchApi("/h3royale/howto", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); root.innerHTML = sheetHtml(await r.text()); }
+    catch (e) { root.innerHTML = `<p>The cheat sheet couldn't be read from the pack's folder (${esc(e.message)}).</p>`; }
+  };
+  read(); return { root, read };
+}
+
 app.registerExtension({
   name: "H3Rolling.RoyaleBoxes",
+  getCustomWidgets() {
+    return { H3_ROYALE_HOWTO(node, inputName) {
+      const h = howTo(node);
+      const w = node.addDOMWidget(inputName, "H3_ROYALE_HOWTO", h.root, { getValue: () => "", setValue: () => {}, hideOnZoom: false, getMinHeight: () => 200 });
+      w.serialize = false; node.h3howto = h; node.setSize?.([Math.max(node.size[0], 640), Math.max(node.size[1], 700)]);
+      return { widget: w };
+    } };
+  },
   setup() {
+    const how = document.createElement("style");
+    how.textContent = ".h3howto { height:100%; width:100%; min-width:300px; overflow:auto; box-sizing:border-box; padding:4px 12px 10px; color:#ddd; font:13px/1.45 Arial, Helvetica, sans-serif; text-align:left; user-select:text; cursor:auto; }" +
+      " .h3howto h1 { font-size:17px; margin:8px 0; } .h3howto h2, .h3howto h3, .h3howto h4 { font-size:14px; margin:12px 0 4px; } .h3howto p { margin:8px 0 4px; }" +
+      " .h3howto pre { background:#222; border-radius:6px; padding:7px 9px; margin:4px 0 10px; font:12px/1.4 Consolas, ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }" +
+      " .h3howto code { background:#222; border-radius:3px; padding:0 3px; font-family:Consolas, ui-monospace, monospace; }";
+    document.head.appendChild(how);
     // code blocks in Markdown notes (the How To) wrap instead of scrolling sideways
     const css = document.createElement("style");
     css.textContent = ".comfy-markdown-content pre, .comfy-markdown-content pre code { white-space: pre-wrap; overflow-wrap: anywhere; }";
@@ -64,6 +108,7 @@ app.registerExtension({
   },
   // a workflow loaded into nodes that are already on screen: put its heights on them
   loadedGraphNode(node) {
+    if (node.h3howto) node.h3howto.read();
     if (!TYPES.has(node.type)) return;
     requestAnimationFrame(() => {
       const holder = document.querySelector(`[data-node-id="${node.id}"]`);

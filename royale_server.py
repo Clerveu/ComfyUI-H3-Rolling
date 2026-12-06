@@ -394,6 +394,52 @@ def register(routes):
             raise web.HTTPNotFound()
         return await static(name, "text/css" if name.endswith(".css") else "application/javascript")(request)
 
+    @routes.get("/h3royale/howto")
+    async def howto(request):
+        # the cheat sheet as it is on disk right now (the How To box, web/h3_royale_boxes.js)
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "ROYALE_CHEATSHEET.md"), encoding="utf-8") as f:
+                return web.Response(text=f.read(), content_type="text/plain", headers={"Cache-Control": "no-store"})
+        except OSError:
+            raise web.HTTPNotFound()
+
+    @routes.get("/h3royale/run/{run}/open")
+    async def open_run(request):
+        """What web/h3_royale_open.js needs to show a run, or one take of it, in an unsaved Comfy tab: the run's
+        canvas if it saved one, the node's settings as queued, and for a take what to lay over them."""
+        from . import royale_jobs
+        importlib.reload(royale_jobs)
+        d = _run_dir(request)
+        man = _read_json(os.path.join(d, "royale.json"))
+        if not isinstance(man, dict):
+            return _fail("couldn't read this run's royale.json", 404)
+        out = {"run": request.match_info["run"], "name": man.get("name") or request.match_info["run"],
+               "canvas": _read_json(os.path.join(d, "canvas.json")) if man.get("canvas") else None,
+               "settings": None, "take": None}
+        job = _read_json(os.path.join(d, "job.json"))
+        try:  # the node's settings as the run was queued with them: for a run that has no canvas
+            st = job["prompt"][str(job["node_id"])]["inputs"].get("settings")
+            out["settings"] = json.loads(st) if isinstance(st, str) else st
+        except (KeyError, TypeError, ValueError):
+            pass
+        if request.query.get("arm") not in (None, ""):
+            try:
+                out["take"] = royale_jobs.open_take(man, int(request.query["arm"]), int(request.query.get("take", 0)))
+            except (ValueError, KeyError, TypeError) as e:
+                return _fail(str(e) if isinstance(e, ValueError) else f"this run's royale.json isn't in the shape expected ({type(e).__name__}: {e})")
+        elif out["canvas"] is None and man.get("privacy") != "no words" and man.get("words") is not False:
+            out["take"] = {"patch": {}, "prompt": man.get("prompt", ""), "storyboard": man.get("storyboard", ""), "encoder": None, "notes": []}
+        if not royale_config.keep_words():  # the switch is off now: a run recorded with words is shown without them
+            from . import rolling_royale
+            out["settings"] = None
+            if out["canvas"] is not None:
+                out["canvas"] = rolling_royale.blank_canvas(out["canvas"])
+            if out["take"]:
+                out["take"]["prompt"] = out["take"]["storyboard"] = None
+                if "track" in str(out["take"]["patch"].get("lock") or ""):
+                    del out["take"]["patch"]["lock"]
+        return _json(out)
+
     @routes.get("/h3royale/runs")
     async def runs(request):
         entries = _list()

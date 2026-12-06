@@ -580,8 +580,25 @@ class H3Notes:
         return ()
 
 
+class H3RoyaleHowTo:
+    """Shows the pack's cheat sheet (ROYALE_CHEATSHEET.md) as it is on disk; web/h3_royale_boxes.js reads it
+    every time a workflow with this box opens. Nothing is kept in the workflow. Does nothing when a job runs."""
+
+    CATEGORY = "MiniMax H3/rolling"
+    RETURN_TYPES = ()
+    FUNCTION = "run"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"sheet": ("H3_ROYALE_HOWTO", {})}}
+
+    def run(self, sheet=None):
+        return ()
+
+
 NODE_CLASS_MAPPINGS = {
     "H3Notes": H3Notes,
+    "H3RoyaleHowTo": H3RoyaleHowTo,
     "H3RollingSource": H3RollingSource,
     "H3RollingPicture": H3RollingPicture,
     "H3RollingRef2VA": H3RollingRef2VA,
@@ -591,6 +608,7 @@ NODE_CLASS_MAPPINGS = {
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "H3Notes": "H3 Notes (kept outside the workflow)",
+    "H3RoyaleHowTo": "H3 Royale How To (the cheat sheet)",
     "H3RollingSource": "H3 Rolling Source (scrub)",
     "H3RollingPicture": "H3 Rolling Picture (may be empty)",
     "H3RollingRef2VA": "H3 Rolling Ref2VA",

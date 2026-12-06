@@ -97,6 +97,48 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
     return graph, {"h3royale_origin": origin, "h3royale_base": base}
 
 
+def slot_defaults(text, values):
+    """The words with each slot an arm filled given that arm's words as its default: {a: old} -> {a: new}."""
+    return SLOT.sub(lambda m: "{%s: %s}" % (m.group(1), values[m.group(1)]) if m.group(1) in values else m.group(0), text or "")
+
+
+def open_take(manifest, arm_n, take_i):
+    """One take of a run, as what the node's page needs to show it as a new baseline (web/h3_royale_open.js puts
+    it onto the Royale node of an unsaved tab; nothing is queued). -> {"patch": settings to lay over the node's,
+    "prompt", "storyboard" (None when the run's words weren't kept), "encoder", "notes": what the node can't hold}.
+    Raises ValueError with words for the page."""
+    arm = next((a for a in manifest.get("arms") or [] if a.get("n") == arm_n), None)
+    if arm is None or not 0 <= take_i < len(arm["takes"]):
+        raise ValueError("no such take in this run")
+    take, S = arm["takes"][take_i], arm["settings"]
+    patch = royale_fields.settings_of(S, take["seed"])
+    patch["arms"] = ""
+    used = next((p for p in manifest.get("places") or [] if p.get("used")), None)
+    if used:  # the place the run was made in stays the place: place_seed = -1 would follow this take's seed
+        patch["place_seed"] = int(used["seed"])
+    notes = []
+    if S.get("aspect") and not S.get("exact"):
+        patch["aspect_ratio"], patch["megapixels"] = S["aspect"], float(S["mp"])
+    else:
+        w, h = int(S["width"]), int(S["height"])
+        patch["aspect_ratio"] = min(ASPECTS, key=lambda k: abs(ASPECTS[k][0] / ASPECTS[k][1] - w / h))
+        patch["megapixels"] = max(0.1, round(w * h / (1024 * 1024), 2))
+        notes.append(f"This take was {w}x{h}, an exact size from an arm. The node holds a shape and megapixels, so it "
+                     f"is set to the nearest; an arm 'size = {w}x{h}' gives the exact one.")
+    base = next((a["settings"] for a in manifest["arms"] if a.get("n") == 0), {})
+    if S.get("refmods") != base.get("refmods"):
+        notes.append("This take's arm changed RefMod weights. Those are set on the RefMod boxes, not on the Royale "
+                     "node, and are left as the run's baseline had them.")
+    out = {"patch": patch, "prompt": None, "storyboard": None, "encoder": S.get("encoder") or None, "notes": notes}
+    if manifest.get("privacy") == "no words" or manifest.get("words") is False:
+        notes.append("This run's words weren't kept, so the prompt and storyboard are not filled in.")
+    else:
+        slots = S.get("slots") or {}
+        out["prompt"] = slot_defaults(manifest.get("prompt", ""), slots)
+        out["storyboard"] = slot_defaults(manifest.get("storyboard", ""), slots)
+    return out
+
+
 def build_place_job(job, manifest, seed):
     """-> (graph, extra_pnginfo): the saved job of a places-only run, set to run for real in the place drawn on
     `seed` (it comes from the place cache). Raises ValueError with words for the page."""

@@ -6,6 +6,7 @@
 // node receives. Keys that start with _ are the panel's own (which view the arms are in, what the seed does
 // after a run) and the node ignores them.
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 
 const CSS_ID = "h3-royale-css";
 function css() {
@@ -23,6 +24,57 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 function quiet(root) {
   for (const ev of ["keydown", "keyup", "keypress", "pointerdown", "mousedown", "dblclick", "wheel", "contextmenu", "paste", "copy", "cut"])
     root.addEventListener(ev, (e) => { if (ev !== "wheel" || e.target.closest("textarea, select")) e.stopPropagation(); });
+}
+
+// ---------------------------------------------------------------- asking and telling, in Comfy's own dialogs
+const dlg = () => app.extensionManager?.dialog;
+export const ask = async (title, message, def) => dlg()?.prompt ? await dlg().prompt({ title, message, defaultValue: def || "" }) : window.prompt(message, def || "");
+export const sure = async (title, message) => dlg()?.confirm ? !!(await dlg().confirm({ title, message })) : window.confirm(message);
+export const say = (detail, severity = "info") => { const t = app.extensionManager?.toast; t?.add ? t.add({ severity, summary: "H3 Royale", detail, life: 12000 }) : console.log("H3 Royale:", detail); };
+// the same object whatever order its keys were written in
+const stable = (o) => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v);
+
+// ---------------------------------------------------------------- the whole node at once: settings, prompt, storyboard
+// The prompt and the storyboard live in the H3 Royale Words box wired into the node, so reading and writing
+// "everything" goes through the wires. Templates and opening a run (h3_royale_open.js) both use these two.
+const wordsNode = (node, key) => { const i = (node.inputs || []).findIndex((x) => x.name === key); const n = i >= 0 ? node.getInputNode?.(i) : null; return n?.h3words ? n : null; };
+export function readRoyale(node) {
+  const out = { settings: node.h3royale.get() };
+  for (const k of ["prompt", "storyboard"]) { const w = wordsNode(node, k); out[k] = w ? String(w.h3words.get()[k] ?? "") : null; }
+  return out;
+}
+// -> what could not be put, as sentences (empty = everything went on)
+export function putRoyale(node, v) {
+  const notes = [];
+  for (const k of ["prompt", "storyboard"]) {
+    if (v[k] == null) continue;
+    const w = wordsNode(node, k);
+    if (!w) { if (String(v[k]).trim()) notes.push(`The ${k} was not filled in: the node's ${k} input isn't wired from an H3 Royale Words box.`); continue; }
+    w.h3words.set({ ...w.h3words.get(), [k]: String(v[k]) });
+  }
+  if (v.settings) node.h3royale.set(v.settings); else node.h3royale.mark();
+  node.graph?.setDirtyCanvas?.(true, true);
+  return notes;
+}
+const wordsTyped = new Set();   // panels listening for a key in any Words box (the template's "changed" mark)
+
+// ---------------------------------------------------------------- templates: one file in Comfy's user folder
+const TPL_FILE = "h3_royale_templates.json";
+const tpl = { all: null, reading: null, subs: new Set() };
+function tplRead() {
+  tpl.reading = (async () => {
+    try { const r = await api.fetchApi(`/userdata/${TPL_FILE}`); if (r.ok) tpl.all = (await r.json()).templates || {}; else if (r.status === 404) tpl.all = {}; } catch {}
+    tpl.subs.forEach((f) => f()); return tpl.all;
+  })();
+  return tpl.reading;
+}
+// read, change, write: another browser tab may have saved a template since this one read the file
+async function tplChange(fn) {
+  if ((await tplRead()) == null) throw new Error("couldn't read the templates file");
+  fn(tpl.all);
+  const r = await api.fetchApi(`/userdata/${TPL_FILE}?overwrite=true`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ templates: tpl.all }, null, 1) });
+  if (!r.ok) throw new Error(`couldn't save the templates file (${r.status})`);
+  tpl.subs.forEach((f) => f());
 }
 
 // ---------------------------------------------------------------- arms: text <-> table
@@ -80,6 +132,14 @@ function makePanel(node, panel) {
   css();
   const F = {}; panel.fields.forEach((f) => (F[f.key] = f));
   const defaults = () => { const d = {}; panel.fields.forEach((f) => (d[f.key] = clone(f.default))); d._arms_view = "table"; d._seed_after = "fixed"; return d; };
+  const norm = (v) => {
+    const s = Object.assign(defaults(), v && typeof v === "object" && !Array.isArray(v) ? clone(v) : {});
+    s.loras = (s.loras || []).map((l) => Object.assign(clone(panel.lora_row), typeof l === "string" ? { file: l } : l));
+    s.more_places = (Array.isArray(s.more_places) ? s.more_places : []).map((p) => Object.assign(clone(panel.place_row || { words: "", seed: -1 }), typeof p === "string" ? { words: p } : p));
+    if (typeof s.pins === "string") { try { s.pins = JSON.parse(s.pins || "[]"); } catch { s.pins = []; } }
+    s.pins = (s.pins || []).map((p) => Object.assign({}, p, { where: p.where === "first frame" ? "first" : p.where === "last frame" ? "last" : p.where }));
+    return s;
+  };
   let S = defaults(), armRows = [], armCross = false, openLoras = new Set();
   const root = el("div", "h3r"); quiet(root);
   const watchers = [];
@@ -111,7 +171,8 @@ function makePanel(node, panel) {
     const why = need(f); if (why) { r.classList.add("off"); r.title = why + ". " + r.title; }
     if (f.t === "bool") { const t = el("span", "tog" + (S[key] ? " on" : "")); t.onclick = () => { S[key] = !S[key]; t.classList.toggle("on", S[key]); changed(); }; v.appendChild(t); }
     else if (f.t === "combo") { const s = el("select"); const list = f.opts.includes(S[key]) || S[key] === "" ? f.opts : [S[key], ...f.opts];
-      s.innerHTML = opts(list, S[key], key === "model" ? short : null); s.onchange = () => { S[key] = s.value; changed(); }; v.appendChild(s); }
+      s.innerHTML = opts(list, S[key], key === "model" ? short : null); s.onchange = () => { S[key] = s.value; gone(); changed(); }; v.appendChild(s);
+      const tip = r.title, gone = () => { const g = key === "model" && S[key] !== "" && !f.opts.includes(S[key]); r.classList.toggle("missing", g); r.title = g ? `This model file isn't on this Comfy: ${S[key]}. Pick another, or the run won't start.` : tip; }; gone(); }
     else if (f.t === "text") { const i = el("input"); i.type = "text"; i.value = S[key]; i.placeholder = f.ph || ""; i.oninput = () => { S[key] = i.value; changed(); }; v.appendChild(i); }
     else { const i = numBox(() => S[key], (n) => (S[key] = n), f);
       const nudge = (dir) => { const st = f.step || 1, cur = i.value === "" ? +(f.ph && !Number.isNaN(+f.ph) ? f.ph : 0) : +i.value; i.value = +(Math.round((cur + dir * st) / st) * st).toFixed(4); i.onchange(); };
@@ -129,6 +190,7 @@ function makePanel(node, panel) {
       S.loras.forEach((l, i) => {
         const li = el("div", "li"), nofile = !l.file || l.file === "none";
         if (nofile) { li.classList.add("nofile"); li.title = "no file picked: this row isn't used"; }
+        else if (!panel.loras.includes(l.file)) { li.classList.add("missing"); li.title = `This LoRA file isn't on this Comfy: ${l.file}`; }
         const t = el("span", "tog" + (l.on ? " on" : "")); t.title = "off = in the list but not used by the baseline; an arm can turn it on"; t.onclick = () => { l.on = !l.on; draw(); changed(); };
         const n = el("span", "num", String(i + 1));
         const f = el("select", "file"); f.innerHTML = opts(panel.loras.includes(l.file) ? panel.loras : [l.file, ...panel.loras], l.file, (o) => o === "none" ? "no file" : short(o)); f.title = nofile ? "no file picked: this row isn't used" : l.file; f.onchange = () => { l.file = f.value; draw(); changed(); };
@@ -291,6 +353,43 @@ function makePanel(node, panel) {
     wrap.redraw = draw; draw(); return wrap;
   }
 
+  // the template bar: a template is everything on the node plus the prompt and storyboard wired into it
+  const snapshot = () => { const v = readRoyale(node); delete v.settings._template; return v; };
+  const same = (t) => { const now = snapshot(), was = { settings: norm(t.settings), prompt: t.prompt ?? null, storyboard: t.storyboard ?? null }; delete was.settings._template;
+    for (const k of ["prompt", "storyboard"]) if (now[k] == null || was[k] == null) now[k] = was[k] = null;   // a box that isn't wired can't differ
+    return stable(now) === stable(was); };
+  let bar = null;
+  function templates() {
+    bar = el("div", "tpl"); bar.title = "A template keeps everything on this node (every setting, the arms, the seed, the run name) and the prompt and storyboard wired into it. Templates are kept in Comfy's user folder and are the same in every workflow.";
+    const fail = (e) => say(String(e?.message || e), "error");
+    const draw = () => {
+      const all = tpl.all || {}, names = Object.keys(all).sort((a, b) => a.localeCompare(b)), cur = S._template && S._template in all ? S._template : "";
+      bar.innerHTML = `<span class="lab">template</span><select>${`<option value="">none</option>` + opts(names, cur)}</select><span class="mark"></span><span class="sp"></span>` +
+        `<span class="btn${cur ? "" : " off"}" data-a="save" title="${cur ? "write what is on the node now over this template" : "no template is loaded: use Save as new"}">Save</span>` +
+        `<span class="btn" data-a="new" title="keep what is on the node now as a new template">Save as new</span>` +
+        `<span class="btn${cur ? "" : " off"}" data-a="del" title="remove this template from the list; the node stays as it is">Delete</span>`;
+      const mark = bar.querySelector(".mark"); mark.textContent = cur && !same(all[cur]) ? "changed since it was loaded" : "";
+      bar.querySelector("select").onchange = async (e) => {
+        const name = e.target.value;
+        if (!name) { S._template = ""; draw(); changed(); return; }
+        if (!(await sure("Load template", `Load "${name}"? It replaces every setting on this node, and the prompt and storyboard in the Words box wired to it.`))) return draw();
+        const t = all[name], notes = putRoyale(node, { settings: { ...t.settings, _template: name }, prompt: t.prompt, storyboard: t.storyboard });
+        if (notes.length) say(notes.join(" "), "warn");
+      };
+      const act = { save: async () => { if (cur) { const v = snapshot(); await tplChange((a) => (a[cur] = v)); } },
+        new: async () => { const name = String((await ask("Save as a new template", "A name for it", cur ? cur + " 2" : S.name || "")) ?? "").trim(); if (!name) return;
+          await tplRead(); if (tpl.all && name in tpl.all) return say(`There is already a template called "${name}". Pick it and press Save to write over it, or use another name.`, "warn");
+          const v = snapshot(); await tplChange((a) => (a[name] = v)); S._template = name; draw(); changed(); },
+        del: async () => { if (!cur || !(await sure("Delete template", `Delete the template "${cur}"? The node stays as it is.`))) return; await tplChange((a) => delete a[cur]); S._template = ""; draw(); changed(); } };
+      bar.querySelectorAll(".btn").forEach((b) => (b.onclick = () => { if (!b.classList.contains("off")) act[b.dataset.a]().catch(fail); }));
+    };
+    bar.mark = () => { const m = bar.querySelector(".mark"), all = tpl.all || {}; if (m) m.textContent = S._template && S._template in all && !same(all[S._template]) ? "changed since it was loaded" : ""; };
+    bar.redraw = draw; draw(); return bar;
+  }
+  const onTpl = () => bar?.redraw(), onWords = () => bar?.mark();
+  tpl.subs.add(onTpl); wordsTyped.add(onWords);
+  if (tpl.all == null && !tpl.reading) tplRead();
+
   const special = { loras, pins, arms, source, lock, places };
   const parts = [];
   function build() {
@@ -300,7 +399,8 @@ function makePanel(node, panel) {
       const col = side === "left" ? L : R; col.appendChild(el("div", "sec", esc(title)));
       for (const f of panel.fields.filter((x) => x.group === id)) { const p = special[f.t] ? special[f.t]() : row(f.key); parts.push(p); col.appendChild(p); }
     }
-    root.append(L, R); watchers.forEach((f) => f()); fit();
+    const t = templates(); watchers.push(t.mark);
+    root.append(t, L, R); watchers.forEach((f) => f()); fit();
   }
   build();
 
@@ -309,17 +409,16 @@ function makePanel(node, panel) {
     get: () => clone(S),
     set(v) {
       if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = {}; } }
-      S = Object.assign(defaults(), v && typeof v === "object" && !Array.isArray(v) ? clone(v) : {});
-      S.loras = (S.loras || []).map((l) => Object.assign(clone(panel.lora_row), typeof l === "string" ? { file: l } : l));
-      S.more_places = (Array.isArray(S.more_places) ? S.more_places : []).map((p) => Object.assign(clone(panel.place_row || { words: "", seed: -1 }), typeof p === "string" ? { words: p } : p));
-      if (typeof S.pins === "string") { try { S.pins = JSON.parse(S.pins || "[]"); } catch { S.pins = []; } }
-      S.pins = (S.pins || []).map((p) => Object.assign({}, p, { where: p.where === "first frame" ? "first" : p.where === "last frame" ? "last" : p.where }));
+      S = norm(v);
       armRows = []; armCross = false; openLoras = new Set(); build();
     },
+    mark: () => bar?.mark(),
+    gone() { tpl.subs.delete(onTpl); wordsTyped.delete(onWords); },
     afterQueued() {
       if (S._seed_after === "randomize") S.seed = Math.floor(Math.random() * 0xffffffffffff);
       else if (S._seed_after === "increment") S.seed = +S.seed + 1; else return;
       const box = root.querySelector('.row[data-key="seed"] input[type=number]'); if (box) box.value = S.seed;
+      bar?.mark();
     },
   };
 }
@@ -330,7 +429,7 @@ function makeWords(node, o) {
   let W = { prompt: "", storyboard: "", _split: 0.5 };
   const root = el("div", "h3r h3w"); quiet(root);
   const area = (key, hint, tip) => { const a = el("div", "area", `<div class="lab">${key}<span class="hint">${hint}</span></div>`), ta = el("textarea"); ta.spellcheck = false; ta.title = tip || ""; ta.dataset.key = key;
-    ta.oninput = () => { W[key] = ta.value; node.graph?.setDirtyCanvas?.(true, true); }; a.appendChild(ta); return a; };
+    ta.oninput = () => { W[key] = ta.value; node.graph?.setDirtyCanvas?.(true, true); wordsTyped.forEach((f) => f()); }; a.appendChild(ta); return a; };
   const pa = area("prompt", "{a: words} is a slot an arm can fill", o.prompt_tip), sa = area("storyboard", "empty = one shot from the prompt", o.storyboard_tip);
   sa.querySelector("textarea").placeholder = ">  a shot      ~  a bridge\n> 5s\nShe walks down the pier.\n~ 3s\nShe slows and looks at the water.";
   const split = el("div", "split"); split.title = "drag to give one box more room";
@@ -375,9 +474,10 @@ app.registerExtension({
         const p = makePanel(node, (inputData[1] || {}).panel);
         const w = node.addDOMWidget(inputName, "H3_ROYALE_SETTINGS", p.root, {
           getValue: p.get, setValue: p.set, hideOnZoom: false,
-          getMinHeight: () => Math.max(...[...p.root.children].map((c) => c.scrollHeight), 200) + 8,
+          getMinHeight: () => { const bar = p.root.querySelector(".tpl"); return Math.max(...[...p.root.children].filter((c) => c !== bar).map((c) => c.scrollHeight), 200) + (bar ? bar.offsetHeight : 0) + 8; },
         });
         w.afterQueued = p.afterQueued; node.h3royale = p;
+        const was = node.onRemoved; node.onRemoved = function () { p.gone(); return was?.apply(this, arguments); };
         new ResizeObserver(() => panelFirst(p.root)).observe(p.root);
         return { widget: w };
       },
