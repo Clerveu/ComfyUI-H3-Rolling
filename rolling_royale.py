@@ -19,7 +19,8 @@ The arms box
 What a line can change
   model = <name or a unique part of it>
   lora N = on | off | <strength>          lora N strength = 0.8          lora N file = <name or part>
-                                          (N is the row's number, or any part of its file name that only it has)
+                                          (N is the row's number, or any part of its file name that only it has.
+                                           A strength of 0 is that LoRA off: not loaded, the same pieces as off)
   lora 2 picture = 0.5    lora 2 sound = 0    lora 2 words = 0
                                           (how much of that LoRA reaches the picture rows, the sound rows, the text
                                            rows; 1 = left alone. An arm that gives a LoRA one of the three off 1 puts
@@ -38,7 +39,11 @@ What a line can change
   shot seconds = 7        bridge seconds = 3        hold = 5 | 22
   upscale = on | off      upscale mp = 1.5     upscale steps = 2     upscale denoise = 0.4
   pictures = match | max
-  keystone = on | off                     (shot 1's first frame locked into frame 0 of every later shot)
+  keystone = on | off                     (shot 1's first frame locked into frame 0 of every later shot; a storyboard
+                                           shot can say keystone on / keystone off for itself)
+  lead in = on | off                      (every shot after the first renders 17 frames ahead of the ones shown)
+  bridge colour = on | off                (each bridge's free frames eased onto its shots' colours after decoding)
+  bridge method = mask | keyframe         (how a bridge holds its two shots: their own frames locked in, or guides)
   same seed = on | off                    (on: every shot and bridge renders on the take's seed; off: shot N uses
                                            seed + N - 1 and bridge N seed + 50000 + N - 1)
   attention = kitchen | default           (kitchen = Comfy's INT8 attention, as Seed Hunter runs; default = the model as loaded)
@@ -61,7 +66,10 @@ The place (the node's place switch, place_prompt and place_seed): before any tak
 place_prompt alone, with the scene's pictures and RefMods attached and the baseline's model and settings, and the
 middle frame of that short clip goes into the first free picture slot for every take of every arm. {place} in the
 prompt or storyboard is that picture's tag. It renders on place_seed (-1 = the run's seed). mode = places only draws
-four candidates (that seed and the next three), saves them in the run folder and stops.
+four candidates of the first place (that seed and the next three), saves them in the run folder and stops.
+More places: each further row (words, seed) is drawn the same way into the next free picture slot and is
+{place 2}, {place 3} ... in the words ({place 1} is {place}); a storyboard line hands them over or not like any
+picture. With the switch off, {place} is sent as typed.
 
 Each run gets a folder, output/h3_royale/<time>/, with one mp4 per take and royale.json (rewritten after
 every take, so a page reading it fills in while the run is going).
@@ -225,9 +233,14 @@ def apply_change(S, key, value, unets, loras, slots):
             slot["file"] = _match(value, loras, "LoRA")
         else:
             try:
-                slot["strength"], slot["on"] = float(value), True
+                v = float(value)
             except ValueError:
                 slot["on"] = _onoff(value)
+            else:
+                if v == 0:  # typed to see the take without it: off, the same arm as  lora N = off
+                    slot["on"] = False
+                else:
+                    slot["strength"], slot["on"] = v, True
         if slot["on"] and slot["file"] in ("", "none"):
             raise ValueError(f"lora {i + 1} is on and has no file (pick one on the node, or  lora {i + 1} file = ...)")
         return
@@ -296,6 +309,12 @@ def apply_change(S, key, value, unets, loras, slots):
         S["ref_image_size"] = value
     elif key == "keystone":
         S["keystone"] = _onoff(value)
+    elif key in ("lead in", "lead-in", "lead_in"):
+        S["lead_in"] = _onoff(value)
+    elif key in ("bridge colour", "bridge color", "bridge_color"):
+        S["bridge_color"] = _onoff(value)
+    elif key in ("bridge method", "bridge_method"):
+        S["bridge_method"] = rolling_timeline.read_bridge_method(value)
     elif key in ("same seed", "same_seed"):
         S["same_seed"] = _onoff(value)
     elif key in ("attention", "attention backend"):
@@ -551,7 +570,11 @@ def settle_dials(S):
     S["pin_hold"], S["pin_hold_sound"] = (h.get(k) for _, k, _ in rolling_timeline.PIN_HOLDS)
     S["upscaler"] = rolling_timeline.read_upscaler(S.get("upscaler"))
     S["sparse"] = _sparse(S.get("sparse"))
+    S["lead_in"], S["bridge_color"] = bool(S.get("lead_in", True)), bool(S.get("bridge_color", True))
+    S["bridge_method"] = rolling_timeline.read_bridge_method(S.get("bridge_method"))
     for l in S["loras"]:
+        if float(l["strength"]) == 0:  # a strength of 0 is that LoRA off: not loaded, the same pieces as off
+            l["on"] = False
         l["sound"], l["picture"], l["words"] = (_lora_side(l.get(k, 1.0), k) for k in ("sound", "picture", "words"))
         l["blocks"] = _lora_blocks(l.get("blocks"))
 
@@ -603,6 +626,64 @@ def pack_lora(model, file, strength, audio, picture, words):
     return getattr(cls(), cls.FUNCTION)(model, stack_data=stack, audio=float(audio), video=float(picture), text=float(words))[0]
 
 
+TRACK = re.compile(r"""\btrack\s+("[^"]*"|'[^']*'|\S+)""", re.I)
+
+
+def hide_track(lock):
+    """A structure lock's setting with the words that say who is tracked taken out (keep_words off)."""
+    return TRACK.sub("track (words)", str(lock or ""))
+
+
+def _blank_settings(st):
+    """The node's settings with what was typed taken out: arms, the places' words, who a lock tracks."""
+    if isinstance(st, str):
+        try:
+            st = json.loads(st)
+        except ValueError:
+            return st
+    if not isinstance(st, dict):
+        return st
+    st = dict(st, arms="", place_prompt="")
+    if st.get("lock"):
+        st["lock"] = hide_track(st["lock"])
+    if isinstance(st.get("more_places"), list):
+        st["more_places"] = [dict(r, words="") if isinstance(r, dict) else "" for r in st["more_places"]]
+    return st
+
+
+def blank_canvas(workflow):
+    """A run's canvas (the workflow as Comfy saves it) with what was typed taken out (keep_words off): the Royale
+    node's arms, place words and tracked person, and every text box of the nodes wired into its prompt and
+    storyboard. Everything else stays, so the canvas opens as it was laid out."""
+    wf = copy.deepcopy(workflow)
+    levels = [wf] + [g for g in ((wf.get("definitions") or {}).get("subgraphs") or []) if isinstance(g, dict)]
+    for g in levels:
+        nodes_ = [n for n in g.get("nodes") or [] if isinstance(n, dict)]
+        origin = {}
+        for l in g.get("links") or []:  # a link: [id, from node, from socket, to node, ...] or the same as names
+            if isinstance(l, (list, tuple)) and len(l) >= 4:
+                origin[l[0]] = l[1]
+            elif isinstance(l, dict):
+                origin[l.get("id")] = l.get("origin_id")
+        words_from = set()
+        for n in nodes_:
+            if n.get("type") == "H3RollingRoyale":
+                for inp in n.get("inputs") or []:
+                    if isinstance(inp, dict) and inp.get("name") in ("prompt", "storyboard") and inp.get("link") is not None:
+                        words_from.add(origin.get(inp["link"]))
+                if isinstance(n.get("widgets_values"), list):
+                    n["widgets_values"] = [_blank_settings(v) if isinstance(v, (dict, str)) else v for v in n["widgets_values"]]
+        for n in nodes_:
+            if n.get("type") == "H3RoyaleWords" or n.get("id") in words_from:
+                v = n.get("widgets_values")
+                if isinstance(v, list):
+                    n["widgets_values"] = [("" if isinstance(x, str) else {k: ("" if isinstance(y, str) else y) for k, y in x.items()}
+                                            if isinstance(x, dict) else x) for x in v]
+                elif isinstance(v, dict):
+                    n["widgets_values"] = {k: ("" if isinstance(y, str) else y) for k, y in v.items()}
+    return wf
+
+
 def blank_words(graph, node_id):
     """A saved job with what was typed taken out (keep_words off): the prompt and storyboard, whichever node they
     are wired from, and the arms and the place's words in the node's own settings. Every setting stays."""
@@ -627,7 +708,7 @@ def blank_words(graph, node_id):
         except ValueError:
             st = {}
     if isinstance(st, dict):
-        ins["settings"] = dict(st, arms="", place_prompt="")
+        ins["settings"] = _blank_settings(st)
     return graph
 
 
@@ -707,6 +788,12 @@ def diff_lines(S, base):
         out.append("keystone on" if S.get("keystone") else "keystone off")
     if S.get("same_seed", False) != base.get("same_seed", False):
         out.append("same seed on" if S.get("same_seed") else "same seed off")
+    if S.get("lead_in", True) != base.get("lead_in", True):
+        out.append("lead-in on" if S.get("lead_in", True) else "lead-in off")
+    if S.get("bridge_color", True) != base.get("bridge_color", True):
+        out.append("bridge colour on" if S.get("bridge_color", True) else "bridge colour off")
+    if S.get("bridge_method", "mask") != base.get("bridge_method", "mask"):
+        out.append(f"bridge method {S.get('bridge_method', 'mask')}")
     if S.get("attention", "default") != base.get("attention", "default"):
         out.append(f"{S.get('attention', 'default')} attention")
     for a, b in zip(S["loras"], base["loras"]):
@@ -882,8 +969,10 @@ def _set_args(values, quiet=False):
 
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
-               place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, run_name=""):
-    # place: {"on", "words", "seed"} from the node (see "The place" at the top of this file).
+               place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, run_name="",
+               canvas=None):
+    # place: {"on", "words", "seed", "more": [{"words", "seed"}, ...]} from the node (see "The place" at the top
+    # of this file). canvas: the workflow as Comfy has it on the canvas, saved into the run folder.
     # mods: a RefMod bundle from a RefMod Stack (rolling_refmods). refmod_weights: the weights a run started
     # from a take hands over, by name, in place of the stack's own.
     import comfy.model_management as mm
@@ -989,31 +1078,41 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     pictures = list(pictures)
     place_slot = place_seed = None
     place_notes = []
+    places = []   # every place H3 draws: {"n", "words", "seed", "slot"}; the first is the node's own three settings
+    PLACE_TAG = re.compile(r"\{place(?: (\d+))?\}")
+    said_places = {int(m.group(1) or 1) for m in PLACE_TAG.finditer(prompt + storyboard)}
     if place_on:
-        place["words"] = fill_slots(place.get("words") or "", base["slots"]).strip()
-        if not place["words"]:
-            raise ValueError("place is on and place_prompt is empty: it needs the words that describe the place")
-        place_slot = next((i for i, p in enumerate(pictures) if p is None), None)
-        if place_slot is None:
-            raise ValueError("place is on and all nine picture slots are in use; it needs one free")
-        place_seed = int(seed) if int(place.get("seed", -1)) < 0 else int(place["seed"])
-        if "{place}" not in prompt + storyboard:
-            place_notes.append(f"nothing in the prompt or storyboard says {{place}}: the picture is handed over as "
-                               f"<Picture {place_slot + 1}> without being named")
+        free = [i for i, p in enumerate(pictures) if p is None]
+        rows_ = [{"words": place.get("words"), "seed": place.get("seed", -1)}] + [r for r in place.get("more") or [] if isinstance(r, dict)]
+        if len(free) < len(rows_):
+            raise ValueError("place is on and all nine picture slots are in use; it needs one free" if len(rows_) == 1 else
+                             f"{len(rows_)} places need {len(rows_)} free picture slots and {len(free)} " + ("is" if len(free) == 1 else "are") + " free")
+        for n, r in enumerate(rows_, 1):
+            words = fill_slots(r.get("words") or "", base["slots"]).strip()
+            if not words:
+                raise ValueError("place is on and place_prompt is empty: it needs the words that describe the place" if n == 1 else
+                                 f"place {n} has no words: type what the place is, or take the row out")
+            s = -1 if r.get("seed") in (None, "") else int(r["seed"])
+            places.append({"n": n, "words": words, "seed": int(seed) if s < 0 else s, "slot": free[n - 1]})
+            if n not in said_places:
+                place_notes.append(f"nothing in the prompt or storyboard says {{place{'' if n == 1 else ' ' + str(n)}}}: the picture "
+                                   f"is handed over as <Picture {free[n - 1] + 1}> without being named")
+        place["words"], place_seed, place_slot = places[0]["words"], places[0]["seed"], places[0]["slot"]
     elif mode == "places only":
         raise ValueError("mode is places only and the place switch is off")
-    elif "{place}" in prompt + storyboard:
-        place_notes.append("the place switch is off: lines that say {place} were left out")
+    elif said_places:
+        place_notes.append("the place switch is off: {place} is sent as typed, and names nothing")
+    for n in sorted(said_places - {pl["n"] for pl in places}) if place_on else []:
+        place_notes.append(f"{{place {n}}} names a place that isn't on the node: it is sent as typed")
+    place_slots = {pl["n"]: pl["slot"] for pl in places}
 
     def place_words(text):
-        """{place} is the tag of the picture H3 drew of the place. With the switch off, lines that say it go."""
-        if "{place}" not in text:
-            return text
-        if place_on:
-            return text.replace("{place}", f"<Picture {place_slot + 1}>")
-        return "\n".join(ln for ln in text.splitlines() if "{place}" not in ln)
+        """{place} (or {place 1}), {place 2} ... are the tags of the pictures H3 drew of the places. One that names
+        no place is sent as typed: nothing is taken out of the words."""
+        return PLACE_TAG.sub(lambda m: f"<Picture {place_slots[int(m.group(1) or 1)] + 1}>"
+                             if int(m.group(1) or 1) in place_slots else m.group(0), text)
 
-    loaded = [i for i in range(1, 10) if pictures[i - 1] is not None or i - 1 == place_slot]
+    loaded = [i for i in range(1, 10) if pictures[i - 1] is not None or i - 1 in place_slots.values()]
 
     def timeline_for(S, take_seed):
         p_text = place_words(fill_slots(prompt, S["slots"]))
@@ -1033,9 +1132,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             tl, p_text, solo_i, _, tl_pins = timeline_for(S, seed)
             pieces, _ = rolling_timeline.parse_timeline(tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
                                                         round(S["bridge_seconds"] * rolling_core.FPS))
-            # holds, the keystone and the run-up as a take will have them, lab.json included
-            lab = rolling_core._lab()
-            rolling_timeline.set_holds(pieces, HOLDS[S["hold"]], "mask", lab)
+            # holds, the keystone and the lead-in as a take will have them
+            runup = 17 if S["lead_in"] else 0
+            rolling_timeline.set_holds(pieces, HOLDS[S["hold"]], S["bridge_method"])
+            rolling_timeline.set_keystone(pieces, S["keystone"])
             # what the source video is for in this arm; continue puts its clip on shot 1 as a pin
             sv = rolling_timeline.set_source(pieces, tl_pins, rolling_timeline.read_source(S["source"], source_video, source_mask),
                                              source_mask is not None)
@@ -1046,7 +1146,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             # and the refusal of a reference tag
             image = S["model_kind"] == "image"
             a["pin_lines"] = a["pin_lines"] + rolling_timeline.set_kind(
-                pieces, S["model_kind"], int(lab.get("runup", 17)), loaded, ref_video is not None, roles,
+                pieces, S["model_kind"], runup, loaded, ref_video is not None, roles,
                 any(r.get("on", True) for r in S.get("refmods") or []))
             name = os.path.basename(S["model"]).lower()
             if ("fl2v" in name and not image) or ("ref2v" in name and image):
@@ -1055,25 +1155,37 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                     f"{S['model_kind']}. If that isn't meant: model kind = {'image' if 'fl2v' in name else 'reference'}"]
             roles = rolling_timeline.kind_roles(S["model_kind"], roles)
             edit = sv is not None and sv["mode"] == "edit"
-            if edit and bool(lab.get("keystone", S["keystone"])):
+            if edit and any(p["key"] for p in pieces):
                 a["pin_lines"] = a["pin_lines"] + ["keystone: left off, an edit already holds every shot to the source video"]
-            rolling_timeline.check_edit(pieces, sv, source_mask, int(lab.get("runup", 17)),
-                                        rolling_timeline.layout(pieces)[1], roles)
+            rolling_timeline.check_edit(pieces, sv, source_mask, runup, rolling_timeline.layout(pieces)[1], roles)
             a["lk"] = rolling_timeline.read_lock(S["lock"], control_video, source_video)
             rolling_timeline.check_lock(a["lk"], S["upscaler"], S["upscale"])
             if S["upscale"]:  # the upscaler's own model file is there; a solo shot is a single shot
                 rolling_timeline.pick_upscaler(S["upscaler"])
                 rolling_timeline.check_tiled(S["upscaler"], 1 if solo_i is not None and solo_i % 2 == 0 else len(pieces), edit)
             solo_first = None if solo_i is None else solo_i - solo_i % 2  # a solo run without shot 1 drops the keystone
-            rolling_timeline.keystone_clash(pieces, bool(lab.get("keystone", S["keystone"])) and not solo_first and not edit,
-                                            int(lab.get("runup", 17)))
+            if solo_first or edit:
+                for p in pieces:
+                    p["key"] = False
+            rolling_timeline.keystone_clash(pieces, runup)
             # a sound tag in a piece's words for a sound that piece won't be handed
             if not image:
                 rolling_timeline.check_sound_words(pieces, roles, sounds, ref_video is not None,
-                                                   len(loaded), int(lab.get("runup", 17)))
+                                                   len(loaded), runup)
+            # the words piece 1 is sent, read the way a take reads them
+            p1 = copy.deepcopy(pieces[0])
+            bundle = rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None and not image else ()
+            cp = next((kk for kk, r in enumerate(roles) if r == "copy"), None)
+            rolling_timeline.piece_media(
+                p1, "shot 1", len(loaded), loaded, ref_video is not None, wired, roles, cp,
+                cp is not None and not rolling_timeline.sound_left(sounds[cp], 0), image,
+                sum(1 for m, _ in bundle if m.kind == "audio"), ref_video is not None and not image, False)
+            a["words1"] = rolling_timeline.sent_words(
+                p1, len(loaded), ref_video is not None and not image,
+                {kk: sum(1 for m, _ in bundle if m.kind == kk) for kk in ("image", "video")}, False)[0]
         except ValueError as e:
             raise ValueError(f"arm {a['n']} ({a['label']}): {e}")
-        a["frames_list"] = [p["frames"] + (17 if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]
+        a["frames_list"] = [p["frames"] + (runup if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]
         a["est"] = _units(S, a["frames_list"]) * k + PIECE_OVERHEAD * len(pieces)
         takes_total += S["seeds"]
         est_total += a["est"] * S["seeds"]
@@ -1166,8 +1278,16 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                      f"four candidates on seeds {', '.join(map(str, cand))}, and nothing else is rendered"
                      if mode == "places only" else
                      f"on seed {place_seed}; its middle frame is <Picture {place_slot + 1}> for every take"))
+        for pl in places[1:] if mode != "places only" else []:
+            plan += (f"\n  place {pl['n']}: drawn the same way on seed {pl['seed']}; its middle frame is "
+                     f"<Picture {pl['slot'] + 1}> ({{place {pl['n']}}}) for every take")
     for x in place_notes:
         plan += "\n  note: " + x
+    # the exact words piece 1 is sent: the baseline's, and any arm's that differ from them
+    for a in arms:
+        if a["n"] == 0 or (not a["control"] and a["words1"] != arms[0]["words1"]):
+            plan += (f"\n  shot 1 is sent ({'baseline' if a['n'] == 0 else 'arm ' + str(a['n'])}):\n"
+                     + "\n".join("    | " + ln for ln in (a["words1"] or "(no words)").splitlines()))
     # ---- words kept or not (the config file's keep_words): what is written down and printed
     numbered = {}
 
@@ -1175,6 +1295,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         """S as it is written down: with words not kept, a slot's words are (words 1), (words 2) ..."""
         S = {kk: v for kk, v in S.items() if kk != "seeds_set"}
         if not keep:
+            S["lock"] = hide_track(S.get("lock"))
             S["slots"] = {k: (f"(words {numbered.setdefault((k, v), sum(1 for x in numbered if x[0] == k) + 1)})" if v else "")
                           for k, v in sorted(S["slots"].items())}
         return S
@@ -1185,21 +1306,20 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         if not keep and not a["control"]:
             a["diff"] = diff_lines(dict(a["shown"], seeds_set=a["S"].get("seeds_set")), shown_base)
             a["label"] = "baseline" if a["n"] == 0 else "; ".join(
-                f"{k} = {a['shown']['slots'].get(k) or '(empty)'}" if k in slots else f"{k} = {v if v != '' else '(empty)'}" for k, v in a["changes"])
-    if keep:
-        print(f"{TAG} {plan}")
-    else:
-        print(f"{TAG} {len(arms)} arms, {takes_total} takes (words are not kept: keep_words is off in {royale_config.path()})")
-        for a in arms:
-            print(f"{TAG}   arm {a['n']}: {' | '.join(a['diff']) or 'baseline'}")
+                f"{k} = {a['shown']['slots'].get(k) or '(empty)'}" if k in slots else
+                f"{k} = {hide_track(v)}" if k == "lock" else f"{k} = {v if v != '' else '(empty)'}" for k, v in a["changes"])
+    # what the node hands back and Comfy shows under it and keeps: the plan, or with words not kept only the arms
+    told = plan if keep else "\n".join(
+        [f"{len(arms)} arms, {takes_total} takes (words are not kept: keep_words is off in {royale_config.path()})"]
+        + [f"  arm {a['n']}: {' | '.join(a['diff']) or 'baseline'}" for a in arms])
+    print(f"{TAG} {told}")
     if mode == "plan only":
-        return plan, ""
+        return told, ""
 
     # ---- the run folder and its manifest
     run_id = time.strftime("%Y%m%d_%H%M%S")
     folder = os.path.join(folder_paths.get_output_directory(), "h3_royale", run_id)
     os.makedirs(folder, exist_ok=True)
-    lab = rolling_core._lab()
     man = {"v": 2, "id": run_id, "name": str(run_name or "").strip(), "privacy": "everything" if keep else "no words",
            "status": "running", "started": time.time(), "finished": None, "fps": rolling_core.FPS, "seed": seed,
            "seed_step": SEED_STEP, "prompt": prompt if keep else "", "storyboard": storyboard if keep else "",
@@ -1212,13 +1332,14 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                                [{"seed": seed + SEED_STEP * t, "status": "waiting"} for t in range(a["S"]["seeds"])])}
                     for a in arms]}
     man["order"] = [a["n"] for a in order]   # the arms in the order they render, unless the page asks otherwise
-    if lab:  # whatever lab.json overrode in this run
-        man["lab"] = lab
     if mode == "places only":
         man["mode"] = mode
     if place_on:
         man["place"] = {"words": place["words"] if keep else "", "seed": place_seed, "slot": place_slot + 1}
         man["places"] = []
+        if places[1:] and mode != "places only":  # the further places, as they are drawn
+            man["more_places"] = [{"n": pl["n"], "words": pl["words"] if keep else "", "seed": pl["seed"], "slot": pl["slot"] + 1}
+                                  for pl in places[1:]]
     if lock_previews:  # the tracked person in red beside the drawing H3 is steered by: a copy in the run's folder
         import shutil
         man["lock_previews"] = []
@@ -1244,7 +1365,35 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 json.dump(clean, f)
         except (OSError, TypeError, ValueError) as e:
             print(f"{TAG} couldn't save the job ({e}); this run can't be upscaled from the page")
+    if isinstance(canvas, dict):  # the canvas as it was when this run was queued, for opening the run in Comfy again
+        try:
+            with open(os.path.join(folder, "canvas.json"), "w", encoding="utf-8") as f:
+                json.dump(canvas if keep else blank_canvas(canvas), f)
+            man["canvas"] = "canvas.json"
+        except (OSError, TypeError, ValueError) as e:
+            print(f"{TAG} couldn't save the canvas ({e}); this run can't be opened in Comfy from the page")
     mpath = os.path.join(folder, "royale.json")
+
+    def keep_picture(slot, img):
+        """A small copy of a picture the run was handed (slot: 1 to 9), for the page's per-piece view. Not with
+        words not kept."""
+        if not keep:
+            return
+        try:
+            from PIL import Image
+            arr = (img[0, ..., :3].float().clamp(0, 1) * 255).round().byte().cpu().numpy()
+            im = Image.fromarray(arr)
+            im.thumbnail((512, 512))
+            im.save(os.path.join(folder, f"picture_{slot}.jpg"), quality=85)
+            man.setdefault("pictures", [])
+            man["pictures"] = sorted([x for x in man["pictures"] if x["slot"] != slot]
+                                     + [{"slot": slot, "file": f"picture_{slot}.jpg"}], key=lambda x: x["slot"])
+        except Exception as e:  # only the page's view reads these; a run never fails over one
+            print(f"{TAG} couldn't keep a small copy of picture {slot} ({e})")
+
+    for i, p in enumerate(pictures):
+        if p is not None:
+            keep_picture(i + 1, p)
     _write(mpath, man)
 
     model_cache = {"unet": None, "base": None, "chain": None, "model": None}
@@ -1309,27 +1458,33 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         model_cache["chain"], model_cache["model"] = ch, m
         return m
 
-    def draw_place(s, used):
-        """One place on seed s, with the baseline's model and settings; its picture is copied into the run folder."""
+    def draw_place(s, used, pl=None):
+        """One place on seed s, with the baseline's model and settings; its picture is copied into the run folder.
+        pl: which place (None: the first)."""
         import shutil
+        pl = pl or places[0]
         img, info = rolling_timeline.place_frame(
-            with_shift(model_for(base), base), clip_for(base), vae, audio_vae, place["words"], base["width"],
+            with_shift(model_for(base), base), clip_for(base), vae, audio_vae, pl["words"], base["width"],
             base["height"], base["steps"], base["sampler"], base["scheduler"], s, base["ref_image_size"],
             pictures=scene_pictures, mods=rolling_refmods.rows(mod_groups, base["refmods"]) if mods is not None else None,
             stack_pictures=base.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(base),
             model_kind=base["model_kind"], eta=base["eta"], s_noise=base["s_noise"], pin_hold=base["pin_hold"],
             pin_hold_sound=base["pin_hold_sound"])
-        name = f"place_{s}.png"
+        name = f"place_{s}.png" if pl["n"] == 1 else f"place{pl['n']}_{s}.png"
         try:
             shutil.copyfile(info["file"], os.path.join(folder, name))
         except OSError as e:
             print(f"{TAG} couldn't copy the place picture into the run folder ({e})")
-        man["places"].append({"seed": s, "file": name, "cached": info["cached"], "seconds": info["seconds"], "used": used})
+        if pl["n"] == 1:
+            man["places"].append({"seed": s, "file": name, "cached": info["cached"], "seconds": info["seconds"], "used": used})
+        else:
+            man["more_places"][pl["n"] - 2].update(file=name, cached=info["cached"], seconds=info["seconds"])
+        if used:
+            keep_picture(pl["slot"] + 1, img)
         _write(mpath, man)
         return img
 
     # ---- what the results page asks of a run that is going: control.json in the run folder
-    #   pause       hold after the piece that is rendering (nothing is lost; resume goes on from there)
     #   stop_after  end the run when the take that is rendering is finished
     #   order       ["arm-take", ...]: which waiting takes render next, in this order; the rest follow in the run's own
     ctl_path = os.path.join(folder, "control.json")
@@ -1342,24 +1497,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         except (OSError, ValueError):
             return {}
 
-    def hold():
-        """Wait while the page says pause. Comfy's own interrupt ends the wait (it is left for the sampler or the
-        loop to raise)."""
-        if not control().get("pause") or mm.processing_interrupted():
-            return
-        man["paused"] = True
-        _write(mpath, man)
-        print(f"{TAG} paused from the results page")
-        while control().get("pause") and not mm.processing_interrupted():
-            time.sleep(1.0)
-        man.pop("paused", None)
-        _write(mpath, man)
-        print(f"{TAG} going on")
-
     def takes_in_order():
         todo = [(a, t) for a in order for t in range(a["S"]["seeds"])]
         while todo:
-            hold()
             mm.throw_exception_if_processing_interrupted()
             c = control()
             if c.get("stop_after"):
@@ -1379,7 +1519,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             order = []
         elif place_on:
             try:
-                pictures[place_slot] = draw_place(place_seed, True)
+                for pl in places:
+                    pictures[pl["slot"]] = draw_place(pl["seed"], True, pl)
             except mm.InterruptProcessingException:
                 raise
             except Exception as e:  # no place, no takes: the run stops here and says why
@@ -1415,8 +1556,6 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                     if ev.get("seconds") is not None:
                         p[stage + "_s"] = round(ev["seconds"], 2)
                 _write(mpath, man, patience=1.0)
-                if ev.get("state") == "done":  # paused from the page: the piece that was rendering is finished, hold here
-                    hold()
             print(f"{TAG} take {done + 1}/{takes_total}: arm {a['n']} ({' | '.join(a['diff']) or 'baseline'}), seed {take_seed}")
             t0 = time.time()
             rep = {}
@@ -1433,7 +1572,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 frames, _, take_plan = rolling_timeline.run_timeline(
                     model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
                     round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
-                    S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode="mask",
+                    S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode=S["bridge_method"],
+                    runup=17 if S["lead_in"] else 0, bridge_color=S["bridge_color"],
                     audio=S["audio"], audio_2=S["audio_2"], ref_audio_2=ref_audio_2, sound=S["sound"],
                     upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
                     upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
@@ -1503,5 +1643,5 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 lines.append(f"  arm {a['n']} seed {tk['seed']}: {_hms(tk['seconds'])} ({src}) -> {tk['file']}")
             else:
                 lines.append(f"  arm {a['n']} seed {tk['seed']}: {tk['status']}" + (f" - {tk['error']}" if tk.get("error") else ""))
-    report = plan + f"\n\npage: /h3royale?run={run_id} on this Comfy's address\nfolder: {folder}\ntook {_hms(man['finished'] - man['started'])}\n" + "\n".join(lines)
+    report = told + f"\n\npage: /h3royale?run={run_id} on this Comfy's address\nfolder: {folder}\ntook {_hms(man['finished'] - man['started'])}\n" + "\n".join(lines)
     return report, folder

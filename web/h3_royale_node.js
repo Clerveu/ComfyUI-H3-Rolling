@@ -27,7 +27,7 @@ function quiet(root) {
 
 // ---------------------------------------------------------------- arms: text <-> table
 const ARM_SETTINGS = ["steps", "shift", "audio shift", "sampler", "scheduler", "eta", "s noise", "model", "mp", "aspect", "size",
-  "shot seconds", "bridge seconds", "hold", "keystone", "same seed", "upscale", "upscale mp", "upscale steps", "upscale denoise",
+  "shot seconds", "bridge seconds", "hold", "keystone", "same seed", "lead in", "bridge colour", "bridge method", "upscale", "upscale mp", "upscale steps", "upscale denoise",
   "upscaler", "pictures", "attention", "sparse attention", "pin hold", "pin hold sound", "audio", "audio 2", "sound", "source",
   "lock", "model kind", "encoder", "refmod pictures", "refmod 1", "refmod 1 look", "refmod 1 voice", "loras sound", "seeds",
   "a", "b", "c", "control"];
@@ -127,10 +127,11 @@ function makePanel(node, panel) {
     const draw = () => {
       box.innerHTML = `<div class="cap">LoRAs<span class="count">${S.loras.filter((l) => l.on && l.file !== "none").length} on of ${S.loras.length}</span></div>`;
       S.loras.forEach((l, i) => {
-        const li = el("div", "li");
+        const li = el("div", "li"), nofile = !l.file || l.file === "none";
+        if (nofile) { li.classList.add("nofile"); li.title = "no file picked: this row isn't used"; }
         const t = el("span", "tog" + (l.on ? " on" : "")); t.title = "off = in the list but not used by the baseline; an arm can turn it on"; t.onclick = () => { l.on = !l.on; draw(); changed(); };
         const n = el("span", "num", String(i + 1));
-        const f = el("select", "file"); f.innerHTML = opts(panel.loras.includes(l.file) ? panel.loras : [l.file, ...panel.loras], l.file, short); f.title = l.file; f.onchange = () => { l.file = f.value; draw(); changed(); };
+        const f = el("select", "file"); f.innerHTML = opts(panel.loras.includes(l.file) ? panel.loras : [l.file, ...panel.loras], l.file, (o) => o === "none" ? "no file" : short(o)); f.title = nofile ? "no file picked: this row isn't used" : l.file; f.onchange = () => { l.file = f.value; draw(); changed(); };
         const s = numBox(() => l.strength, (x) => (l.strength = x === "" ? 1 : x), { t: "num", step: 0.05, min: -4, max: 4 }, "n"); s.title = "strength";
         const m = el("span", "more", openLoras.has(l) ? "&#9662;" : "&#9656;"); m.title = "picture / sound / words, and which blocks"; m.onclick = () => { openLoras.has(l) ? openLoras.delete(l) : openLoras.add(l); draw(); fit(); };
         if ([l.picture, l.sound, l.words].some((x) => +x !== 1) || l.blocks) m.classList.add("set");
@@ -146,7 +147,7 @@ function makePanel(node, panel) {
           box.appendChild(sub);
         }
       });
-      const add = el("span", "add", "+ add a LoRA"); add.onclick = () => { S.loras.push(Object.assign(clone(panel.lora_row), { on: false })); draw(); changed(); };
+      const add = el("span", "add", "+ add a LoRA"); add.onclick = () => { S.loras.push(clone(panel.lora_row)); draw(); changed(); };
       box.appendChild(add);
     };
     box.redraw = draw; draw(); return box;
@@ -186,6 +187,26 @@ function makePanel(node, panel) {
         const free = ["first", "last"].find((o) => !takenBy(o + " frame", null)); let n = 48; while (S.pins.some((q) => q.where === n)) n += 24;
         const used = S.pins.filter(pic).map((q) => +q.what.split(" ")[1]); let k = 1; while (used.includes(k) && k < 9) k++;
         S.pins.push({ what: "picture " + k, where: free || n }); draw(); changed(); };
+      box.appendChild(add);
+    };
+    box.redraw = draw; draw(); return box;
+  }
+
+  // the places after the first: words and a seed each, {place 2}, {place 3} ... in the words
+  function places() {
+    const box = el("div", "list"); box.title = F.more_places.tip;
+    const draw = () => {
+      box.innerHTML = `<div class="cap">More places<span class="count">${S.more_places.length ? S.more_places.length + 1 + " places" : "one place"}</span></div>`;
+      S.more_places.forEach((p, i) => {
+        const a = el("div", "area", `<div class="lab">place ${i + 2}<span class="hint">{place ${i + 2}} in the words</span></div>`), ta = el("textarea");
+        ta.rows = 2; ta.value = p.words; ta.placeholder = F.place_prompt?.ph || ""; ta.spellcheck = false; ta.dataset.place = i + 2;
+        ta.oninput = () => { p.words = ta.value; changed(); }; a.appendChild(ta); new ResizeObserver(fit).observe(ta);
+        const li = el("div", "li");
+        const s = numBox(() => p.seed, (x) => (p.seed = x === "" ? -1 : x), { t: "int", min: -1 }, "n seed"); s.title = "the seed this place is drawn on; -1 = the run's seed";
+        const sp = el("span"); sp.style.flex = "1"; const x = el("span", "x", "&times;"); x.title = "remove this place"; x.onclick = () => { S.more_places.splice(i, 1); draw(); changed(); };
+        li.append(el("span", "dim", "seed"), s, sp, x); box.append(a, li);
+      });
+      const add = el("span", "add", "+ add a place"); add.onclick = () => { S.more_places.push(clone(panel.place_row || { words: "", seed: -1 })); draw(); changed(); };
       box.appendChild(add);
     };
     box.redraw = draw; draw(); return box;
@@ -270,7 +291,7 @@ function makePanel(node, panel) {
     wrap.redraw = draw; draw(); return wrap;
   }
 
-  const special = { loras, pins, arms, source, lock };
+  const special = { loras, pins, arms, source, lock, places };
   const parts = [];
   function build() {
     root.innerHTML = ""; watchers.length = 0; parts.length = 0;
@@ -290,6 +311,7 @@ function makePanel(node, panel) {
       if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = {}; } }
       S = Object.assign(defaults(), v && typeof v === "object" && !Array.isArray(v) ? clone(v) : {});
       S.loras = (S.loras || []).map((l) => Object.assign(clone(panel.lora_row), typeof l === "string" ? { file: l } : l));
+      S.more_places = (Array.isArray(S.more_places) ? S.more_places : []).map((p) => Object.assign(clone(panel.place_row || { words: "", seed: -1 }), typeof p === "string" ? { words: p } : p));
       if (typeof S.pins === "string") { try { S.pins = JSON.parse(S.pins || "[]"); } catch { S.pins = []; } }
       S.pins = (S.pins || []).map((p) => Object.assign({}, p, { where: p.where === "first frame" ? "first" : p.where === "last frame" ? "last" : p.where }));
       armRows = []; armCross = false; openLoras = new Set(); build();

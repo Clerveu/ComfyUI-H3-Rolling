@@ -24,7 +24,8 @@ import numpy as np
 import torch
 
 from . import rolling_refmods, royale_config
-from .rolling_core import FPS, FrameSink, _lab, _mark, _stream_path, _T, align, video_latent_t
+from .rolling_core import FPS, FrameSink, _mark, _stream_path, _T, align, video_latent_t
+from .storyboard import nearest_length
 
 PIN = 5       # frames a bridge shares with the shot on each side (one 1-frame latent + one 4-frame latent)
 MIN_LEN = 22  # shortest piece: 17 + 5
@@ -74,8 +75,8 @@ def parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames):
             asked = int(p["frames"])
         elif "seconds" in p:
             asked = round(float(p["seconds"]) * FPS)
-        else:
-            asked = int(lens[kind])
+        else:  # the run's own length: the nearest H3 can make, as a length typed on a storyboard line is
+            asked = nearest_length(max(int(lens[kind]), MIN_LEN))
         frames = align(max(asked, MIN_LEN))
         if frames != asked and ("frames" in p or "seconds" in p):  # only a length the piece itself asked for
             notes.append(f"piece {i + 1} ({kind}): {asked} frames -> {frames} (lengths are 17k+5, at least {MIN_LEN})")
@@ -89,7 +90,8 @@ def parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames):
             raise ValueError(f"piece {i + 1}: pin must be \"mask\" or \"keyframe\", got {p.get('pin')!r}")
         out.append({"kind": kind, "frames": frames, "text": text.strip(), "media": p.get("media", media),
                     "seed": p.get("seed"), "pin": p.get("pin"), "final": bool(p.get("final")),
-                    "hold_set": p.get("hold") if kind == "bridge" else None, "pins": p.get("pins")})
+                    "hold_set": p.get("hold") if kind == "bridge" else None, "pins": p.get("pins"),
+                    "key_set": p.get("keystone") if kind == "shot" and i > 0 else None})
     if len(out) % 2 == 0:
         raise ValueError(f"{len(out)} pieces: they go shot, bridge, shot ... and must end on a shot, so the count is odd")
     return out, notes
@@ -155,13 +157,84 @@ def renumber_pictures(text, idx, n_pics, where):
     return re.sub(r"<Picture (\d+)>", sub, text)
 
 
-def set_holds(pieces, hold, pin_mode, lab):
-    """Every bridge gets its own "hold" and "drop": the run's (hold, drop) and pin_mode, as lab.json
-    overrides them, unless the bridge says otherwise. A bridge held as keyframe guides holds 5 and re-makes
-    nothing. One place, so a plan made ahead of the render (the Royale's) reads them exactly as a take does.
+def read_bridge_method(value):
+    """How a bridge holds its two shots: mask (their own frames, written in and locked) or keyframe (guides)."""
+    v = " ".join(str(value if value is not None else "mask").lower().split())
+    if v in ("", "mask", "keyframe"):
+        return v or "mask"
+    raise ValueError("bridge method is  mask  or  keyframe")
+
+
+def set_keystone(pieces, keystone):
+    """Which shots get the keystone, settled on the pieces (p["key"]): every shot after the first when the run's
+    switch is on, unless the shot's own line says keystone on / off. -> True when any shot gets it."""
+    for i, p in enumerate(pieces):
+        g, own = p.get("gi", i), p.get("key_set")
+        p["key"] = g % 2 == 0 and g > 0 and bool(keystone if own is None else own)
+    return any(p["key"] for p in pieces)
+
+
+def look_words(text, all_pics, my_pics, all_video, my_video, looks):
+    """A piece's words with its RefMod look tags renumbered. H3 numbers the pictures (and the video) a piece is
+    handed first and the RefMods after them, so the words name a look by its number when a piece has all the
+    media, and a piece with fewer (or with the still as one more) has to call it by the number it gets there.
+    looks: {"image": how many RefMod picture tags, "video": how many RefMod video tags}."""
+    for word, kind, full, mine in (("Picture", "image", all_pics, my_pics), ("Video", "video", all_video, my_video)):
+        n_mods = int((looks or {}).get(kind) or 0)
+        if not n_mods or full == mine:
+            continue
+
+        def sub(m, word=word, full=full, mine=mine, n_mods=n_mods):
+            n = int(m.group(1))
+            return f"<{word} {n - full + mine}>" if full < n <= full + n_mods else m.group(0)
+
+        text = re.sub(rf"<{word} (\d+)>", sub, text)
+    return text
+
+
+def sent_words(p, all_pics, all_video, looks, with_the_still):
+    """The words one piece is sent and the number of pictures it is handed, after piece_media. One place: a take's
+    render, its cache name and the Royale's plan all read the words here."""
+    n = len(p["pics"])
+    k = n + 1 if p["still"] and with_the_still else n
+    text = look_words(p["text"], all_pics, k, int(bool(all_video)), int(bool(p["video"])), looks)
+    return with_still(text, f"<Picture {k}>" if k > n else None), k
+
+
+def piece_media(p, where, n_pics, slot_at, had_video, wired, roles, cp, ended, image, voices, has_video, later):
+    """What one piece is handed, settled on the piece: p["pics"] (which of the loaded pictures), p["video"],
+    p["auds"], whether it gets the still, and p["text"] with its picture and sound tags renumbered to what H3 will
+    call them in this piece. where: the piece's name for a refusal. n_pics, slot_at: the loaded pictures and their
+    slots. wired: is a sound wired, per input. cp: which sound is copied (None: none); ended: that sound has run
+    out before this piece. voices: how many RefMod voices follow the sounds. later: not the first piece."""
+    p["pics"], p["video"], p["auds"] = pick_media(p["media"], n_pics, had_video, wired, where)
+    # a media list may name a sound whatever it is for; it is a reference only when its setting makes it one.
+    # A copied sound that has run out before this piece: nothing to hold, nothing to refer to
+    p["auds"] = [k for k in p["auds"] if roles[k] in ("reference", "copy") and not (k == cp and ended)]
+    for g in p["fpins"]:
+        if "aud" in g or g.get("clip"):
+            continue
+        g["pic"] = slot_at.index(g["slot"])
+        if not g["ref"] and not p["final"] and g["pic"] in p["pics"]:  # pinned, and not also a reference
+            p["pics"].remove(g["pic"])
+    if image:  # nothing is handed over as a reference, and set_kind has refused any tag
+        p["pics"], p["video"], p["auds"], p["still"] = [], False, [], False
+        p["text"] = with_still(p["text"], None)
+        return
+    if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
+        p["text"] = renumber_pictures(p["text"], p["pics"], n_pics, where)
+    p["text"] = sound_words(p["text"], roles, has_video, p["auds"], p["video"], ended, where, voices)
+    p["still"] = later and "{still}" in p["text"]
+    if len(p["pics"]) + p["still"] > 9:
+        raise ValueError(f"{where}: H3 takes 9 pictures and this piece has {len(p['pics'])} plus the still")
+
+
+def set_holds(pieces, hold, pin_mode):
+    """Every bridge gets its own "hold" and "drop": the run's (hold, drop) and pin_mode, unless the bridge says
+    otherwise. A bridge held as keyframe guides holds 5 and re-makes nothing. One place, so a plan made ahead of
+    the render (the Royale's) reads them exactly as a take does.
     -> (hold, drop, pin_mode) for the run."""
-    pin_mode = lab.get("pin_mode", pin_mode)
-    hold, drop = int(lab.get("hold_frames", hold[0])), int(lab.get("drop_tail", hold[1]))
+    hold, drop = int(hold[0]), int(hold[1])
     if pin_mode != "mask":
         hold, drop = PIN, 0
     for i in range(1, len(pieces), 2):
@@ -175,15 +248,16 @@ def set_holds(pieces, hold, pin_mode, lab):
     return hold, drop, pin_mode
 
 
-def keystone_clash(pieces, keystone, runup):
-    """With the keystone on and no run-up, frame 0 of every later shot is the keystone's: a pin there is refused.
-    pieces: after plan_pins. A piece's place in the whole timeline is its "gi" (a solo run) or its index."""
-    if not keystone or runup:
+def keystone_clash(pieces, runup):
+    """With no run-up, frame 0 of a shot that gets the keystone is the keystone's: a pin there is refused.
+    pieces: after plan_pins and set_keystone. A piece's place in the whole timeline is its "gi" (a solo run) or
+    its index."""
+    if runup:
         return
     for i, p in enumerate(pieces):
         g = p.get("gi", i)
         seen = [x for x in p["fpins"] if "aud" not in x]  # a pinned sound takes no picture's frame
-        if g % 2 == 0 and g > 0 and seen and seen[0]["frame"] == 0:
+        if p.get("key") and seen and seen[0]["frame"] == 0:
             raise ValueError(f"shot {g // 2 + 1}: {seen[0]['words']} is where the keystone goes when there is no "
                              "run-up; turn one of them off")
 
@@ -1266,7 +1340,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
                  model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
-                 control_video=None, lock=None, upscale_model=None):
+                 control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True):
+    # runup: frames every shot after the first renders ahead of the ones that are shown (0 or a multiple of 17).
+    # bridge_color: ease each bridge's free frames onto the colours of its two shots, after decoding.
+    # pin_mode: how a bridge holds its shots, mask or keyframe (read_bridge_method).
     # control_video, lock: a control video for Comfy's Fun ControlNet, and its setting. See "the structure lock" above.
     # eta, s_noise, pin_hold, pin_hold_sound, upscaler: see "the dials" above. None = nothing said.
     # model_kind: reference | image, which Comfy node builds every piece's conditioning. See "the model kind" above.
@@ -1292,7 +1369,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     # keystone: shot 1's first frame is written into frame 0 of every later shot and locked (roycho87's Geiru
     # Keystone, here on fresh shots). That frame sits in the shot's run-up, so it is never shown. It gives a
     # shot rendered on its own the place and framing of shot 1 without another reference picture.
-    # piece_cache: None = lab.json's setting (on), False = render everything fresh and save nothing.
+    # piece_cache: None = on, False = render everything fresh and save nothing.
     # stream_to: write the finished video straight to this mp4 (the node then returns the small proxy).
     # report: a dict that is filled with what was made (frames, size, file, pieces, what came from the cache).
     import sys
@@ -1313,7 +1390,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     NT = comfy.nested_tensor.NestedTensor
     tag = "[H3 Rolling Timeline]"
-    lab = _lab()
     audio, sound = read_sound_setting(audio, sound)
     sounds = [ref_audio, ref_audio_2]
     sv = read_source(source, source_video, source_mask)
@@ -1334,21 +1410,24 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     cp = next((k for k, r in enumerate(roles) if r == "copy"), None)   # which sound is the take's own, if one is
     src = next((k for k, r in enumerate(roles) if r == "source"), None)
     clip_k = next((k for k, r in enumerate(roles) if r == "clip"), None)  # which is the source video's own sound
-    pin_mode = lab.get("pin_mode", pin_mode)
-    keystone = bool(lab.get("keystone", keystone))
+    pin_mode = read_bridge_method(pin_mode)
+    runup = int(runup)
+    if runup % 17 or runup < 0:
+        raise ValueError(f"runup {runup}: it has to be a multiple of 17 frames (H3's block size) so the pins line up")
     pieces, notes = parse_timeline(timeline, prompt, beat, shot_frames, bridge_frames)
+    keystone = set_keystone(pieces, keystone)
     notes = list(extra_notes) + notes
     slot_at = [n + 1 for n, x in enumerate(pictures) if x is not None]  # loaded picture k is slot slot_at[k]
     P = len(pieces)
     N = (P + 1) // 2
-    hold, drop, pin_mode = set_holds(pieces, hold, pin_mode, lab)
+    hold, drop, pin_mode = set_holds(pieces, hold, pin_mode)
     sv = set_source(pieces, frame_pins, sv, source_mask is not None)
     edit = sv is not None and sv["mode"] == "edit"
     # the sound that is held from the first frame: a copied one, or under an edit the source video's own
     hk = cp if cp is not None else clip_k if edit else None
     copied = sounds[hk] if hk is not None else None
     pin_lines = plan_pins(pieces, frame_pins, slot_at, sv=sv, wired=[x is not None for x in sounds])
-    pin_lines += set_kind(pieces, kind, int(lab.get("runup", 17)), slot_at, had_video, wired_roles, had_mods)
+    pin_lines += set_kind(pieces, kind, runup, slot_at, had_video, wired_roles, had_mods)
     for i, p in enumerate(pieces):
         if i % 2:
             need, why = 2 * p["hold"] + p["drop"] + 5, f"holds {p['hold']} frames at each end" + (
@@ -1373,9 +1452,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     # many extra frames at its start, the bridge arrives on the frames right after them (the shot in full
     # motion, same as the frames a bridge leaves from), and the run-up is never shown.
     # A piece's "frames" stays the length that is shown; "render" is what H3 makes.
-    runup = int(lab.get("runup", 17))
-    if runup % 17:
-        raise ValueError(f"runup {runup}: it has to be a multiple of 17 frames (H3's block size) so the pins line up")
     for i, p in enumerate(pieces):
         p["lead"] = runup if (i % 2 == 0 and i > 0) else 0
         p["gi"] = i  # its place in the whole timeline: seeds and names go by this even in a solo run
@@ -1399,7 +1475,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         ve = rolling_refmods.video_edit()
         w, h, _ = ve.budget_size(source_video.shape[2], source_video.shape[1], w, h)
         if keystone:
-            keystone = False
+            keystone = any(p.update(key=False) for p in pieces)
             notes.append("keystone: left off, an edit already holds every shot to the source video")
 
     lk = read_lock(lock, control_video, source_video)
@@ -1424,11 +1500,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         stretch of the control video (Comfy's own Apply node); otherwise the model as handed in."""
         if lk is None or i is None:
             return model
-        if lab.get("lock_probe"):  # for a test: which frames of the control video this piece is steered by
-            p = pieces[i]
-            idx = torch.arange(p["astart"], p["astart"] + p["render"]).clamp(0, ctrl.shape[0] - 1)
-            print(f"{tag} lock probe, {p['name']}: control frames {int(idx[0])}-{int(idx[-1])} ({p['render']} of them), "
-                  f"strength {lk['strength']:g}, id {_tensor_id(ctrl_part(p))[:8]}")
         from comfy_extras.nodes_minimax_h3 import MiniMaxH3FunControlNetApply
         out = MiniMaxH3FunControlNetApply.execute(model=model, model_patch=lock_patch(), vae=vae, strength=lk["strength"],
                                                   start_percent=lk["start"], end_percent=lk["end"],
@@ -1472,13 +1543,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         return (pieces[j]["pin"] if j > 0 and pieces[j]["pin"] else pin_mode)
 
     pics = [p for p in pictures if p is not None]
+    looks = {k: sum(1 for m, _ in mods or () if m.kind == k) for k in ("image", "video")}
     for i, p in enumerate(pieces):
-        p["pics"], p["video"], p["auds"] = pick_media(p["media"], len(pics), had_video,
-                                                      [x is not None for x in sounds], name(i))
-        # a media list may name a sound whatever it is for; it is a reference only when its setting makes it one.
-        # A copied sound that has run out before this piece: nothing to hold, nothing to refer to
-        ended = copied is not None and p["snd"] is None
-        p["auds"] = [k for k in p["auds"] if roles[k] in ("reference", "copy") and not (k == cp and ended)]
+        piece_media(p, name(i), len(pics), slot_at, had_video, [x is not None for x in sounds], roles, cp,
+                    copied is not None and p["snd"] is None, image, sum(1 for m, _ in mods or () if m.kind == "audio"),
+                    ref_video is not None, i > 0)
         for g in p["fpins"]:
             if "aud" in g:  # a wired sound from this frame on: as much of it as the shot has left
                 g["snd"] = fitted(sounds[g["aud"]], 0, p["render"] - p["lead"] - g["frame"])
@@ -1487,21 +1556,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 continue
             if g.get("clip"):  # a clip of the source video, and its stretch of that video's sound when one is wired
                 g["snd"] = fitted(sounds[clip_k], *g["clip"]) if clip_k is not None and not edit else None
-                continue
-            g["pic"] = slot_at.index(g["slot"])
-            if not g["ref"] and not p["final"] and g["pic"] in p["pics"]:  # pinned, and not also a reference
-                p["pics"].remove(g["pic"])
-        if image:  # nothing is handed over as a reference, and set_kind has refused any tag
-            p["pics"], p["video"], p["auds"], p["still"] = [], False, [], False
-            p["text"] = with_still(p["text"], None)
-            continue
-        if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
-            p["text"] = renumber_pictures(p["text"], p["pics"], len(pics), name(i))
-        p["text"] = sound_words(p["text"], roles, ref_video is not None, p["auds"], p["video"], ended, name(i),
-                                sum(1 for m, _ in mods or () if m.kind == "audio"))
-        p["still"] = i > 0 and "{still}" in p["text"]
-        if len(p["pics"]) + p["still"] > 9:
-            raise ValueError(f"{name(i)}: H3 takes 9 pictures and this piece has {len(p['pics'])} plus the still")
 
     # Solo: only one piece of the timeline is rendered (a bridge brings its two shots). The piece keeps its
     # place in the whole timeline (seed, run-up, slice of the reference video), so what it renders is exactly
@@ -1527,12 +1581,14 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         notes.append("RefMods, with all the media: " + "; ".join(
             rolling_refmods.tags(mods, len(pics), ref_video is not None,
                                  len(sound_order(roles, ref_video is not None)))))
+    keystone = any(p["key"] for p in pieces)
     if keystone and pieces[0]["gi"] != 0:
-        keystone = False
+        keystone = any(p.update(key=False) for p in pieces)
         solo_line += "; the keystone needs shot 1 and was left out of this solo run"
-    keystone_clash(pieces, keystone, runup)
-    if keystone and P > 1 and not runup:
-        notes.append("keystone with no run-up: every later shot opens on shot 1's first frame, in view")
+    keystone_clash(pieces, runup)
+    keyed_shots = [p["no"] for p in pieces if p["key"]]
+    if keystone and not runup:
+        notes.append("keystone with no lead-in: a shot that gets it opens on shot 1's first frame, in view")
 
     upscaler, up_model, tiler = None, None, None
     if upscale_pass:
@@ -1574,11 +1630,12 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             + (f" | each bridge holds {hold} frames of the shot on each side"
                + ("" if pin_mode == "mask" else ", as keyframe guides") if N > 1 else "")
             + (f" | each bridge re-makes the last {drop} frames of the shot before it" if drop else "")
-            + (f" | run-up: every shot after the first renders {runup} extra frames at its start that aren't shown"
-               if runup else "")
+            + (f" | lead-in: every shot after the first renders {runup} extra frames at its start that aren't shown"
+               if runup and P > 1 else "")
             + (" | a frame of shot 1 is an extra picture for every later piece whose prompt says {still}"
                if use_still else "")
-            + (" | keystone: shot 1's first frame is locked into frame 0 of every later shot" if keystone and P > 1 else "")
+            + (" | keystone: shot 1's first frame is locked into frame 0 of "
+               + ("every later shot" if len(keyed_shots) == N - 1 else "shot " + ", ".join(map(str, keyed_shots))) if keystone else "")
             + (f" | same seed: every piece renders on seed {seed}" if same_seed and P > 1 else "")
             + ("" if sv is None else " | source = off: the source video isn't used" if not sv["on"] else
                f" | an edit of the source video at {w}x{h}: each piece starts from its own stretch of it, the mask's white is made again"
@@ -1609,7 +1666,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         up_sigmas = comfy.samplers.calculate_sigmas(model_sampling, "linear_quadratic", total).cpu()[-(upscale_steps + 1):]
 
     # ---- fingerprints (see "the piece cache" above)
-    use_cache = bool(lab.get("piece_cache", True)) if piece_cache is None else bool(piece_cache)
+    use_cache = True if piece_cache is None else bool(piece_cache)
     common = None
     if use_cache:
         try:
@@ -1655,10 +1712,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     def resolved(p, with_the_still):
         """The words and the number of pictures this piece is actually handed."""
-        n = len(p["pics"])
-        if p["still"] and with_the_still:
-            return with_still(p["text"], f"<Picture {n + 1}>"), n + 1
-        return with_still(p["text"], None), n
+        return sent_words(p, len(pics), ref_video is not None, looks, with_the_still)
 
     fps = {}
 
@@ -1697,7 +1751,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             lo += [pin_of(i), fps[i - 1][0], fps[i + 1][0]] + ([pieces[i + 1]["lead"]] if pieces[i + 1]["lead"] else [])
             if (p["hold"], p["drop"]) != (PIN, 0):
                 lo += ["hold", p["hold"], p["drop"]]
-        elif keystone and i > 0:
+        elif p["key"]:
             lo += ["keystone", fps[0][0]]
         lo = _fp(*lo)
         hi = None
@@ -1705,7 +1759,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             hi = [lo, up_parts, s_hi]
             if i % 2:
                 hi += [fps[i - 1][1], fps[i + 1][1]]
-            elif keystone and i > 0:
+            elif p["key"]:
                 hi += [fps[0][1]]
             hi = _fp(*hi)
         fps[i] = (lo, hi)
@@ -1731,23 +1785,16 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             return MiniMaxH3ImageToVideo.execute(clip=clip, vae=vae, prompt=p["text"], width=w, height=h, length=p["render"],
                                                  first_frame=ends.get("first"), last_frame=ends.get("last")).args
         images = [pics[j] for j in p["pics"]]
-        still_tag = None
         if p["still"] and still is not None:
             images = images + [still]
-            still_tag = f"<Picture {len(images)}>"
+        words = resolved(p, still is not None)[0]
         video = (ref_video[[(p["vstart"] + t) % ref_video.shape[0] for t in range(p["render"])]] if p["video"] else None)
         voices = [p["snd"] if k == cp else sounds[k] for k in p["auds"]]  # a copied sound: this piece's stretch of it
         track = (sound_slice(sounds[src], p["vstart"], p["render"], ref_video.shape[0])
                  if src is not None and video is not None else None)
-        if lab.get("sound_probe"):  # for a test: what this piece was actually handed, read back off the samples
-            print(f"{tag} sound probe, {p['name']}: sound tags in its words: {' '.join(re.findall(r'<Audio \d+>', p['text'])) or 'none'}")
-            for what, x in [("the video's sound", track)] * (track is not None) + [(f"<Audio> reference {j + 1}", v) for j, v in enumerate(voices)]:
-                w0 = x["waveform"]
-                print(f"{tag} sound probe, {p['name']}: {what}: {w0.shape[-1]} samples at {x['sample_rate']}, "
-                      f"first {float(w0[0, 0, 0]):+.5f}, last {float(w0[0, 0, -1]):+.5f}")
         if refmod_encoder is not None:
             cond, ref_map, latent = refmod_encoder.encode(
-                clip, with_still(p["text"], still_tag), width=w, height=h, length=p["render"],
+                clip, words, width=w, height=h, length=p["render"],
                 ref_image_size=ref_image_size, mods=list(mods), vae=vae, audio_vae=audio_vae,
                 stack_pictures="all" if stack_pictures == "all" else "every 4th",
                 references={"pictures": images, "videos": [video] if video is not None else [],
@@ -1758,7 +1805,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 print(f"{tag} {p['name']} reads its references as: " + " | ".join(ref_map.splitlines()))
             return cond, latent
         out = MiniMaxH3ReferenceToVideo.execute(
-            clip=clip, prompt=with_still(p["text"], still_tag), width=w, height=h, length=p["render"],
+            clip=clip, prompt=words, width=w, height=h, length=p["render"],
             ref_image_size=ref_image_size, vae=vae, audio_vae=audio_vae,
             ref_images={f"ref_image_{j + 1}": im for j, im in enumerate(images)} or None,
             ref_videos={"ref_video_1": video} if video is not None else None,
@@ -1769,8 +1816,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     def sample(cond, latent_samples, sig, noise_seed, mask=None):
         if holds:  # one place: after Add Guide, Image to Video, a keyframe bridge and the RefMod encoder alike
             cond = node_helpers.conditioning_set_values(cond, holds)
-            if lab.get("dial_probe"):  # for a test: what the conditioning carries as it goes to the sampler
-                print(f"{tag} dial probe: " + ", ".join(f"{k} = {cond[0][1].get(k)}" for k in holds))
         guider = Guider_Basic(model_of(cur["i"]))
         guider.set_conds(cond)
         noise = comfy.sample.prepare_noise(latent_samples, noise_seed)
@@ -2025,7 +2070,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             tell(piece=i, stage="lo", state="rendering")
             cond = guided(i, cond, latent["samples"])
             start, mask = based(i, latent["samples"])
-            if keystone and i > 0:
+            if pieces[i]["key"]:
                 start, mask = keyed(start, first["lo"], mask)
             start, mask = sounded(i, start, mask)
             lo = sample(cond, start, sigmas, s_lo, mask)
@@ -2046,7 +2091,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                 big = upscale(lo)
                 cond = guided(i, cond, big)
                 big, mask = based(i, big, True)
-                if keystone and i > 0:
+                if pieces[i]["key"]:
                     big, mask = keyed(big, first["hi"], mask)
                 big, mask = sounded(i, big, mask)
                 hi = polish(cond, big, s_hi, mask)
@@ -2129,7 +2174,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         _mark(f"{nm} decode")
         if st["sink"] is None:
             hh, ww = imgs.shape[1], imgs.shape[2]
-            st["sink"] = FrameSink(F, (hh, ww), stream_to or _stream_path(lab, F, hh, ww))
+            st["sink"] = FrameSink(F, (hh, ww), stream_to or _stream_path({}, F, hh, ww))
             st["sr"] = sr
             st["audio"] = torch.zeros((1, wf.shape[1], round(F / FPS * sr)), dtype=torch.float32)
         seg = imgs[:max(0, min(imgs.shape[0], r["len"], F - s))]
@@ -2218,7 +2263,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             st["stamped"] = max(st["stamped"], upto)
         sink.flush(upto)
 
-    color = bool(lab.get("bridge_color", True))
+    color = bool(bridge_color)
 
     tell(event="pieces", upscale=bool(upscaler),
          pieces=[{"name": name(i), "kind": p["kind"], "frames": p["frames"], "render": p["render"]}
@@ -2242,7 +2287,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         # always cut from the first stage, upscaled run or not: the later pieces are then handed the same
         # picture either way, so turning the upscale on reuses every cached first-stage piece (and keeps
         # the performance that was approved at preview size)
-        src = dec0[0] if prev["hi"] is None else decode({"lo": prev["lo"], "hi": None})[0]
+        # (an edit that pastes: from the pasted frames in both cases, and the pieces' cache name says so)
+        src = dec0[0] if prev["hi"] is None else decode({"i": 0, "lo": prev["lo"], "hi": None})[0]
         mid = src.shape[0] // 2
         still = src[mid:mid + 1].clone()
         del src
@@ -2260,7 +2306,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     # fingerprints: shots first, then bridges (a bridge's includes its two shots'). The still is identified
     # by the render it was cut from, so a cached shot 1 gives the same still fingerprint every run.
-    still_from = fps[0][0] if use_still else None
+    still_from = (([fps[0][0], "pasted"] if pasting else fps[0][0]) if use_cache else "the still") if use_still else None
     for i in list(range(2, P, 2)) + list(range(1, P, 2)):
         fingerprint(i, still_from)
 
@@ -2325,7 +2371,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                                    "sent": {"words": p.get("sent_text") or resolved(p, False)[0],
                                             "pictures": [j + 1 for j in p["pics"]], "still": bool(p.get("still")),
                                             "video": bool(p.get("video")), "sounds": len(p.get("auds") or []),
-                                            "rendered": p["render"], "runup": p.get("lead", 0)},
+                                            "rendered": p["render"], "runup": p.get("lead", 0),
+                                            "keystone": bool(p.get("key"))},
                                    "pins": [{"frame": g["frame"], "sound": ("ref_audio", "ref_audio_2")[g["aud"]]} if "aud" in g else
                                             {"frame": g["frame"], "picture": g["slot"]} if not g.get("clip") else
                                             {"frame": g["frame"], "source": list(g["clip"])} for g in p["fpins"]]}

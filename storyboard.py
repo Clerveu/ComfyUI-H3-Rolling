@@ -32,6 +32,10 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      hold 22         ... 22 frames of each neighbour, starting 17 frames before the shot's end and drawing
                      that ending itself (carries pace across the join)
    Without it a bridge uses the node's bridge_hold setting. It applies to that one bridge only.
+   On a shot after the first only:
+     keystone on     this shot gets the keystone (shot 1's first frame locked into its hidden first frame)
+     keystone off    this shot doesn't
+   Without it the shot follows the node's keystone switch.
 
 4. Image descriptions, above the first piece.
      image 1: <Subject 1> is the clown woman from the multi-view sheet <Picture>.
@@ -72,6 +76,7 @@ SETTINGS = [
     ("seed", re.compile(r"\[?seed\s+(\d+)\]?(?=[\s,]|$)")),
     ("solo", re.compile(r"\[?solo\]?(?=[\s,]|$)")),
     ("hold", re.compile(r"\[?hold\s+(5|22)\]?(?=[\s,]|$)")),
+    ("keystone", re.compile(r"\[?keystone\s+(on|off)\]?(?=[\s,]|$)")),
 ]
 IMAGE_LINE = re.compile(r"(?i)^\s*images?\s+(\d+(?:\s*,\s*(?:images?\s+)?\d+)*)\s*:\s*(.*)$")
 KEEP_LINE = re.compile(r"(?i)^\s*keep\s*:\s*(.*)$")
@@ -142,6 +147,8 @@ def parse(text):
                     p["hold"] = [22, 17] if s.group(1) == "22" else [5, 0]
                 elif key == "seconds":
                     p["seconds"] = float(s.group(1))
+                elif key == "keystone":
+                    p["keystone"] = s.group(1) == "on"
                 else:
                     p[key] = int(s.group(1))
                 body = body[s.end():]
@@ -465,6 +472,12 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
             else:
                 notes.append(f"{where}: \"hold\" is a bridge setting (it says how a ~ line grips its two shots); "
                              "on a shot it does nothing")
+        if "keystone" in p:
+            if p["kind"] == "shot" and i > 0:
+                out["keystone"] = p["keystone"]
+            else:
+                notes.append(f"{where}: \"keystone\" is for a shot after the first (it gets shot 1's first frame); "
+                             "here it does nothing")
         if p.get("solo"):
             if solo is None:
                 solo = i

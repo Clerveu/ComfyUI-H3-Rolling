@@ -46,7 +46,11 @@ def load():
 
 
 def keep_words():
-    return bool(load()["keep_words"])
+    """Off is false, 0, or the text false / off / no / 0, however the file has it written."""
+    v = load()["keep_words"]
+    if isinstance(v, str):
+        return v.strip().lower() not in ("false", "off", "no", "0", "")
+    return bool(v)
 
 
 def cache_dir(sub=""):

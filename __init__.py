@@ -317,9 +317,10 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   control                                       the baseline again with the piece cache off
   # a note
 
-Settings: model, lora N (on / off / a strength), lora N strength, lora N file, lora N sound, loras sound, steps, sampler, scheduler,
+Settings: model, lora N (on / off / a strength; 0 is off), lora N strength, lora N file, lora N sound, loras sound, steps, sampler, scheduler,
 mp (megapixels), aspect (9:16), size (an exact 1024x576), shot seconds, bridge seconds, hold (5 / 22), upscale (on / off), upscale mp, upscale steps,
-upscale denoise, upscaler, pictures (match / max), keystone, same seed, attention, sparse attention, shift, audio shift, eta, s noise,
+upscale denoise, upscaler, pictures (match / max), keystone, same seed, lead in (on / off), bridge colour (on / off),
+bridge method (mask / keyframe), attention, sparse attention, shift, audio shift, eta, s noise,
 pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, audio 2, sound, encoder (the text encoder file),
 refmod pictures (every 4th / all), refmod N (on / off / a weight), refmod N look, refmod N voice,
 seeds, and any slot letter.
@@ -418,8 +419,8 @@ class H3RollingTimeline:
     def run(self, model, clip, vae, audio_vae, prompt, storyboard="", width=864, height=480, sampler=None, sigmas=None,
             ref_video=None, ref_audio=None, ref_audio_2=None, mods=None, source_video=None, source_mask=None,
             control_video=None,
-            # not on the node; honoured from an API graph or lab.json
-            timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode="mask",
+            # not on the node; honoured from an API graph
+            timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode=None,
             job_graph=None, node_id=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (royale_fields, royale_config, rolling_core, rolling_refmods, rolling_timeline, storyboard_mod):
@@ -429,12 +430,9 @@ class H3RollingTimeline:
         st.update({k: kw.pop(k) for k in list(kw) if k in royale_fields.BY_KEY})
         pictures, said = kw, royale_fields.said
         mod_groups = rolling_refmods.groups(mods)
-        lab = rolling_core._lab()
-        steps, sampler_name, scheduler = (lab.get("steps", steps), lab.get("sampler_name", sampler_name),
-                                          lab.get("scheduler", scheduler))
         box = (storyboard or "").strip() or (timeline or "").strip()
         solo, notes = None, []
-        pins = storyboard_mod.read_pins(lab.get("pins", said(st["pins"])))
+        pins = storyboard_mod.read_pins(said(st["pins"]))
         sound = st["sound"] if isinstance(st["sound"], str) else ("on" if st["sound"] else "off")
         audio, sound = rolling_timeline.node_sound(said(st["audio"]), sound, ref_audio is not None)
         audio_2 = said(st["audio_2"])
@@ -450,13 +448,11 @@ class H3RollingTimeline:
             if royale_config.keep_words():
                 for k, p in enumerate(built["pieces"]):
                     print(f"[H3 Rolling Timeline] piece {k + 1} ({p['kind']}) is sent:\n{p['prompt']}\n")
-        if lab.get("sparse"):  # for a test: the Royale's own sparse attention step on the wired model (not in the cache name)
-            importlib.reload(rolling_royale)
-            model = rolling_royale.with_sparse(model, rolling_royale._sparse(lab["sparse"]))
         return rolling_timeline.run_timeline(
             model, clip, vae, audio_vae, tl, prompt, beat, round(st["shot_seconds"] * rolling_core.FPS),
             round(st["bridge_seconds"] * rolling_core.FPS), width, height, steps, sampler_name, scheduler, st["seed"],
-            st["ref_image_size"], pin_mode=pin_mode, audio=audio, audio_2=audio_2, ref_audio_2=ref_audio_2, sound=sound,
+            st["ref_image_size"], pin_mode=pin_mode or st["bridge_method"], runup=17 if st["lead_in"] else 0,
+            bridge_color=st["bridge_color"], audio=audio, audio_2=audio_2, ref_audio_2=ref_audio_2, sound=sound,
             upscale_pass=st["upscale_pass"], upscale_megapixels=st["upscale_megapixels"],
             upscale_steps=st["upscale_steps"], upscale_denoise=st["upscale_denoise"],
             frame_labels=st["frame_labels"], pictures=[pictures.get(f"picture_{i}") for i in range(1, 10)],
@@ -547,7 +543,7 @@ class H3RollingRoyale:
         if not st["model"]:
             raise ValueError("no model is picked on the node")
         base = royale_fields.base_of(st)
-        base["pins"] = storyboard_mod.read_pins(rolling_core._lab().get("pins", base["pins"]))
+        base["pins"] = storyboard_mod.read_pins(base["pins"])
         base["audio"], base["sound"] = rolling_timeline.node_sound(base["audio"], "on" if st["sound"] else "off",
                                                                    ref_audio is not None)
         extra = extra if isinstance(extra, dict) else {}
@@ -560,8 +556,9 @@ class H3RollingRoyale:
             ref_audio=ref_audio, ref_audio_2=ref_audio_2, source_video=source_video, source_mask=source_mask,
             control_video=control_video, job=job, origin=extra.get("h3royale_origin"), mods=mods,
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),
-            place={"on": bool(st["place"]), "words": st["place_prompt"] or "", "seed": int(st["place_seed"])},
-            run_name=st["name"])
+            place={"on": bool(st["place"]), "words": st["place_prompt"] or "", "seed": int(st["place_seed"]),
+                   "more": st["more_places"]},
+            run_name=st["name"], canvas=extra.get("workflow"))
         return {"ui": {"text": [report]}, "result": (report, folder)}
 
 

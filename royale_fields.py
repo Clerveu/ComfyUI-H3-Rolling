@@ -32,7 +32,7 @@ def _f(key, t, lab, default, group, tip="", **more):
 
 
 # t: text | area | bool | int | num | optnum (a number that may be left empty = the engine's own) | combo |
-#    loras | arms | pins | source | lock (the last five are drawn by their own code in the panel)
+#    loras | arms | pins | source | lock | places (the last six are drawn by their own code in the panel)
 # timeline: the Timeline node has this input too (it takes a model wire, so nothing about loading one).
 FIELDS = [
     _f("name", "text", "name", "", "every", "How this run is listed on the results page. Empty: it is listed by its time.",
@@ -46,7 +46,7 @@ FIELDS = [
        opts=["reference", "image"], timeline=True),
     _f("loras", "loras", "LoRAs", [], "every",
        "Any number of rows. Off = in the list but not used by the baseline; an arm can turn it on (lora 2 = on). "
-       "Behind the arrow: how much of it reaches the picture, the sound and the words (1 = left alone), and which "
+       "A row with no file picked isn't used, and a strength of 0 is that LoRA off. Behind the arrow: how much of it reaches the picture, the sound and the words (1 = left alone), and which "
        "of H3's 50 blocks it goes onto."),
     _f("seed", "int", "seed", 0, "every",
        "Every arm uses this seed. With more seeds per arm, take 2 uses seed + 1000, take 3 seed + 2000.",
@@ -56,7 +56,8 @@ FIELDS = [
        "How big. 0.4 at 16:9 is 864x480, 0.6 is 1056x608; the plan shows the exact size (snapped to 32).",
        min=0.1, max=4.0, step=0.1),
     _f("shot_seconds", "num", "shot_seconds", 5.0, "size",
-       "Length of a shot that doesn't give its own. Snapped to H3's 17k+5 frames.", min=0.9, max=15.0, step=0.1, timeline=True),
+       "Length of a shot that doesn't give its own. Snapped to the nearest length H3 can make (17k+5 frames), "
+       "the same as a length typed on a storyboard line.", min=0.9, max=15.0, step=0.1, timeline=True),
     _f("steps", "int", "steps", 6, "sampling", "", min=1, max=100),
     _f("sampler_name", "combo", "sampler", "er_sde", "sampling", "", opts="samplers"),
     _f("scheduler", "combo", "scheduler", "beta", "sampling", "", opts="schedulers"),
@@ -104,8 +105,8 @@ FIELDS = [
        "How many seeds every arm is rendered on. One take per arm compares luck as much as settings.", min=1, max=10),
     _f("mode", "combo", "mode", "run", "compare",
        "plan only: list the arms, count the takes and estimate the time, render nothing. places only (with the "
-       "place switch on): draw four candidate places, on place_seed and the three seeds after it, show them on "
-       "the page and stop.", opts=["run", "plan only", "places only"]),
+       "place switch on): draw four candidates of the first place, on place_seed and the three seeds after it, "
+       "show them on the page and stop.", opts=["run", "plan only", "places only"]),
     _f("pins", "pins", "Pins", [], "pins",
        "A picture locked onto a frame: the first frame, the last, or a frame number (negative counts from the end). "
        "One picture per frame. A row can also be a clip of the source video, or a wired sound from a frame on. On "
@@ -144,7 +145,8 @@ FIELDS = [
     _f("shots", "int", "shots", 1, "long", "How many shots when the storyboard has no pieces in it (one bridge between each pair).",
        min=1, max=500, timeline=True),
     _f("bridge_seconds", "num", "bridge_seconds", 5.0, "long",
-       "Length of a bridge that doesn't give its own, including the frames it shares with the shot on each side.",
+       "Length of a bridge that doesn't give its own, including the frames it shares with the shot on each side. "
+       "Snapped to the nearest length H3 can make.",
        min=0.9, max=15.0, step=0.25, timeline=True),
     _f("bridge_hold", "combo", "bridge_hold", "5 frames", "long",
        "How much of its two neighbours a bridge holds. 5 frames: the last 5 of the shot before and 5 of the shot "
@@ -153,23 +155,42 @@ FIELDS = [
        "bridge can say 'hold 5' or 'hold 22' on its storyboard line.", opts=list(BRIDGE_HOLDS), timeline=True),
     _f("keystone", "bool", "keystone", False, "long",
        "Shot 1's first frame is locked into the hidden first frame of every later shot, so each shot starts from "
-       "shot 1's place, framing and pose.", timeline=True),
+       "shot 1's place, framing and pose. One shot can say 'keystone on' or 'keystone off' on its storyboard line.",
+       timeline=True),
     _f("same_seed", "bool", "same_seed", False, "long",
        "On: every shot and bridge renders on the take's seed, so only the words and what is locked into a piece "
        "make it different. Off: shot N uses seed + N - 1 and bridge N seed + 50000 + N - 1."),
+    _f("lead_in", "bool", "lead-in on later shots", True, "long",
+       "Every shot after the first renders 17 extra frames at its start that are never shown, so the bridge before "
+       "it arrives on the shot already in motion. Off: a later shot is rendered from its first shown frame.",
+       timeline=True),
+    _f("bridge_color", "bool", "bridge colour easing", True, "long",
+       "After decoding, each bridge's free frames are eased onto the colours of the shot on each side, which takes "
+       "out a brightness step where they meet. Changes nothing that is rendered.", timeline=True),
+    _f("bridge_method", "combo", "bridge method", "mask", "long",
+       "How a bridge holds its two shots. mask: the shots' own frames are written into the bridge and locked, so "
+       "the joins are plain cuts. keyframe: they are handed over as guides, the bridge draws its own copy of them "
+       "and each join is a 5-frame crossfade (a keyframe bridge holds 5 frames whatever bridge_hold says).",
+       opts=["mask", "keyframe"], timeline=True),
     _f("place", "bool", "place (H3 draws it)", False, "place",
        "Before any take, the node renders one 3-second clip from place_prompt alone, with the baseline's settings "
        "and the scene's pictures and RefMods, and puts its middle frame in the first free picture slot for every "
-       "take. Write {place} in the prompt or storyboard where that picture's tag goes."),
+       "take. Write {place} in the prompt or storyboard where that picture's tag goes. Off: {place} is sent as typed."),
     _f("place_prompt", "area", "place_prompt", "", "place",
        "The place, in words: the room and what is in it, the light, where the camera sits, and that no people are visible.",
        ph="the room, the light, where the camera sits. No people are visible.", rows=3),
     _f("place_seed", "int", "place_seed", -1, "place",
        "The seed the place is drawn on. -1: the run's seed. mode = places only draws this seed and the next three.",
        min=-1, max=SEED_MAX),
+    _f("more_places", "places", "more places", [], "place",
+       "More places, each drawn the same way from its own words on its own seed (-1: the run's seed) into the next "
+       "free picture slot. Write {place 2}, {place 3} ... where that picture's tag goes ({place 1} is {place}); a "
+       "storyboard line hands one over or not like any picture (image 4 / -image 4, by its slot; the plan says "
+       "which). They are drawn only while the place switch is on."),
 ]
 BY_KEY = {f["key"]: f for f in FIELDS}
 LORA_ROW = {"file": "none", "on": True, "strength": 1.0, "picture": 1.0, "sound": 1.0, "words": 1.0, "blocks": ""}
+PLACE_ROW = {"words": "", "seed": -1}
 
 
 def defaults():
@@ -216,6 +237,8 @@ def read(settings):
                 v = "" if said(v) is None else float(v)
             elif t == "loras":
                 v = [lora_row(r, n) for n, r in enumerate(v or [], 1)]
+            elif t == "places":
+                v = [place_row(r, n) for n, r in enumerate(v or [], 2)]
             elif t == "pins":
                 if isinstance(v, str) and v.strip():
                     v = json.loads(v)
@@ -247,6 +270,15 @@ def lora_row(r, n=0):
     return row
 
 
+def place_row(r, n=0):
+    if isinstance(r, str):
+        r = {"words": r}
+    if not isinstance(r, dict) or set(r) - set(PLACE_ROW):
+        raise ValueError(f"place {n} is its words, or {{\"words\": ..., \"seed\": -1}}")
+    seed = r.get("seed", -1)
+    return {"words": str(r.get("words") or ""), "seed": -1 if seed in (None, "") else int(seed)}
+
+
 def base_of(st):
     """The read settings -> the baseline the engine works from (rolling_royale.run_royale's `base`)."""
     return {
@@ -265,6 +297,7 @@ def base_of(st):
         "source": said(st["source"]), "lock": said(st["lock"]), "model_kind": said(st["model_kind"]),
         "eta": said(st["eta"]), "s_noise": said(st["s_noise"]), "pin_hold": said(st["pin_hold"]),
         "pin_hold_sound": said(st["pin_hold_sound"]), "sparse": said(st["sparse_attention"]),
+        "lead_in": st["lead_in"], "bridge_color": st["bridge_color"], "bridge_method": st["bridge_method"],
     }
 
 
@@ -288,6 +321,8 @@ def settings_of(S, take_seed=None):
         "pins": S.get("pins") or [], "audio": S.get("audio") or AUTO, "audio_2": S.get("audio_2") or AUTO,
         "sound": bool(S.get("sound", True)), "source": S.get("source") or "", "lock": S.get("lock") or "",
         "model_kind": S.get("model_kind") or "reference", "sparse_attention": S.get("sparse") or "",
+        "lead_in": bool(S.get("lead_in", True)), "bridge_color": bool(S.get("bridge_color", True)),
+        "bridge_method": S.get("bridge_method") or "mask",
     }
     for key in ("eta", "s_noise", "pin_hold", "pin_hold_sound"):
         out[key] = "" if S.get(key) is None else S[key]
@@ -307,7 +342,7 @@ def panel(lists):
             f["default"] = f["opts"][0]
         fields.append(f)
     return {"fields": fields, "groups": GROUPS, "loras": ["none"] + list(lists.get("loras") or []),
-            "lora_row": LORA_ROW, "has": dict(lists.get("has") or {})}
+            "lora_row": LORA_ROW, "place_row": PLACE_ROW, "has": dict(lists.get("has") or {})}
 
 
 def native_inputs(keys=None, lists=None):
