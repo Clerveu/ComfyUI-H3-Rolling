@@ -1624,6 +1624,12 @@ let saveRoot = null;   // {root, sep}: where the runs are saved on the Comfy mac
 fetch("/h3royale/where").then((r) => r.ok ? r.json() : null).then((d) => { saveRoot = d; }).catch(() => {});
 function copyText(text, okMsg) {
   const fallback = () => modal(`<h2>Copy this</h2><div class="src">The clipboard wasn't reachable from this page, so here is the text to copy by hand.</div><pre>${esc(text)}</pre><div class="row"><button onclick="closeModal()">Close</button></div>`);
+  // the old way first: over a plain http address on the network the browser gives a page no clipboard object, and this still copies
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.cssText = "position:fixed; left:-9999px; top:0"; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+  ta.remove();
+  if (ok) return toast(okMsg);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(okMsg), fallback); else fallback();
 }
 function copyRatings() {
