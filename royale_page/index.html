@@ -1236,7 +1236,10 @@ function renderCap(s) {
   dots.onmouseleave = () => menu.classList.remove("on");
   menu.onclick = (e) => {
     const a = e.target.closest("[data-a]"); if (!a || a.disabled) return; menu.classList.remove("on");
-    if (a.dataset.a === "path") copyText(`h3_royale/${runId}/${x.t.file}`, `Copied the path inside Comfy's output folder: h3_royale/${runId}/${x.t.file}`);
+    if (a.dataset.a === "path") {
+      if (saveRoot) { const p = [saveRoot.root, runId, x.t.file].join(saveRoot.sep); copyText(p, `Copied ${p}`); }
+      else copyText(`h3_royale/${runId}/${x.t.file}`, `Comfy didn't say where the runs are saved, so this is the path inside its output folder: h3_royale/${runId}/${x.t.file}`);
+    }
     if (a.dataset.a === "up") RY.queue(runId, { arm: x.arm.n, take: x.r, what: "upscale" }).then(() => toast(`The upscale of arm ${x.arm.n}, seed ${x.r + 1} is in Comfy's queue. It shows up in the run list by itself.`), (err) => toast(`Not queued: ${esc(err.message)}`));
     if (a.dataset.a === "royale") royaleFrom(x);
     if (a.dataset.a === "drop") { if (s === "A") { st.A = st.B; st.B = null; } else st.B = null; st.show = "A"; if (!st.A) leaveCompare(); else picksChanged(); }
@@ -1617,6 +1620,8 @@ function showRanking(rank, at) {
 }
 
 // ------------------------------------------------------------ copy ratings, royale
+let saveRoot = null;   // {root, sep}: where the runs are saved on the Comfy machine, asked once so Copy path can copy at the click
+fetch("/h3royale/where").then((r) => r.ok ? r.json() : null).then((d) => { saveRoot = d; }).catch(() => {});
 function copyText(text, okMsg) {
   const fallback = () => modal(`<h2>Copy this</h2><div class="src">The clipboard wasn't reachable from this page, so here is the text to copy by hand.</div><pre>${esc(text)}</pre><div class="row"><button onclick="closeModal()">Close</button></div>`);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(okMsg), fallback); else fallback();

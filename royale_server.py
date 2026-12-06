@@ -26,8 +26,7 @@
   GET  /h3royale/status               {keep_words, cache: {files, bytes}}
   POST /h3royale/cache/clear          empties the piece, mask, place and transcript caches
   POST /h3royale/run/<id>/votes       the old page's ratings (votes.json)
-
-No route hands out a path on the Comfy machine.
+  GET  /h3royale/where                {root, sep}: the folder the runs are saved in, for the pages' Copy path
 """
 import asyncio
 import base64
@@ -416,6 +415,10 @@ def register(routes):
             if any(got):
                 hits[e["row"]["id"]] = got
         return _json({"words": words, "hits": hits})
+
+    @routes.get("/h3royale/where")
+    async def where(request):
+        return _json({"root": _root(), "sep": os.sep})
 
     @routes.get("/h3royale/status")
     async def status(request):
