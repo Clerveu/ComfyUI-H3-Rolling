@@ -219,6 +219,9 @@ def apply_change(S, key, value, unets, loras, slots):
             i = hits[0]
         slot = S["loras"][i]
         if m.group(2) == "strength":
+            if float(value) == 0:  # the same arm as  lora N = off
+                slot["on"] = False
+                return
             slot["strength"] = float(value)
         elif m.group(2) in ("audio", "sound"):
             slot["sound"] = _lora_side(value, "sound")
@@ -1168,6 +1171,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 for p in pieces:
                     p["key"] = False
             rolling_timeline.keystone_clash(pieces, runup)
+            if any(p["key_set"] is not None for p in pieces):  # a storyboard line said keystone on / off for its shot
+                got = [str(i // 2 + 1) for i, p in enumerate(pieces) if p["key"]]
+                a["pin_lines"] = a["pin_lines"] + ["keystone: " + ("shot " + ", ".join(got) if got else "no shot") + " (as the storyboard's lines say)"]
             # a sound tag in a piece's words for a sound that piece won't be handed
             if not image:
                 rolling_timeline.check_sound_words(pieces, roles, sounds, ref_video is not None,
