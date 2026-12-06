@@ -10,7 +10,7 @@
 //   RY.grid(man, flipped), RY.takes(man), RY.settingsLines(arm), RY.left(man)
 //   RY.votes(id), RY.vote(id, key, patch)   -> ratings, kept in the run folder: {up:{name:1|-1}, score, note}
 //   RY.pref(k), RY.pref(k, v) -> small settings: thumbs.<run>, score.<run> and bracket.<run> are kept with the run, the rest in this browser
-//   RY.control(id, {pause, stop_after, order}), RY.stopNow(), RY.frame(id, file, n), RY.exportVideo(id, body)
+//   RY.control(id, {stop_after, order}), RY.stopNow(), RY.frame(id, file, n), RY.file(id, name), RY.exportVideo(id, body)
 //   RY.rename(id, name), RY.note(id, text), RY.remove(id), RY.queue(id, body), RY.status(), RY.clearCache()
 (function () {
   const H = 3600, D = 86400, API = "/h3royale";
@@ -170,11 +170,11 @@
     async usePlace(id, seed) { return post(`${API}/run/${id}/meta`, { place: seed }); },
     async remove(id) { await post(`${API}/run/${id}/delete`); rows = rows.filter((r) => r.id !== id); if (openId === id) { openId = openMan = null; openSeq++; } tell(null); },
     queue: (id, body) => post(`${API}/run/${id}/queue`, body),
-    job: (id) => getJSON(`${API}/run/${id}/job.json`),
     status: () => getJSON(`${API}/status`),
     clearCache: () => post(`${API}/cache/clear`),
     control: (id, body) => post(`${API}/run/${id}/control`, body),
     stopNow: () => fetch("/interrupt", { method: "POST" }).then((r) => { if (!r.ok) throw new Error("Comfy didn't take the stop"); }),
+    file,
     frame: (id, name, n) => `${API}/run/${id}/frame/${encodeURIComponent(name)}/${Math.max(0, n)}`,
     exportVideo: (id, body) => post(`${API}/run/${id}/export`, body),
     // how long the rest of a run will take, from the takes it has finished: seconds, or null when nothing says yet

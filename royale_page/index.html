@@ -295,6 +295,13 @@
   #info .join img { width:100%; aspect-ratio:16/9; object-fit:cover; background:var(--deep); border:1px solid var(--line); border-radius:3px; cursor:pointer; display:block; margin:0; }
   #info .join span { grid-column:1 / 3; font-size:11px; color:var(--dim); }
   #info details pre { margin-bottom:4px; }
+  #info .pics { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 5px; }
+  #info .pics figure { margin:0; width:calc(33.33% - 4px); min-width:0; }
+  #info .pics img { width:100%; aspect-ratio:1; object-fit:contain; background:var(--deep); border:1px solid var(--line); border-radius:3px; cursor:zoom-in; display:block; margin:0; }
+  #info .pics figcaption { font-size:11px; text-align:center; padding-top:2px; } #info .pics figcaption span { display:block; color:var(--dim); }
+  #modal .box.pic { width:auto; max-width:94vw; max-height:90vh; margin-top:5vh; padding:8px; } #modal .box.pic img { display:block; max-width:100%; max-height:calc(90vh - 50px); margin:0 auto; }
+  #modal .box.pic div { text-align:center; color:var(--dim); font-size:12px; padding-top:6px; }
+  .gpmore { margin-top:10px; }
   .qrow { display:flex; align-items:center; gap:8px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; margin-top:4px; background:var(--bg); cursor:grab; font-size:12.5px; }
   .qrow.over { border-color:var(--accent); } .qrow .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .qrow button { padding:0 7px; font-size:11px; } .qload { font-size:11px; color:var(--accent); margin:6px 0 0 4px; }
@@ -338,7 +345,7 @@
   #toast { position:fixed; right:18px; bottom:44px; display:flex; flex-direction:column; gap:6px; z-index:60; align-items:flex-end; }
   #toast div { background:#24272e; border:1px solid var(--line); border-radius:7px; padding:7px 12px; font-size:13px; max-width:440px; display:flex; gap:10px; align-items:center; }
   #toast div button { padding:1px 8px; font-size:12px; }
-  #modal { position:fixed; inset:0; background:#0009; display:none; align-items:flex-start; justify-content:center; z-index:70; }
+  #modal { position:fixed; inset:0; background:#0009; display:none; align-items:flex-start; justify-content:center; z-index:85; }
   #modal.on { display:flex; }
   #modal .box { margin-top:10vh; width:min(720px, 92vw); max-height:75vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:14px 16px; }
   #modal h2 { font-size:15px; margin:0 0 4px; font-weight:600; }
@@ -442,6 +449,7 @@
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const PRIVATE_WHY = "This run's words aren't kept, so it can't be upscaled or re-run from here.";
+const NOOPEN_WHY = "This run saved neither its workflow nor its job, so there is nothing to open.";
 const MAXLIVE = 100000;   // no cap: every take on screen plays
 
 let man = null, runId = null, query = "", renaming = false, view = "grid";
@@ -493,6 +501,9 @@ function vote(key) { return RY.votes(runId)[key] || { up: {}, score: null, note:
 function scoreColour(s) { return `hsl(${Math.round(s * 21)} 62% 44%)`; }
 function isPrivate() { return man && !man.words; }
 function noJobWhy() { return isPrivate() ? PRIVATE_WHY : man && !man.has_job ? "This run has no saved job, so nothing can be started from it." : ""; }
+function noOpenWhy() { return man && (man.canvas || man.has_job) ? "" : NOOPEN_WHY; }
+// Comfy's own page, in a new browser tab, with this run (or one take of it) as a new unsaved workflow
+function openInComfy(arm, take) { window.open(`/?h3royale_open=${runId}` + (arm == null ? "" : `&arm=${arm}&take=${take}`), "_blank"); }
 const pstate = (p) => p.hi ? (p.hi === "done" ? "done" : p.lo === "done" ? "rendering" : p.lo) : p.lo;
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const narrow = () => matchMedia("(max-width: 760px)").matches;
@@ -509,7 +520,7 @@ function toast(msg, action) {
   if (action) { const b = document.createElement("button"); b.textContent = action.label; b.onclick = () => { action.fn(); d.remove(); }; d.appendChild(b); }
   $("#toast").appendChild(d); setTimeout(() => d.remove(), action ? 9000 : 3600);
 }
-function modal(html) { $("#modal .box").innerHTML = html; $("#modal").classList.add("on"); }
+function modal(html, cls) { $("#modal .box").className = "box" + (cls ? " " + cls : ""); $("#modal .box").onclick = null; $("#modal .box").innerHTML = html; $("#modal").classList.add("on"); }
 function closeModal() { $("#modal").classList.remove("on"); }
 $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") closeModal(); });
 
@@ -517,7 +528,7 @@ $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") 
 function listRunHTML(r) {
   const title = RY.title(r), auto = !r.name;
   const status = r.status === "running" ? `<span class="stt running" title="${r.done} of ${r.takes} takes done">${r.done}/${r.takes} done</span>`
-    : r.status === "stopped" ? `<span class="stt failed">stopped at ${r.done}/${r.takes}</span>` : r.failed ? `<span class="stt failed">${r.failed} failed</span>` : r.status === "failed" ? `<span class="stt failed">failed</span>` : "done";
+    : r.status === "stopped" ? `<span class="stt failed">${r.paused ? "paused" : "stopped"} at ${r.done}/${r.takes}</span>` : r.failed ? `<span class="stt failed">${r.failed} failed</span>` : r.status === "failed" ? `<span class="stt failed">failed</span>` : "done";
   return `${r.still ? `<img src="${esc(r.still)}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="ph">${r.mode === "places only" ? "places" : "no still"}</div>`}
     <div class="rt"><div class="rn"><span class="nm${auto ? " auto" : ""}" title="${auto ? "No name yet, so its first words are shown. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span>
       <button class="pen" title="Rename">&#9998;</button>${fresh.has(r.id) ? `<span class="pill">NEW</span>` : ""}</div>
@@ -577,6 +588,8 @@ function renderHeader() {
   if (man.origin) {
     const o = RY.runs().find((x) => x.id === man.origin.run), from = o ? `<a data-open="${o.id}">${esc(RY.title(o))}</a>` : "a deleted run";
     origin = man.origin.what === "place" ? `&middot; <span title="This run was started from a place picked on the page">in a place from ${from}</span>`
+      : man.origin.what === "continue" ? `&middot; <span title="This run is the rest of a run that was stopped or paused">continues ${from}</span>`
+      : man.origin.what === "places" ? `&middot; <span title="Four more places, asked for on the page">more places after ${from}</span>`
       : `&middot; <span title="This run started from one take of another run">${esc(man.origin.what)} of ${from} arm ${man.origin.arm}</span>`;
   }
   const priv = isPrivate(), places = man.mode === "places only", running = man.status === "running";
@@ -584,13 +597,13 @@ function renderHeader() {
     <span class="ttl${auto ? " auto" : ""}" title="${auto ? "No name yet; these are its first words. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span>
     <button class="pen" title="Rename this run">&#9998;</button>
     <span class="meta">${esc(RY.when(man.started))} &middot; ${places ? pl(man.places.length, "place") : `${pl(man.arms.length, "arm")} x ${pl(nSeeds, "seed")}`}${man.mode !== "run" ? " &middot; " + esc(man.mode) : ""} ${origin}</span>
-    ${running ? `<span class="chip running">running</span>` : man.status === "stopped" || man.status === "failed" ? `<span class="chip stopped" title="${esc(man.error || "")}">${man.status}</span>` : ""}${priv ? `<span class="chip private" title="The prompt and storyboard were not saved with this run">words not kept</span>` : ""}
+    ${running ? `<span class="chip running">running</span>` : man.status === "stopped" || man.status === "failed" ? `<span class="chip stopped" title="${esc(man.error || "")}">${man.paused ? "paused" : man.status}</span>` : ""}${priv ? `<span class="chip private" title="The prompt and storyboard were not saved with this run">words not kept</span>` : ""}
     <span class="grow"></span>
     <span title="${places ? "This run made places only; there are no takes to compare" : "Open the picked takes full window (Enter)"}"><button id="gocmp" ${places ? "disabled" : ""}>Compare (Enter)</button></span>
     <button id="infotog" class="${$("#info").classList.contains("on") ? "on" : ""}" title="Settings and prompt for the picked takes (i)">Settings and prompt</button>
     <button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy ratings</button>
     <span title="${places ? "This run made places only; there are no takes to export" : "One video of several takes side by side on one playhead, each under its settings, for posting"}"><button id="exportbtn" ${places ? "disabled" : ""}>Export</button></span>
-    <span title="${!man.has_job ? "This run has no saved job to load" : priv ? "Put this run's whole setup (model, LoRAs, arms, sizes) back into a Royale workflow. Its words aren't kept, so the prompt and storyboard come back empty" : "Put this run's whole setup (model, LoRAs, arms, sizes, prompt, storyboard) back into a Royale workflow"}"><button id="towf" ${man.has_job ? "" : "disabled"}>Load into workflow</button></span>
+    <span title="${noOpenWhy() || "Open this run's workflow in Comfy, in a new browser tab, as a new unsaved workflow. Nothing is saved or queued, and none of your saved workflows is touched" + (priv ? ". Its words aren't kept, so the prompt and storyboard come empty" : "")}"><button id="towf" ${noOpenWhy() ? "disabled" : ""}>Load into workflow</button></span>
     <span title="${running ? "This run is still rendering. Stop it first." : "Delete this run and its takes"}"><button id="delrun" ${running ? "disabled" : ""}>Delete run</button></span>`;
   $("#top .ttl").addEventListener("dblclick", startHeaderRename);
   $("#top .pen").addEventListener("click", startHeaderRename);
@@ -599,7 +612,7 @@ function renderHeader() {
   $("#infotog").addEventListener("click", toggleInfo);
   $("#copyrat").addEventListener("click", copyRatings);
   $("#exportbtn").addEventListener("click", exportModal);
-  $("#towf").addEventListener("click", loadIntoWorkflow);
+  $("#towf").addEventListener("click", () => openInComfy());
   $("#delrun").addEventListener("click", async () => {
     if (!confirm(`Delete "${title}" (${RY.when(man.started)})? Its takes go with it.`)) return;
     const gone = removing = runId;
@@ -621,29 +634,37 @@ function startHeaderRename() {
   inp.addEventListener("blur", () => finish(true));
 }
 function renderProgress() {
-  const on = man && man.status === "running";
-  $("#runprog").classList.toggle("on", !!on); $("#cprog").classList.toggle("on", !!on);
-  if (!on) { $("#rctl")._h = ""; $("#rctl").innerHTML = ""; return; }
-  const c = man.control || {};
-  const ctl = `<button id="rpause" class="${c.pause ? "on" : ""}" title="${c.pause ? "Go on from where it stopped" : "Finish the piece that is rendering, then hold. Nothing is lost; Resume goes on from there."}">${c.pause ? "Resume" : "Pause"}</button>
-    <button id="rstopafter" class="${c.stop_after ? "on" : ""}" title="${c.stop_after ? "Click to let the run go on after all" : "End the run when the take that is rendering is finished"}">${c.stop_after ? "Stopping after this take (undo)" : "Stop after this take"}</button>
+  const on = man && man.status === "running", halted = man && man.status === "stopped";
+  $("#runprog").classList.toggle("on", !!(on || halted)); $("#cprog").classList.toggle("on", !!on);
+  if (!on && !halted) { $("#rctl")._h = ""; $("#rctl").innerHTML = ""; return; }
+  const c = man.control || {}, why = halted ? noJobWhy() : "";
+  const ctl = on ? `<button id="rstopafter" class="${c.stop_after ? "on" : ""}" title="${c.stop_after ? "Click to let the run go on after all" : "Finish the take that is rendering, then stop and free Comfy. Continue picks the run up again whenever you like."}">${c.stop_after ? "Pausing after this take (undo)" : "Pause run"}</button>
     <button id="rstop" title="Stop the run now. The take that is rendering is lost; its finished pieces stay in the cache.">Stop now</button>
-    <button id="rorder" title="What renders next, and in what order">Render order</button>`;
+    <button id="rorder" title="What renders next, and in what order">Render order</button>`
+    : `<span title="${esc(why) || "Queue the rest of this run: a new run with the same name. What already finished comes back from the cache, so only the rest renders."}"><button id="rcont" ${why ? "disabled" : ""}>Continue</button></span>`;
   if ($("#rctl")._h !== ctl) {
     $("#rctl")._h = ctl; $("#rctl").innerHTML = ctl;
     const set = (body) => { const id = runId; RY.control(id, body).then((got) => { if (id === runId) { man.control = got; renderProgress(); if ($("#qlist")) drawQueue(); } }, (err) => toast(`That didn't reach the run: ${esc(err.message)}`)); };
-    $("#rpause").onclick = () => set({ pause: !(man.control || {}).pause });
-    $("#rstopafter").onclick = () => set({ stop_after: !(man.control || {}).stop_after });
-    $("#rstop").onclick = () => { if (confirm("Stop the run now? The take that is rendering is lost; its finished pieces stay in the cache.")) RY.stopNow().catch(() => toast("Comfy didn't take the stop.")); };
-    $("#rorder").onclick = orderModal;
+    if (on) {
+      $("#rstopafter").onclick = () => set({ stop_after: !(man.control || {}).stop_after });
+      $("#rstop").onclick = () => { if (confirm("Stop the run now? The take that is rendering is lost; its finished pieces stay in the cache.")) RY.stopNow().catch(() => toast("Comfy didn't take the stop.")); };
+      $("#rorder").onclick = orderModal;
+    } else $("#rcont").onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { await RY.queue(runId, { what: "continue" }); toast("The rest is in Comfy's queue, as a new run with the same name. It shows up in the run list by itself."); }
+      catch (err) { toast(`Not queued: ${esc(err.message)}`); }
+      b.disabled = false;
+    };
   }
   const all = man.arms.flatMap((a) => a.takes), n = all.length;
   const d = all.filter((t) => t.status === "done").length, r = all.filter((t) => t.status === "rendering").length, f = all.filter((t) => t.status === "failed").length, left = RY.left(man);
-  if (!n) { $("#runprog .track").innerHTML = ""; $("#cprog").innerHTML = ""; $("#runprog span").textContent = man.places.length ? `${pl(man.places.length, "place")} drawn so far` : "drawing the places"; return; }
+  const word = man.paused ? "Paused" : "Stopped";
+  if (!n) { $("#runprog .track").innerHTML = ""; $("#cprog").innerHTML = ""; $("#runprog span").textContent = halted ? `${word} with ${pl(man.places.length, "place")} drawn` : man.places.length ? `${pl(man.places.length, "place")} drawn so far` : "drawing the places"; return; }
   const bars = `<i style="width:${d / n * 100}%"></i><i class="r" style="width:${r / n * 100}%"></i><i class="f" style="width:${f / n * 100}%"></i>`;
   $("#runprog .track").innerHTML = bars; $("#cprog").innerHTML = bars;
   $("#cprog").title = `${d} of ${n} takes done`;
-  $("#runprog span").textContent = (man.paused ? "PAUSED - " : c.pause ? "pausing when this piece is done - " : "") + `${d} of ${n} takes done${r ? ", 1 rendering" : ""}${f ? `, ${f} failed` : ""}${left == null ? "" : ` - about ${RY.fmt(left)} left`}`;
+  $("#runprog span").textContent = halted ? `${word} at ${d} of ${n} takes${f ? `, ${f} failed` : ""}`
+    : (c.stop_after ? "pausing when this take is done - " : "") + `${d} of ${n} takes done${r ? ", 1 rendering" : ""}${f ? `, ${f} failed` : ""}${left == null ? "" : ` - about ${RY.fmt(left)} left`}`;
 }
 
 // ------------------------------------------------------------ open a run
@@ -842,7 +863,8 @@ function renderGrid() {
   if (placesOnly) {
     const why = noJobWhy();
     P.innerHTML = `<div class="dim sm" style="margin-bottom:6px">This run only made places: empty rooms for a scene to happen in. Pick the one the scene should be built in, and the run starts in it.${man.places.length ? "" : " None is drawn yet."}</div><div class="gplaces" style="width:min(100%, ${Math.round(($("#gwrap").clientHeight - 260) * 16 / 9)}px)">${man.places.map((p, i) => `<figure class="${p.used ? "used" : ""}"><img src="${esc(p.src)}" data-pi="${i}" alt="place ${i + 1}" title="${why ? esc(why) : "Click to start the run in this place"}">
-      <figcaption><b style="color:var(--text)">place ${i + 1}</b> seed ${p.seed} &middot; made in ${RY.fmt(p.seconds)}<button data-pi="${i}" ${why ? `disabled title="${esc(why)}"` : ""}>${p.used ? "Started in this place" : "Use this place"}</button></figcaption></figure>`).join("")}</div>`;
+      <figcaption><b style="color:var(--text)">place ${i + 1}</b> seed ${p.seed} &middot; made in ${RY.fmt(p.seconds)}<button data-pi="${i}" ${why ? `disabled title="${esc(why)}"` : ""}>${p.used ? "Started in this place" : "Use this place"}</button></figcaption></figure>`).join("")}</div>
+      <div class="gpmore"><span title="${esc(why) || "Draw four more candidates on the next four seeds. They come as a new places run in the run list; these four stay here."}"><button id="fourmore" ${why ? "disabled" : ""}>Four more</button></span></div>`;
   } else P.innerHTML = "";
   const cw = cellSize();
   document.documentElement.style.setProperty("--cw", cw + "px");
@@ -913,7 +935,14 @@ function swapAxes() { setAxes({ across: axes.down, down: axes.across }); }
 $("#axA").onchange = (e) => { const v = e.target.value; setAxes(v === axes.down ? { across: v, down: axes.across } : { across: v, down: axes.down }); };
 $("#axD").onchange = (e) => { const v = e.target.value; setAxes(v === axes.across ? { across: axes.down, down: v } : { across: axes.across, down: v }); };
 $("#axswap").onclick = swapAxes;
-$("#gplaces").addEventListener("click", (e) => { const i = e.target.dataset && e.target.dataset.pi; if (i != null) usePlace(+i); });
+$("#gplaces").addEventListener("click", (e) => { if (e.target.id === "fourmore") return fourMore(e.target); const i = e.target.dataset && e.target.dataset.pi; if (i != null) usePlace(+i); });
+async function fourMore(b) {
+  if (noJobWhy()) return;
+  b.disabled = true;
+  try { await RY.queue(runId, { what: "places" }); toast("Four more places are in Comfy's queue. They show up in the run list by themselves."); }
+  catch (err) { toast(`Not queued: ${esc(err.message)}`); }
+  b.disabled = false;
+}
 async function usePlace(i) {
   const p = man.places[i], id = runId; if (!p || noJobWhy()) return;
   if (!confirm(`Start the run in place ${i + 1}? It goes into Comfy's queue now, with every arm and seed of this run's setup.`)) return;
@@ -933,7 +962,16 @@ $("#grid").addEventListener("click", (e) => {
   if (e.target.closest("input")) return;
   if (e.detail === 2) return;
   pick(k, e.shiftKey);
+  if (byTouch) {      // a finger has no hover: the tap opens what hovering opens, the rating card and the moving preview
+    setHover(k);
+    const x = getTake(k); if (x && x.t.status === "done") { clearTimeout(card.showT); clearTimeout(card.hideT); showCard(k); }
+  }
 });
+let byTouch = false;
+document.addEventListener("pointerdown", (e) => {
+  byTouch = e.pointerType === "touch";
+  if (byTouch && hoverKey && !e.target.closest("#grid .cell, #hcard")) setHover(null);
+}, true);
 $("#grid").addEventListener("dblclick", (e) => {
   const c = e.target.closest(".cell"); if (!c || e.target.closest("button, input")) return;
   st.A = c.dataset.key; st.B = null; enterCompare();
@@ -1213,18 +1251,18 @@ function renderCompare() {
 function where(k) { if (!k) return "end of the run"; return nameOf(getTake(k), "short"); }
 function vertWords(dir) { if (!layout) return ""; if (layout.general) return `${dir < 0 ? "previous" : "next"} ${axisName(axes.down)}`; if (layout.wrapped) return blind ? (dir < 0 ? "the row above" : "the row below") : dir < 0 ? "the row of arms above" : "the row of arms below"; return flipped ? (dir < 0 ? "previous arm, same seed" : "next arm, same seed") : (dir < 0 ? "previous seed, same arm" : "next seed, same arm"); }
 function capHTML(s, x) {
-  const two = st.A && st.B, moves = unlocked() === s, t = x.t, priv = noJobWhy();
+  const two = st.A && st.B, moves = unlocked() === s, t = x.t, priv = noJobWhy(), noOpen = noOpenWhy();
   const dis = priv ? `disabled title="${esc(priv)}"` : "", upDis = priv ? dis : x.arm.settings.upscale ? `disabled title="This take was already rendered with the upscale pass"` : "";
   const nav = !two ? "" : moves ? `<span class="role mv" title="prev / next under the picture step this side (left / right arrows)">moves</span>` : `<span class="role" title="This side stays put while the other one steps (L swaps)">stays</span>`;
   return `<span class="tag">${s}</span>
     ${blind ? `<span class="lbl"><b>${nameOf(x)}</b></span>` : `<span class="lbl" title="arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})"><b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; <span class="dim">seed ${x.r + 1} (${t.seed})</span></span>`}
     ${nav}<span class="sp"></span>
     ${two && st.mode === "side" ? `<span class="ear">${st.heard === s ? "heard" : "click picture to hear"}</span>` : ""}
-    <span class="dots"><button class="mbtn" title="Download, copy path, upscale, royale from this take">...</button>
+    <span class="dots"><button class="mbtn" title="Download, copy path, upscale, open this take in Comfy as a new baseline">...</button>
       <span class="menu">${t.status === "done" ? `<a href="${esc(t.video)}?dl=1" download="royale_${runId}_${esc(t.file)}">Download</a>
         <button data-a="path">Copy path</button>
         <button data-a="up" ${upDis}>Upscale</button>
-        <button data-a="royale" ${dis}>Royale from this take</button>${priv ? `<span class="why">${esc(priv)}</span>` : ""}` : `<span class="why">Nothing to download yet: this take is ${t.status}.</span>`}
+        <button data-a="royale" ${noOpen ? `disabled title="${esc(noOpen)}"` : `title="Open Comfy in a new browser tab with this take as the baseline of a new unsaved workflow: its settings and seed, no arms yet. Nothing is queued."`}>Royale from this take</button>${priv ? `<span class="why">${esc(priv)}</span>` : ""}${noOpen && noOpen !== priv ? `<span class="why">${esc(noOpen)}</span>` : ""}` : `<span class="why">Nothing to download yet: this take is ${t.status}.</span>`}
         <button data-a="drop">Take off the screen</button></span></span>`;
 }
 function renderCap(s) {
@@ -1241,7 +1279,7 @@ function renderCap(s) {
       else copyText(`h3_royale/${runId}/${x.t.file}`, `Comfy didn't say where the runs are saved, so this is the path inside its output folder: h3_royale/${runId}/${x.t.file}`);
     }
     if (a.dataset.a === "up") RY.queue(runId, { arm: x.arm.n, take: x.r, what: "upscale" }).then(() => toast(`The upscale of arm ${x.arm.n}, seed ${x.r + 1} is in Comfy's queue. It shows up in the run list by itself.`), (err) => toast(`Not queued: ${esc(err.message)}`));
-    if (a.dataset.a === "royale") royaleFrom(x);
+    if (a.dataset.a === "royale") openInComfy(x.arm.n, x.r);
     if (a.dataset.a === "drop") { if (s === "A") { st.A = st.B; st.B = null; } else st.B = null; st.show = "A"; if (!st.A) leaveCompare(); else picksChanged(); }
   };
 }
@@ -1448,10 +1486,11 @@ function renderInfo() {
     ${usedPlace ? `<h3>Place</h3><img class="place" src="${esc(usedPlace.src)}" alt="the place this run happens in" title="The place every take of this run happens in (seed ${usedPlace.seed})">` : ""}
     ${man.lock_previews.length ? `<h3>Structure lock</h3>${man.lock_previews.map((u) => `<video src="${esc(u)}" controls muted loop playsinline preload="metadata" title="The tracked person in red beside the drawing H3 is steered by"></video>`).join("")}` : ""}
     <h3>Run note</h3><input class="runnote" type="text" value="${esc(man.notes)}" placeholder="a line about the whole run (the search finds it)">
-    ${man.origin ? `<h3>Came from</h3><div class="ln">${esc(man.origin.what)} of arm ${man.origin.arm} (${esc(man.origin.label)}), seed ${man.origin.seed}</div>` : ""}
+    ${man.origin ? `<h3>Came from</h3><div class="ln">${man.origin.what === "continue" ? "the rest of a run that was stopped or paused" : ["place", "places"].includes(man.origin.what) ? esc(man.origin.label) : `${esc(man.origin.what)} of arm ${man.origin.arm} (${esc(man.origin.label)}), seed ${man.origin.seed}`}</div>` : ""}
     <h3>Every arm</h3>${man.arms.length > 12 ? `<div class="ln same">${man.arms.length} arms; the grid's column heads and cell labels name each one.</div>` : man.arms.map((a) => `<div class="ln${a.n === 0 ? " same" : ""}">${a.n}: ${esc(armName(a))}</div>`).join("")}`;
   $("#infox").onclick = toggleInfo;
   for (const d of I.querySelectorAll("details[data-pi]")) d.ontoggle = () => { if (d.open) openPiece = +d.dataset.pi; else if (openPiece === +d.dataset.pi) openPiece = null; };
+  for (const im of I.querySelectorAll("img[data-big]")) im.onclick = () => { modal(`<img src="${esc(im.dataset.big)}" alt=""><div>${esc(im.dataset.cap)}</div>`, "pic"); $("#modal .box").onclick = closeModal; };
   for (const im of I.querySelectorAll("img[data-seek]")) im.onclick = () => { const q = pieceInfo(); if (q) { setPlaying(false); seekT((+im.dataset.seek + 0.5) / q.total * dur()); } };
   const rn = I.querySelector(".runnote"), rid = runId;
   const saveRunNote = () => { const v = rn.value.trim(); if (rid !== runId || v === man.notes) return; RY.note(rid, v).catch(() => toast("The run note couldn't be saved.")); };
@@ -1463,11 +1502,26 @@ function piecesHTML(x) {
   const t = x.t, P = t.pieces || [];
   if (t.status !== "done" || (P.length < 2 && !P.some((p) => p.sent))) return "";
   const joins = P.map((p, i) => i > 0 && p.kind === "shot" ? `<div class="join"><img loading="lazy" data-seek="${p.start - 1}" src="${RY.frame(runId, t.file, p.start - 1)}" alt="" title="The last frame of ${esc(P[i - 1].name)} (frame ${p.start}). Click to go there."><img loading="lazy" data-seek="${p.start}" src="${RY.frame(runId, t.file, p.start)}" alt="" title="The first shown frame of ${esc(p.name)} (frame ${p.start + 1}). Click to go there."><span>${esc(P[i - 1].name)} | ${esc(p.name)}</span></div>` : "").join("");
+  // the copies of the pictures the run was handed, lowest socket first: a piece's n-th picture is one of these
+  const pics = man.pictures || [], placeAt = {};
+  if (man.place && man.place.slot) placeAt[man.place.slot] = (man.more_places || []).length ? "place 1" : "place";
+  for (const q of man.more_places || []) placeAt[q.slot] = `place ${q.n}`;
   const one = (p, i) => {
-    const s = p.sent, got = [], locked = [];
+    const s = p.sent, got = [], locked = [], figs = [];
     if (s) {
-      got.push(s.pictures && s.pictures.length ? s.pictures.map((n) => `<Picture ${n}>`).join(", ") : "no pictures");
-      if (s.still) got.push("the still of shot 1 as its last picture");
+      const mine = s.pictures || [];
+      if (pics.length) {      // each picture this piece got, under the tag its words call it by
+        mine.forEach((n, k) => {
+          const pc = pics[n - 1]; if (!pc) return;
+          const from = placeAt[pc.slot] || `socket ${pc.slot}`, cap = `Picture ${k + 1} of ${p.name}: ${placeAt[pc.slot] ? "the " + from + " H3 drew" : "from picture " + from}`;
+          figs.push(`<figure><img loading="lazy" src="${esc(RY.file(runId, pc.file))}" data-big="${esc(RY.file(runId, pc.file))}" data-cap="${esc(cap)}" alt="" title="${esc(cap)}. Click to see it large."><figcaption>Picture ${k + 1}<span>${esc(from)}</span></figcaption></figure>`);
+        });
+        if (s.still) { const u = RY.frame(runId, t.file, Math.floor(P[0].frames / 2)), cap = `Picture ${mine.length + 1} of ${p.name}: the still, the middle frame of shot 1 (shown here as this take's finished frame)`; figs.push(`<figure><img loading="lazy" src="${u}" data-big="${u}" data-cap="${esc(cap)}" alt="" title="${esc(cap)}. Click to see it large."><figcaption>Picture ${mine.length + 1}<span>still of shot 1</span></figcaption></figure>`); }
+      }
+      if (!figs.length) {
+        got.push(mine.length ? mine.map((n, k) => `<Picture ${k + 1}>`).join(", ") : "no pictures");
+        if (s.still) got.push("the still of shot 1 as its last picture");
+      }
       if (s.video) got.push("the reference video");
       if (s.sounds) got.push(pl(s.sounds, "sound"));
       got.push(`rendered as ${s.rendered} frames${s.runup ? ` (${s.runup} of them a run-up that isn't shown)` : ""}`);
@@ -1475,7 +1529,7 @@ function piecesHTML(x) {
     for (const g of p.pins || []) locked.push(`frame ${g.frame + 1}: ${g.picture != null ? `<Picture ${g.picture + 1}>` : g.source ? `${g.source[1]} frames of the source video from its frame ${g.source[0] + 1}` : `the sound ${g.sound}`}`);
     if (p.kind === "bridge" && p.hold) locked.push(`${p.hold} frames held from the shot before and from the shot after`);
     return `<details data-pi="${i}"${openPiece === i ? " open" : ""}><summary>${esc(p.name)} &middot; ${p.frames} frames</summary>
-      ${s ? `<pre>${esc(s.words)}</pre><div class="ln">handed: ${esc(got.join("; "))}</div>` : `<div class="ln same">${man.words ? "What this piece was sent wasn't written down for this run." : "words not kept"}</div>`}
+      ${s ? `<pre>${esc(s.words)}</pre>` + (figs.length ? `<div class="ln">handed:</div><div class="pics">${figs.join("")}</div><div class="ln">${esc(got.join("; "))}</div>` : `<div class="ln">handed: ${esc(got.join("; "))}</div>`) : `<div class="ln same">${man.words ? "What this piece was sent wasn't written down for this run." : "words not kept"}</div>`}
       <div class="ln">locked into it: ${locked.length ? esc(locked.join("; ")) : "nothing"}</div></details>`;
   };
   return `<h3>Pieces</h3>${joins ? `<div class="joins">${joins}</div>` : ""}${P.map(one).join("")}`;
@@ -1644,79 +1698,6 @@ function copyRatings() {
   const r = RY.runs().find((x) => x.id === runId);
   copyText(`${RY.title(r)} (${RY.when(man.started)})\nthumbs: ${names.join(", ")}${scoreOn() ? "; score 0-10 on" : ""}\n` + out.join("\n"), `Copied ${pl(out.length, "rated take")}.`);
 }
-function royaleFrom(x) {
-  modal(`<h2>Royale from this take</h2><div class="src">arm ${x.arm.n} (${esc(armName(x.arm))}), seed ${x.r + 1} of &ldquo;${esc(RY.title(RY.runs().find((r) => r.id === runId)))}&rdquo; becomes arm 0 of the new run, straight from the cache.</div>
-    <textarea id="rfarms" placeholder="one arm per line, only what differs from this take, for example&#10;hold = 22&#10;lora 2 strength = 0.4 | 0.6&#10;upscale = on"></textarea>
-    <div class="row"><button id="rfplan">Plan</button><button id="rfrun">Run</button><button id="rfx">Cancel</button><span class="hint">Plan lists the arms and the time without rendering.</span></div><pre id="rfout" style="display:none"></pre>`);
-  const id = runId, say = (t) => { $("#rfout").style.display = ""; $("#rfout").textContent = t; };
-  const go = async (mode) => {
-    const arms = $("#rfarms").value.trim(); if (!arms) { say("No arms yet: write one change per line."); return; }
-    $("#rfplan").disabled = $("#rfrun").disabled = true;
-    try {
-      const a = await RY.queue(id, { arm: x.arm.n, take: x.r, what: "royale", arms, mode });
-      if (mode === "run") { closeModal(); toast("The new royale is in Comfy's queue. It shows up in the run list by itself."); return; }
-      say("Asking the node for its plan ...");
-      say(await planText(a));
-    } catch (err) { if ($("#rfout")) say(err.message); }
-    finally { if ($("#rfplan")) $("#rfplan").disabled = $("#rfrun").disabled = false; }
-  };
-  $("#rfplan").onclick = () => go("plan");
-  $("#rfrun").onclick = () => go("run");
-  $("#rfx").onclick = closeModal;
-  setTimeout(() => $("#rfarms").focus(), 0);
-}
-
-// the plan a queued "plan only" job printed: read from Comfy's history once the job has run
-async function planText(a) {
-  for (let i = 0; i < 90; i++) {
-    const h = await fetch(`/history/${a.prompt_id}`).then((r) => r.json()).catch(() => ({})), e = h[a.prompt_id];
-    if (e) {
-      const o = (e.outputs || {})[a.node_id];
-      if (o && o.text) return o.text.join("\n");
-      const s = e.status || {};
-      if (s.status_str === "error") { const m = (s.messages || []).find((x) => x[0] === "execution_error"); throw new Error("The plan failed: " + (m ? m[1].exception_message : "see Comfy's log")); }
-      if (s.completed) return "(the node gave no plan)";
-    }
-    await sleep(1000);
-  }
-  throw new Error("No plan yet: it is waiting in Comfy's queue behind something else. It will still run there.");
-}
-
-// ------------------------------------------------------------ load into workflow
-// The run's setup goes into the H3 Royale node (and its words into the H3 Royale Words node) of a saved workflow.
-// The workflow as it was is kept as a copy first.
-async function loadIntoWorkflow() {
-  const id = runId, words = man.words ? { prompt: man.prompt, storyboard: man.storyboard } : { prompt: "", storyboard: "" };
-  let names = [];
-  try { names = (await fetch("/userdata?dir=workflows").then((r) => r.json())).filter((n) => /\.json$/.test(n) && !/\.before_load\.json$/.test(n)).map((n) => n.replace(/\.json$/, "")); } catch (err) {}
-  if (!names.length) { toast("Comfy has no saved workflow to load this run into. Save the Royale workflow in Comfy first."); return; }
-  const last = RY.pref("workflow"), pick = names.includes(last) ? last : names.find((n) => /royale/i.test(n)) || names[0];
-  modal(`<h2>Load into workflow</h2><div class="src">This run's whole setup${man.words ? ", its prompt and its storyboard go" : " goes"} into the H3 Royale node of the workflow you pick. The workflow as it is now is kept as a copy named &ldquo;(its name).before_load&rdquo;.</div>
-    <div class="row"><select id="wfname">${names.map((n) => `<option${n === pick ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><button id="wfgo">Load</button><button id="wfx">Cancel</button></div><pre id="wfout" style="display:none"></pre>`);
-  $("#wfx").onclick = closeModal;
-  $("#wfgo").onclick = async () => {
-    const name = $("#wfname").value, url = (n) => `/userdata/${encodeURIComponent("workflows/" + n + ".json")}`, say = (t) => { $("#wfout").style.display = ""; $("#wfout").textContent = t; };
-    $("#wfgo").disabled = true;
-    try {
-      const job = await RY.job(id), set = ((job.prompt || {})[job.node_id] || {}).inputs && job.prompt[job.node_id].inputs.settings;
-      if (!set) throw new Error("This run's saved job has no settings in it.");
-      const r = await fetch(url(name), { cache: "no-store" }); if (!r.ok) throw new Error("That workflow couldn't be read.");
-      const text = await r.text(), wf = JSON.parse(text);
-      const node = (wf.nodes || []).find((n) => n.type === "H3RollingRoyale");
-      if (!node) throw new Error(`"${name}" has no H3 Royale node in it.`);
-      const was = (node.widgets_values || [])[0] || {};
-      node.widgets_values = [Object.assign({}, Object.fromEntries(Object.entries(was).filter(([k]) => k[0] === "_")), typeof set === "string" ? JSON.parse(set) : set)];
-      const wn = (wf.nodes || []).find((n) => n.type === "H3RoyaleWords");
-      if (wn) wn.widgets_values = [Object.assign({}, (wn.widgets_values || [])[0], words)];
-      const save = (n, body) => fetch(url(n) + "?overwrite=true", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then((q) => { if (!q.ok) throw new Error("Comfy didn't save the workflow."); });
-      await save(name + ".before_load", text);
-      await save(name, JSON.stringify(wf));
-      RY.pref("workflow", name); closeModal();
-      toast(`Loaded into &ldquo;${esc(name)}&rdquo;. Open it again in Comfy to see it${wn ? "" : "; it has no H3 Royale Words node, so the prompt and storyboard were not put in"}.`);
-    } catch (err) { say(err.message); $("#wfgo").disabled = false; }
-  };
-}
-
 // ------------------------------------------------------------ the foot: what is kept, the cache
 async function renderFoot() {
   let s; try { s = await RY.status(); } catch (err) { return; }

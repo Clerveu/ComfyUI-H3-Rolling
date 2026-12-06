@@ -1,10 +1,11 @@
-"""Start a new Royale run from a take of an old one (the results page's "Upscale" and "Royale from this").
+"""Start a new Royale run from an old one (the results page's "Upscale", "Use this place", "Continue" and
+"Four more"), and hand a take to the node's page as a new baseline ("Royale from this take": open_take).
 
 Every run saves the Comfy job it was started with as job.json in its folder: the whole graph, so the pictures,
 text encoder and VAEs that were wired into the node come along. build_job() takes that saved job and one take
 of the run, and returns the same job with the Royale node's own settings replaced by that take's settings, so
 that take becomes arm 0 (the baseline) of the new run. Its pieces are in the piece cache, so the baseline costs
-almost nothing and only the new arms render.
+almost nothing and only the upscale renders.
 
 No Comfy imports here, so it can be tested on its own.
 """
@@ -29,51 +30,62 @@ def fill_slots(text, values):
     return SLOT.sub(sub, text or "")
 
 
-def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
-    """-> (graph, extra_pnginfo). what: 'upscale' or 'royale'. Raises ValueError with words for the page."""
+def _graph(job, manifest):
+    """The saved job's graph, a copy, and its Royale node's id. Raises ValueError with words for the page."""
     graph = copy.deepcopy(job["prompt"])
     nid = str(job["node_id"])
     if nid not in graph or graph[nid].get("class_type") != "H3RollingRoyale":
         raise ValueError("the saved job has no Royale node in it")
+    if job.get("v") != 2:
+        raise ValueError("this run was saved by an older build of the node, and its job can't be started again from here")
+    if job.get("words") is False or manifest.get("privacy") == "no words":
+        raise ValueError("this run's words weren't kept (keep_words is off in h3_royale.json), so there is no prompt "
+                         "to render again")
+    return graph, nid
+
+
+def _settings(graph, nid):
+    st = graph[nid]["inputs"].get("settings") or {}
+    return dict(json.loads(st) if isinstance(st, str) else st)
+
+
+def _base(job, manifest):
+    """What a run started from a take was handed beside its job (an exact size, RefMod weights), to hand over
+    again. Raises ValueError when the run had one and its job doesn't say what it was."""
+    if "base" in job:
+        return job["base"] or {}
+    if (manifest.get("origin") or {}).get("what") in ("upscale", "royale"):
+        raise ValueError("this run was started from a take by an earlier build, which didn't save all of what it was "
+                         "started with. Start it from that take again instead.")
+    return {}
+
+
+def build_job(job, manifest, arm_n, take_i):
+    """-> (graph, extra_pnginfo): a two-row run, the take and the take with the upscale pass. Raises ValueError
+    with words for the page."""
+    graph, nid = _graph(job, manifest)
     arm = next((a for a in manifest["arms"] if a["n"] == arm_n), None)
     if arm is None or not 0 <= take_i < len(arm["takes"]):
         raise ValueError("no such take in this run")
     take, S = arm["takes"][take_i], arm["settings"]
     if take.get("status") != "done":
         raise ValueError("that take isn't finished")
-    if what == "upscale":
-        if S.get("upscale"):
-            raise ValueError("that take was already rendered with the upscale pass")
-        arms_text = "upscale = on"
-    elif what == "royale":
-        arms_text = (arms_text or "").strip()
-        if not arms_text:
-            raise ValueError("the arms box is empty: say what the new arms change")
-    else:
-        raise ValueError(f"don't know how to start '{what}'")
-
-    if job.get("v") != 2:
-        raise ValueError("this run was saved by an older build of the node, and its job can't be started again from here")
-    if job.get("words") is False or manifest.get("privacy") == "no words":
-        raise ValueError("this run's words weren't kept (keep_words is off in h3_royale.json), so there is no prompt "
-                         "to render again")
+    if S.get("upscale"):
+        raise ValueError("that take was already rendered with the upscale pass")
     i = graph[nid]["inputs"]
-    st = i.get("settings") or {}
-    if isinstance(st, str):
-        st = json.loads(st)
-    st = dict(st)
+    st = _settings(graph, nid)
     st.update(royale_fields.settings_of(S, take["seed"]))
     # the slots are written into the words, so the take's own wording is the new baseline
     slots = S.get("slots") or {}
     i["prompt"] = fill_slots(manifest.get("prompt", ""), slots)
     i["storyboard"] = fill_slots(manifest.get("storyboard", ""), slots)
-    st["arms"], st["seeds_per_arm"] = arms_text, 1
+    st["arms"], st["seeds_per_arm"] = "upscale = on", 1
     # the place the old run was made in stays the place: its seed is pinned, since place_seed = -1 would follow
     # this take's own seed
     used = next((p for p in manifest.get("places") or [] if p.get("used")), None)
     if used:
         st["place_seed"] = int(used["seed"])
-    st["mode"] = "plan only" if mode == "plan" else "run"
+    st["mode"] = "run"
     if S.get("encoder"):  # the take's text encoder goes into the loader that is wired to the node
         try:
             graph[str(i["clip"][0])]["inputs"]["clip_name"] = S["encoder"]
@@ -92,7 +104,7 @@ def build_job(job, manifest, arm_n, take_i, what, arms_text="", mode="run"):
         st["megapixels"] = max(0.1, round(w * h / (1024 * 1024), 2))
     i["settings"] = st
     diff = arm.get("diff") or []
-    origin = {"run": manifest["id"], "arm": arm_n, "take": take_i, "seed": int(take["seed"]), "what": what,
+    origin = {"run": manifest["id"], "arm": arm_n, "take": take_i, "seed": int(take["seed"]), "what": "upscale",
               "label": "baseline" if arm_n == 0 else " | ".join(diff), "file": take.get("file")}
     return graph, {"h3royale_origin": origin, "h3royale_base": base}
 
@@ -142,33 +154,49 @@ def open_take(manifest, arm_n, take_i):
 def build_place_job(job, manifest, seed):
     """-> (graph, extra_pnginfo): the saved job of a places-only run, set to run for real in the place drawn on
     `seed` (it comes from the place cache). Raises ValueError with words for the page."""
-    graph = copy.deepcopy(job["prompt"])
-    nid = str(job["node_id"])
-    if nid not in graph or graph[nid].get("class_type") != "H3RollingRoyale":
-        raise ValueError("the saved job has no Royale node in it")
-    if job.get("v") != 2:
-        raise ValueError("this run was saved by an older build of the node, and its job can't be started again from here")
-    if job.get("words") is False or manifest.get("privacy") == "no words":
-        raise ValueError("this run's words weren't kept (keep_words is off in h3_royale.json), so there is no prompt "
-                         "to render")
+    graph, nid = _graph(job, manifest)
     place = next((p for p in manifest.get("places") or [] if p.get("seed") == seed), None)
     if place is None:
         raise ValueError("no such place in this run")
-    i = graph[nid]["inputs"]
-    st = i.get("settings") or {}
-    if isinstance(st, str):
-        st = json.loads(st)
-    st = dict(st, mode="run", place_seed=int(seed))
-    i["settings"] = st
+    graph[nid]["inputs"]["settings"] = dict(_settings(graph, nid), mode="run", place_seed=int(seed))
     return graph, {"h3royale_origin": {"run": manifest["id"], "arm": 0, "take": 0, "seed": int(seed), "what": "place",
-                                      "label": f"place on seed {int(seed)}", "file": place.get("file")}}
+                                      "label": f"place on seed {int(seed)}", "file": place.get("file")},
+                   "h3royale_base": _base(job, manifest)}
+
+
+def build_continue_job(job, manifest):
+    """-> (graph, extra_pnginfo): a stopped or paused run's own job, as it was queued. It becomes a new run of the
+    same name; the takes and pieces the old one finished come from the cache. Raises ValueError with words for
+    the page."""
+    graph, nid = _graph(job, manifest)
+    if manifest.get("status") != "stopped":
+        raise ValueError("only a run that was stopped or paused can be continued")
+    return graph, {"h3royale_origin": {"run": manifest["id"], "arm": 0, "take": 0, "seed": int(manifest.get("seed") or 0),
+                                      "what": "continue", "label": "", "file": None},
+                   "h3royale_base": _base(job, manifest)}
+
+
+PLACE_CANDIDATES = 4  # as rolling_royale: a places-only run draws this many, on place_seed and the seeds after it
+
+
+def build_more_places_job(job, manifest):
+    """-> (graph, extra_pnginfo): a places-only run's job again, on the four seeds after the ones it drew. Raises
+    ValueError with words for the page."""
+    graph, nid = _graph(job, manifest)
+    if manifest.get("mode") != "places only" or not isinstance(manifest.get("place"), dict):
+        raise ValueError("this run didn't make places only")
+    seed = int(manifest["place"]["seed"]) + PLACE_CANDIDATES
+    graph[nid]["inputs"]["settings"] = dict(_settings(graph, nid), mode="places only", place_seed=seed)
+    return graph, {"h3royale_origin": {"run": manifest["id"], "arm": 0, "take": 0, "seed": seed, "what": "places",
+                                      "label": f"four more places from seed {seed}", "file": None},
+                   "h3royale_base": _base(job, manifest)}
 
 
 if __name__ == "__main__":
     import sys
     job = json.load(open(sys.argv[1], encoding="utf-8"))
     man = json.load(open(sys.argv[2], encoding="utf-8"))
-    g, extra = build_job(job, man, int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6] if len(sys.argv) > 6 else "")
+    g, extra = build_job(job, man, int(sys.argv[3]), int(sys.argv[4]))
     node = g[str(job["node_id"])]["inputs"]
     print(json.dumps(node.get("settings"), indent=1))
     print(json.dumps(extra, indent=1))

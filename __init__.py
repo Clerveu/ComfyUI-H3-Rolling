@@ -549,7 +549,9 @@ class H3RollingRoyale:
         extra = extra if isinstance(extra, dict) else {}
         if (extra.get("h3royale_base") or {}).get("exact"):  # a run started from a take that had an exact size
             base["exact"] = [int(x) for x in extra["h3royale_base"]["exact"]]
-        job = {"prompt": job_graph, "node_id": str(node_id)} if job_graph and node_id is not None else None
+        # "base": what a run started from the page was handed beside the job, so Continue can hand it over again
+        job = ({"prompt": job_graph, "node_id": str(node_id), "base": extra.get("h3royale_base") or {}}
+               if job_graph and node_id is not None else None)
         report, folder = rolling_royale.run_royale(
             clip, vae, audio_vae, prompt or "", storyboard or "", st["arms"], base, st["shots"], st["seed"],
             st["frame_labels"], st["mode"], [kw.get(f"picture_{i}") for i in range(1, 10)], ref_video=ref_video,

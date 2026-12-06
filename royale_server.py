@@ -3,7 +3,8 @@
   GET  /h3royale                      the page (royale_page/index.html, read from disk on every request)
   GET  /h3royale/page/<file>          the page's own .js and .css files
   GET  /h3royale/old                  the page as it was before v2 (royale_page/old.html)
-  GET  /h3royale/runs                 every v2 run in output/h3_royale, newest first, one row each:
+  GET  /h3royale/runs                 every v2 run in output/h3_royale, newest first, one row each (a run whose
+                                      name an older run already has is given a number, kept in its page.json):
                                       id, name, started, finished, status, arms, seeds, takes, done, failed, mode,
                                       still, what, notes, origin, words
        ?since=<rev>                   {boot, rev, runs: the rows that changed after <rev>, ids: every run there is}
@@ -16,13 +17,14 @@
   POST /h3royale/run/<id>/meta        {name, notes, place}: kept in page.json in the run folder
   POST /h3royale/run/<id>/rate        {key, patch} or {prefs}: merged into ratings.json; answers with all of it
   POST /h3royale/run/<id>/delete      removes the run folder (not while it is rendering)
-  POST /h3royale/run/<id>/control     {pause, stop_after, order}: kept in control.json, which the run reads between
-                                      pieces and takes (rolling_royale.py)
+  POST /h3royale/run/<id>/control     {stop_after, order}: kept in control.json, which the run reads between
+                                      takes (rolling_royale.py)
   GET  /h3royale/run/<id>/frame/<take file>/<n>     frame n of a take as a small jpg (the join strip)
   POST /h3royale/run/<id>/export      {takes: [arm-take], labels: [png data], w, h, label_h, cols}: one mp4 of those takes
                                       side by side on one playhead, each under its label; answers {file}
-  POST /h3royale/run/<id>/queue       {arm, take, what: upscale|royale, arms, mode: run|plan}, or {what: place, seed}:
-                                      builds a job from the run's job.json (royale_jobs.py) and puts it in Comfy's queue
+  POST /h3royale/run/<id>/queue       {what: upscale, arm, take}, {what: place, seed}, {what: continue} or
+                                      {what: places}: builds a job from the run's job.json (royale_jobs.py) and puts
+                                      it in Comfy's queue
   GET  /h3royale/status               {keep_words, cache: {files, bytes}}
   POST /h3royale/cache/clear          empties the piece, mask, place and transcript caches
   POST /h3royale/run/<id>/votes       the old page's ratings (votes.json)
@@ -119,19 +121,33 @@ async def _save_json(path, data):
     return landed
 
 
+TRACK = re.compile(r"""\btrack\s+("[^"]*"|'[^']*'|\S+)""", re.I)  # as rolling_royale.hide_track
+
+
 def _no_words(man):
-    """The manifest with what was typed taken out, the way a run made with keep_words off is written."""
+    """The manifest with what was typed taken out, the way a run made with keep_words off is written: prompt,
+    storyboard, arms box, plan, place words, slot words (in settings, diffs and labels), who a lock tracks, what
+    each piece was sent, the copies of the pictures and the label of the take the run came from."""
     man.update(prompt="", storyboard="", arms_box="", plan="", privacy="no words")
+    man.pop("pictures", None)
     if isinstance(man.get("place"), dict):
         man["place"]["words"] = ""
+    for pl in man.get("more_places") or []:
+        if isinstance(pl, dict):
+            pl["words"] = ""
+    if isinstance(man.get("origin"), dict) and man["origin"].get("label") not in (None, "", "baseline"):
+        man["origin"]["label"] = "an arm" if man["origin"].get("arm") else "baseline"
     numbered = {}
 
     def number(k, v):
         return f"(words {numbered.setdefault((k, v), sum(1 for x in numbered if x[0] == k) + 1)})" if v else ""
 
     def scrub(S):
-        if isinstance(S, dict) and isinstance(S.get("slots"), dict):
-            S["slots"] = {k: number(k, v) if not str(v).startswith("(words ") else v for k, v in sorted(S["slots"].items())}
+        if isinstance(S, dict):
+            if isinstance(S.get("slots"), dict):
+                S["slots"] = {k: number(k, v) if not str(v).startswith("(words ") else v for k, v in sorted(S["slots"].items())}
+            if S.get("lock"):
+                S["lock"] = TRACK.sub("track (words)", str(S["lock"]))
         return S
 
     scrub(man.get("baseline"))
@@ -139,11 +155,16 @@ def _no_words(man):
         slots = scrub(a.get("settings")).get("slots") or {} if isinstance(a.get("settings"), dict) else {}
         diff = []
         for line in a.get("diff") or []:
-            m = re.match(r"^([a-z]) = ", str(line))
-            diff.append(f"{m.group(1)} = {slots.get(m.group(1)) or '(empty)'}" if m and m.group(1) in slots else line)
-        if diff != (a.get("diff") or []):
-            a["diff"] = diff
-            a["label"] = "; ".join(diff)
+            line = str(line)
+            m = re.match(r"^\{([a-z])\}: ", line) or re.match(r"^([a-z]) = ", line)
+            if m and m.group(1) in slots:
+                line = f"{{{m.group(1)}}}: {slots[m.group(1)] or '(empty)'}"
+            elif line.startswith("lock "):
+                line = TRACK.sub("track (words)", line)
+            diff.append(line)
+        a["diff"] = diff
+        if a.get("n") and not a.get("control"):
+            a["label"] = "; ".join((ln[1] + " = " + ln[5:]) if re.match(r"^.[a-z].: ", ln) and ln[0] == "{" else ln for ln in diff)   # as the run writes a label
         for t in a["takes"]:
             t.pop("plan", None)
             for p in t.get("pieces") or []:
@@ -186,8 +207,12 @@ def _shape(rid, d, keep):
     if "place" in page:
         for p in man["places"]:
             p["used"] = p.get("seed") == page["place"]
-    ctl = _read_json(os.path.join(d, "control.json")) if man.get("status") == "running" else None
-    man["control"] = ctl if isinstance(ctl, dict) else {}
+    ctl = _read_json(os.path.join(d, "control.json")) if man.get("status") in ("running", "stopped") else None
+    ctl = ctl if isinstance(ctl, dict) else {}
+    man["control"] = ctl if man.get("status") == "running" else {}
+    # ended by Pause run (the take that was rendering finished), not cut off
+    man["paused"] = (man.get("status") == "stopped" and not stale and bool(ctl.get("stop_after"))
+                     and not any(t.get("status") == "stopped" for a in man["arms"] for t in a["takes"]))
     man["has_job"] = "job.json" in files
     man["words"] = keep and man.get("privacy") != "no words"
     if not man["words"]:
@@ -205,7 +230,7 @@ def _row(man):
             "failed": sum(t.get("status") == "failed" for t in takes), "mode": man.get("mode") or "run",
             "still": first["still"] if first else place["file"] if place else None,
             "what": re.sub(r"\s+", " ", re.sub(r"[{}<>]", "", str(man.get("prompt") or ""))).strip()[:90],
-            "notes": man["notes"], "origin": man.get("origin"), "words": man["words"]}
+            "notes": man["notes"], "origin": man.get("origin"), "words": man["words"], "paused": man["paused"]}
 
 
 def _entry(rid):
@@ -246,8 +271,43 @@ def _list():
         for gone in set(_index) - set(names):
             del _index[gone]
         _state["ids"] = [rid for rid in sorted(names, reverse=True) if _entry(rid)["man"] is not None]
+        _number(_state["ids"])
         _state["listed"] = time.time()
     return [_index[rid] for rid in _state["ids"] if rid in _index and _index[rid]["man"] is not None]
+
+
+def _number(ids):
+    """A run whose name an older run already has gets a number after it ("Den test 2"), written once into its
+    page.json the way a rename is, so same-named runs stay apart and a search for the name finds them all. A name
+    the user gave a run on the page is left alone."""
+    taken = {_index[rid]["row"]["name"].lower() for rid in ids}
+    seen = set()
+    for rid in reversed(ids):                      # oldest first: the first run of a name keeps it as it is
+        name = _index[rid]["row"]["name"]
+        if not name:
+            continue
+        if name.lower() not in seen:
+            seen.add(name.lower())
+            continue
+        d = os.path.join(_root(), rid)
+        page = _read_json(os.path.join(d, "page.json"))
+        page = page if isinstance(page, dict) else {}
+        if isinstance(page.get("name"), str):
+            continue
+        n = 2
+        while f"{name} {n}".lower() in taken:
+            n += 1
+        page["name"] = f"{name} {n}"
+        try:
+            tmp = os.path.join(d, f"page.json.{os.getpid()}.tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(page, f, indent=1)
+            os.replace(tmp, os.path.join(d, "page.json"))
+        except OSError:
+            continue
+        taken.add(page["name"].lower())
+        seen.add(page["name"].lower())
+        _entry(rid)
 
 
 def _forget(rid=None):
@@ -514,6 +574,8 @@ def register(routes):
                     return _json({})
                 raise web.HTTPNotFound()
             return _json(data)
+        if re.match(r"^picture_\d+\.jpg$", name) and not (_entry(rid)["man"] or {}).get("words"):
+            raise web.HTTPNotFound()   # a copy of a picture the run was handed: not shown with words not kept
         if name.endswith(".jpg") and not os.path.isfile(path):
             # a take's still, made the first time it is asked for: its middle frame
             video = path[:-4] + ".mp4"
@@ -587,9 +649,8 @@ def register(routes):
         async with _locks.setdefault(rid, asyncio.Lock()):
             ctl = _read_json(os.path.join(d, "control.json"))
             ctl = ctl if isinstance(ctl, dict) else {}
-            for key in ("pause", "stop_after"):
-                if key in body:
-                    ctl[key] = bool(body[key])
+            if "stop_after" in body:
+                ctl["stop_after"] = bool(body["stop_after"])
             if isinstance(body.get("order"), list):
                 ctl["order"] = [k for k in body["order"] if isinstance(k, str) and re.match(r"^\d+-\d+$", k)][:5000]
             if not await _save_json(os.path.join(d, "control.json"), ctl):
@@ -691,12 +752,23 @@ def register(routes):
             arm_n, take_i = int(body.get("arm", -1)), int(body.get("take", -1))
         except (ValueError, TypeError, OverflowError):
             return fail("arm and take have to be whole numbers")
+        if not royale_config.keep_words():
+            return fail("keep_words is off, so nothing is started from a run's saved words", 403)
+        what = body.get("what")
         try:
-            if body.get("what") == "place":   # a places-only run, started for real in the place that was picked
+            if what == "place":   # a places-only run, started for real in the place that was picked
                 graph, extra = royale_jobs.build_place_job(job, man, body.get("seed"))
+            elif what == "continue":   # a stopped or paused run, queued again as it was
+                graph, extra = royale_jobs.build_continue_job(job, man)
+                canvas = _read_json(os.path.join(d, "canvas.json")) if man.get("canvas") else None
+                if isinstance(canvas, dict):   # so the new run keeps its canvas too
+                    extra["workflow"] = canvas
+            elif what == "places":   # four more candidate places
+                graph, extra = royale_jobs.build_more_places_job(job, man)
+            elif what == "upscale":
+                graph, extra = royale_jobs.build_job(job, man, arm_n, take_i)
             else:
-                graph, extra = royale_jobs.build_job(job, man, arm_n, take_i,
-                                                     body.get("what"), body.get("arms", ""), body.get("mode", "run"))
+                return fail(f"don't know how to start '{what}'")
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e:
             return fail(str(e) if isinstance(e, ValueError) else f"this run's saved job or royale.json isn't in the shape expected ({type(e).__name__}: {e})")
         url = f"http://127.0.0.1:{request.url.port or 8188}/prompt"
