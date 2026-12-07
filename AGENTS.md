@@ -11,6 +11,8 @@ What a person types is in the sheets, one item per row, and is not repeated here
 setting an arm line can change) and `STORYBOARD_GUIDE.md` (the storyboard). The pages under `docs/` explain the same
 things for people.
 
+Installing the pack and proving it works is in `AGENTSinstall.md`; this file assumes that is done.
+
 `<comfy>` below is the address of the Comfy you are driving, for example `http://127.0.0.1:8188`.
 
 ## What the pack is

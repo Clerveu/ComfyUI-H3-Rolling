@@ -80,7 +80,7 @@ Without an optional pack, a run that asks for what it does is refused before any
 - [Long scenes and storyboards](docs/long-scenes.md)
 - [Cheat sheet](ROYALE_CHEATSHEET.md): every line an arm can take, with an example for each
 - [Storyboard cheat sheet](STORYBOARD_GUIDE.md) and [a full storyboard, explained](STORYBOARD_EXAMPLE.md)
-- [For agents](AGENTS.md): driving the pack through ComfyUI's API
+- For agents: [installing and a first test](AGENTSinstall.md), and [driving the pack through ComfyUI's API](AGENTS.md)
 - [The older video-to-video boxes](docs/ref2va.md), still in the pack, unchanged
 
 ## Credits and related work
@@ -93,6 +93,21 @@ The idea behind the long-scene side, rendering fresh clips and filling the gap b
 - The [Minimax H3 Latent Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) used by the upscale pass.
 
 If something here is wrong about your work, or I've missed crediting someone, open an issue and I'll fix it.
+
+## For AI agents
+
+If you are an agent reading this for someone, go to the file that matches what they asked for. Each one is written
+for you and stands on its own.
+
+| They asked you to… | Read |
+|---|---|
+| install this, set it up, or check that it works | [`AGENTSinstall.md`](AGENTSinstall.md) |
+| run a comparison, queue a run, read or rate results, or use the results page | [`AGENTS.md`](AGENTS.md), Part 1 |
+| make a long video or a storyboard | [`AGENTS.md`](AGENTS.md), Part 2 (it builds on Part 1's queueing) |
+| write a storyboard's lines | [`STORYBOARD_GUIDE.md`](STORYBOARD_GUIDE.md) and [`STORYBOARD_EXAMPLE.md`](STORYBOARD_EXAMPLE.md) |
+| write arm lines | [`ROYALE_CHEATSHEET.md`](ROYALE_CHEATSHEET.md) |
+
+The rest of this page and the pages under `docs/` are written for people; you don't need them to do the work.
 
 ## License
 
