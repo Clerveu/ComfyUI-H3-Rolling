@@ -53,15 +53,30 @@ function sweep(root) {
 // box in it opens. Nothing of it is saved in the workflow.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function sheetHtml(text) {
-  const out = []; let code = null, para = [];
-  const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
-  const flush = () => { if (para.length) out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; };
+  // headings, paragraphs, code blocks, and lists: a list is a block of rows, and a row that opens with `code` is
+  // drawn in two columns (what is typed | what it does) that wrap inside the box at whatever width it has
+  const out = []; let code = null, para = [], rows = null;
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/[*][*]([^*]+)[*][*]/g, "<b>$1</b>");
+  const flush = () => {
+    if (para.length) out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = [];
+    if (rows) out.push('<div class="blk">' + rows.join("") + "</div>"); rows = null;
+  };
   for (const ln of String(text).split(/\r?\n/)) {
     if (/^```/.test(ln)) { if (code) { out.push("<pre>" + esc(code.join("\n")) + "</pre>"); code = null; } else { flush(); code = []; } continue; }
     if (code) { code.push(ln); continue; }
     const h = ln.match(/^(#{1,4})\s+(.*)/);
     if (h) { flush(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); continue; }
     if (!ln.trim()) { flush(); continue; }
+    const li = ln.match(/^(\s*)- (.*)/);
+    if (li) {
+      if (para.length) flush();
+      rows = rows || [];
+      const sub = li[1].length >= 2 ? " sub" : "", m = li[2].match(/^(`[^`]+`(?:\s+\/\s+`[^`]+`)*)(?:\s+(.*))?$/);
+      rows.push(m ? `<div class="row${sub}${m[2] ? "" : " solo"}"><div class="k">${inline(m[1])}</div>${m[2] ? `<div class="v">${inline(m[2])}</div>` : ""}</div>`
+        : `<div class="row note${sub}">${inline(li[2])}</div>`);
+      continue;
+    }
+    if (rows) flush();
     para.push(ln);
   }
   if (code) out.push("<pre>" + esc(code.join("\n")) + "</pre>");
@@ -92,7 +107,15 @@ app.registerExtension({
     how.textContent = ".h3howto { height:100%; width:100%; min-width:300px; overflow:auto; box-sizing:border-box; padding:4px 12px 10px; color:#ddd; font:13px/1.45 Arial, Helvetica, sans-serif; text-align:left; user-select:text; cursor:auto; }" +
       " .h3howto h1 { font-size:17px; margin:8px 0; } .h3howto h2, .h3howto h3, .h3howto h4 { font-size:14px; margin:12px 0 4px; } .h3howto p { margin:8px 0 4px; }" +
       " .h3howto pre { background:#222; border-radius:6px; padding:7px 9px; margin:4px 0 10px; font:12px/1.4 Consolas, ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }" +
-      " .h3howto code { background:#222; border-radius:3px; padding:0 3px; font-family:Consolas, ui-monospace, monospace; }";
+      " .h3howto code { background:#222; border-radius:3px; padding:0 3px; font-family:Consolas, ui-monospace, monospace; }" +
+      " .h3howto { container-type:inline-size; } .h3howto h1:not(:first-child) { margin-top:28px; padding-top:14px; border-top:2px solid #555; }" +
+      " .h3howto .blk { background:#222; border-radius:6px; padding:5px 0; margin:4px 0 10px; }" +
+      " .h3howto .row { display:grid; grid-template-columns:minmax(0, 40%) minmax(0, 1fr); column-gap:14px; padding:2px 10px; align-items:baseline; }" +
+      " .h3howto .row .k { font:12px/1.5 Consolas, ui-monospace, monospace; color:#eee; overflow-wrap:anywhere; } .h3howto .row .k code { background:none; padding:0; white-space:pre-wrap; }" +
+      " .h3howto .row .v { color:#aaa; overflow-wrap:anywhere; } .h3howto .row .v code, .h3howto .row.note code { background:#333; }" +
+      " .h3howto .row.solo .k { grid-column:1 / 3; } .h3howto .row.sub .k { padding-left:18px; color:#ccc; }" +
+      " .h3howto .row.note { display:block; color:#aaa; } .h3howto .row.note.sub { padding-left:28px; }" +
+      " @container (max-width: 470px) { .h3howto .row { grid-template-columns:minmax(0, 1fr); } .h3howto .row .v { padding-left:18px; } .h3howto .row.sub .v { padding-left:36px; } }";
     document.head.appendChild(how);
     // code blocks in Markdown notes (the How To) wrap instead of scrolling sideways
     const css = document.createElement("style");
