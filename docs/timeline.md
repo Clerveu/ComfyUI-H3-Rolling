@@ -38,19 +38,19 @@ The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.
 
 - A **shot** is an ordinary H3 render from your pictures and its own words. It knows nothing about the pieces around it.
 - A **bridge** is rendered afterwards, between two finished shots. Its first frames are the real last frames of the shot before it and its last frames are real frames of the shot after it, locked in place. H3 fills in everything between. So it leaves one shot and arrives in the next without a cut.
-- **All the shots render first, then the bridges.** Nothing is ever rendered from a bridge. That is the whole trick: nothing is copied forward twice, so nothing builds up.
+- **A bridge is only rendered once both of its shots exist, and nothing is ever rendered from a bridge.** That is the whole trick: nothing is copied forward twice, so nothing builds up. The order is shot 1, shot 2, bridge 1, shot 3, bridge 2 and so on, so the finished video fills in from the front.
 - Both kinds are real stretches of video with their own action. A bridge is not a quick transition; in the chalkboard clip the writing happens in the bridges.
 
 Two details that make the joins hold:
 
-- **A bridge arrives 17 frames into the next shot, not on its first frame.** The first frames of a fresh render are often stiff, and a bridge landing on them slows down and then jumps. Every shot after the first renders 17 extra frames at its start that are never shown (`lead-in on later shots`, on by default).
-- **A bridge's colours are eased onto its two shots** (`bridge colour easing`, on by default), which takes out a small brightness step at the joins.
+- **A bridge arrives 17 frames into the next shot, not on its first frame.** The first frames of a fresh render are often stiff, and a bridge landing on them slows down and then jumps. Every shot after the first renders 17 extra frames at its start that are never shown (`lead_in`, on by default).
+- **A bridge's colours are eased onto its two shots** (`bridge_color`, on by default), which takes out a small brightness step at the joins. If one end of a bridge shows a clearly different picture from its shot, that end is left alone.
 
 ## Two boxes that do this
 
 Both run the same engine and read the same storyboard.
 
-- **H3 Rolling Timeline**: one box for your own workflow. It takes your model, your pictures, a prompt and a storyboard, and hands back frames and audio like any other box. Needs no other pack. Starter workflow: `workflows/H3_Rolling_Timeline.json`.
+- **H3 Rolling Timeline**: one box for your own workflow. It takes your model, your pictures, a prompt and a storyboard, and hands back frames and audio like any other box. You load the model and LoRAs yourself and wire them in. Needs no other pack.
 - **H3 Rolling Royale**: the same thing rendered several ways at once for comparing settings, with a results page. A storyboard typed into its Words box works exactly as described here. See [the Royale page](royale.md).
 
 ## The simplest use
@@ -78,7 +78,7 @@ Storyboard:
 > She pours the hot water into the mug and stirs it.
 ```
 
-`>` starts a shot and `~` starts a bridge. What comes back is one video of about 15 seconds with no cut in it.
+`>` starts a shot and `~` starts a bridge. They alternate, and the list starts and ends on a shot; anything else is refused with the piece named. What comes back is one video of about 15 seconds with no cut in it.
 
 How to split a scene between the two:
 
@@ -97,8 +97,9 @@ Bare lowercase words right after the marker, before the text.
 ```
 
 ```
-7s / 158f                 this piece's length; snaps to the nearest length H3 can make
-take 2                    another roll of this piece only
+7s                        this piece's length in seconds; snaps to the nearest length H3 can make
+158f                      the same in frames; rounds up to the next length H3 can make
+take 2                    another roll of this piece only (a shot or a bridge)
 seed 5001                 this exact seed for this piece
 solo                      render only this piece (a bridge brings its two shots)
 hold 5 / hold 22          on a bridge: how much of its two shots it holds
@@ -114,9 +115,11 @@ The full list, with the lines for describing your pictures once so the box write
 
 ### Change one piece without rendering the rest
 
-Every piece is kept in a cache. A shot depends on its own words, length, pictures and seed; a bridge on those plus its two shots. Change one shot and run again: that shot and its two bridges render, the rest comes back at once. The last line of the **plan** output says what rendered and what was reused.
+Every piece is kept in a cache. A shot depends on its own words, length, pictures and seed, and on the model and settings it was rendered with; a bridge on those plus its two shots. Change one shot and run again: that shot and its two bridges render, the rest comes back at once. The last line of the **plan** output says what rendered and what was reused.
 
-To try a moment by itself, put `solo` on its line, then `take 2`, `take 3` until you like it. Take `solo` off and the full run picks that take up without rendering it again.
+Shot 1 is the exception when `{still}` or `keystone` is in use: every later piece was handed something taken from shot 1, so changing shot 1 renders all of them again.
+
+To try a moment by itself, put `solo` on its line, then `take 2`, `take 3` until you like it. Take `solo` off and the full run picks that take up without rendering it again. A solo piece renders without the `{still}`, and without the keystone unless it is run together with shot 1; the plan says so.
 
 The cache is in Comfy's user folder (`h3_royale_cache`), capped at 8 GB, oldest out first. Where it lives and how big it gets are set in `h3_royale.json` in the same folder.
 
@@ -138,7 +141,9 @@ Every shot is drawn fresh, so a place that only exists in your words comes out a
 
 - **A picture of the place.** Wire it in and say what it is in the prompt. Every piece gets it.
 - **`{still}`.** Write a line like `{still} shows the place and how the camera frames <Subject 1> in it.` in the prompt. Shot 1 renders without that line, a frame is cut from its middle, and every later piece is handed that frame as one more picture. `{still 2}` does the same starting from a photo: `picture_2` goes to shot 1 only, and after that the frame of shot 1 stands in under the same tag.
-- **`keystone`.** Shot 1's first frame is locked into the hidden start of every later shot, so each shot opens the way shot 1 did. For one act in one spot; off when people are meant to move and stay moved. One shot can say `keystone on` or `keystone off` on its line.
+- **`keystone`.** Shot 1's first frame is locked into the hidden start of every later shot, so each shot opens the way shot 1 did. For one act in one spot; off when people are meant to move and stay moved. One shot can say `keystone on` or `keystone off` on its line. It relies on `lead_in` being on: with that off, the locked frame is in view.
+
+The still counts as one of H3's nine pictures. The plan says which frame was used and where the picture was saved (`output/h3_rolling/`).
 
 Describe the still as the place and the framing, never as the person. It also shows where she was standing in the middle of shot 1, and pieces drift toward that pose if the prompt lets them.
 
@@ -158,27 +163,35 @@ Held frames come out of what a piece adds to the video. With 22, a 5 second brid
 ### Check before you render, and check afterwards
 
 - The **plan** output lists every piece with its length, its pictures and any warnings, such as a line that mentions a picture it isn't being handed.
-- `frame_labels` burns the piece name and frame number into every frame, with the frames a bridge shares with a shot marked. It makes a bad join easy to find and name.
+- `frame_labels` burns the piece name and frame number into every frame, with the frames a bridge shares with a shot in yellow and a bridge's own frames in orange. It makes a bad join easy to find and name.
+
+### Very long videos
+
+When the finished video would not fit in memory as one batch of frames, it is written straight to a file in `output/h3_rolling/` as it goes, and the box's `frames` output is a small 240p copy. The plan output gives the file's name.
 
 ## Settings on the box
 
 ```
-shots                     how many shots, when the storyboard has no pieces
+width, height             the size of the first stage (864 x 480)
+seed                      shot N uses seed + N - 1; bridges count up from seed + 50000
+shots                     how many shots, when the storyboard has no pieces (1)
 shot_seconds              a shot's length when its line doesn't give one (5)
 bridge_seconds            the same for a bridge (5)
 bridge_hold               5 frames / 22 frames
 keystone                  off / on
-lead-in on later shots    on: 17 hidden frames ahead of every later shot
-bridge colour easing      on: a bridge's colours are eased onto its two shots
-bridge method             mask: the shots' own frames, plain cuts / keyframe: guides, and a crossfade at each join
-upscale_pass              off / on, with its megapixels, steps and denoise
+lead_in                   on: 17 hidden frames ahead of every later shot
+bridge_color              on: a bridge's colours are eased onto its two shots
+bridge_method             mask: the shots' own frames, plain cuts / keyframe: guides, and a 5-frame crossfade at each join
+upscale_pass              off / on, with upscaler, upscale_model, upscale_megapixels (1.5), upscale_steps (2), upscale_denoise (0.4)
+ref_image_size            max / matched to the video's size: how big reference pictures are handed over
 frame_labels              off / on
-seed                      shot N uses seed + N - 1
+sound                     on / off: whether the finished video gets sound
 sampler, sigmas           optional wires; not wired = er_sde, beta, 6 steps (for the 4-step turbo LoRA)
-ref_video, ref_audio      optional references, <Video 1> / <Audio 1>
+ref_video                 optional, <Video 1>; a short one is looped along the whole video
+ref_audio, ref_audio_2    optional sounds, with audio and audio_2 saying what each is for
 ```
 
-The box also takes a source video to carry on from or edit, pinned pictures and sounds, and a structure lock. Those are described on [the Royale page](royale.md), where they are used most.
+The box also has `model_kind`, `eta`, `s_noise`, `pins`, `pin_hold`, `pin_hold_sound`, `source` and `lock`, and wires for a source video, its mask, a control video and RefMods. Those are described on [the Royale page](royale.md), where they are used most.
 
 ## What I learned using it
 
