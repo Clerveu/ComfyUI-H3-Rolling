@@ -50,8 +50,8 @@ Two things H3 does at a join, and what the pack does about each:
 
 Both run the same engine and read the same storyboard.
 
-- **H3 Rolling Timeline**: one box for your own workflow. It takes your model, your pictures, a prompt and a storyboard, and hands back frames and audio like any other box. You load the model and LoRAs yourself and wire them in. Needs no other pack.
-- **H3 Rolling Royale**: the same thing rendered several ways at once for comparing settings, with a results page. A storyboard typed into its Words box works exactly as described here. See [the Royale page](royale.md).
+- **H3 Timeline (shots + bridges)**: one box for your own workflow. It takes your model, your pictures, a prompt and a storyboard, and hands back frames and audio like any other box. You load the model and LoRAs yourself and wire them in. Needs no other pack.
+- **H3 Royale**: the same thing rendered several ways at once for comparing settings, with a [results page](results-page.md). A storyboard typed into its Words box works exactly as described here. See [the Royale page](royale.md).
 
 ## The simplest use
 
