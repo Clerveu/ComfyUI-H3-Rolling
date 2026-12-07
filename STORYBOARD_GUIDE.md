@@ -1,50 +1,97 @@
-# Storyboards: several shots in one take
+# Storyboards: one video from several shots
 
-A single render needs none of this. It is for a take built from several pieces, written in the storyboard box. Everything in `this type` is something you can type.
+A single render needs none of this. Use it when you want one continuous video that is longer than a single H3 clip, or one where different things happen in different stretches.
 
-## How it works
-- A take goes shot, bridge, shot, bridge, shot.
-- A **shot** is rendered by itself, from the pictures and its own words.
-- A **bridge** is rendered afterwards, between two finished shots. It holds the last frames of the shot before it and the first frames of the shot after it, and fills in what happens between.
-- Nothing is ever rendered from a bridge, so a long take doesn't wear down as it goes.
-- Pieces are cached. Change one piece and only it, and the bridges touching it, render again.
+## What you can do with it
+- Write a scene as a list of moments, one line each, and get them back as one video with no cuts.
+- Give each moment its own length, its own pictures and its own seed.
+- Re-roll one moment without rendering the rest again.
+- Change what is in the scene partway through, such as a prop, an outfit or the room.
 
-## The simplest version
-- `shots` on the node: with an empty storyboard, the prompt is sent to that many shots, with a bridge between each pair
+## The idea: two boxes that work together
+The H3 Royale Words box has a **prompt** and a **storyboard**.
+- **The prompt** holds what is true for the whole video: who is in it, where they are, how the camera sees them, the style. You write it once.
+- **The storyboard** holds what happens, one line per piece of the video.
+- Put `{beat}` in the prompt at the spot where "what happens" belongs. For each piece, the node sends H3 the whole prompt with that piece's line dropped in where `{beat}` is.
 
-## Writing a storyboard
-In the storyboard box of H3 Royale Words. A marker starts a piece; everything up to the next marker is that piece's words.
-- `> She picks up the chalk.` a shot
-- `~ She writes on the board.` a bridge
-- `{beat}` in the prompt: where each piece's words go. Without it they go on the end of the prompt
+So every piece gets the same who, where and camera, and its own action. If something changes during the video, it belongs in a storyboard line and not in the prompt.
+
+## A complete example
+One picture is wired into picture_1: a photo of the woman.
+
+The prompt:
+```
+<Subject 1> is the 30 year old woman in <Picture 1>.
+A static, locked-off view of a small kitchen in morning light. <Subject 1> stands at the counter. {beat}
+```
+
+The storyboard:
+```
+> She fills the kettle at the tap and sets it on the stove.
+~ She takes a mug down from the shelf and spoons coffee into it.
+> She pours the hot water into the mug and stirs it.
+```
+
+Each line starts with a marker: `>` is a **shot** and `~` is a **bridge**. They alternate, starting and ending on a shot.
+
+What H3 is sent for the first piece:
+```
+<Subject 1> is the 30 year old woman in <Picture 1>.
+A static, locked-off view of a small kitchen in morning light. <Subject 1> stands at the counter. She fills the kettle at the tap and sets it on the stove.
+```
+
+What comes back is one video of about 15 seconds: she fills the kettle, gets the mug and the coffee, pours and stirs, with no cut between them. Set mode to plan only to see the pieces and the exact words before anything renders.
+
+## Shots and bridges: what the two markers mean
+- A **shot** is rendered by itself, from the pictures and its own words. It knows nothing about the pieces around it.
+- A **bridge** is rendered afterwards, between two finished shots. It starts on the last frames of the shot before it and has to arrive at the first frames of the shot after it, so it joins them without a cut.
+- Both are real stretches of video with their own action. A bridge is not a quick transition.
+- Nothing is ever made from a bridge, so a long video doesn't wear down as it goes.
+
+What that means when you write:
+- A shot starts fresh, so say where the person is and what they are doing, even if the line before already did.
+- A bridge knows where it has to end up. Anything that changes the scene, such as writing on a board or putting on a coat, goes in a bridge, and the shot after it carries on with the change in place.
+- Give each piece one action, and a length that fits it. Too short and the action is rushed; too long and H3 pads it.
+
+## Without a storyboard
+- `shots` on the node: leave the storyboard empty and set this to 3, and the prompt is sent as it is to three shots with a bridge between each pair. Good for one repeating action held for a long time
+
+## Tuning one piece
+Settings go right after the marker, in lowercase, before the words.
 
 ```
-> 6s She turns to the chalkboard and picks up the chalk.
-~ 11s She writes the first line on the board.
-> image 3 -image 2 She steps back and reads it.
+> 7s She fills the kettle at the tap and sets it on the stove.
+~ 11s hold 22 She walks across the kitchen to the shelf and takes a mug down.
+> take 2 She pours the hot water into the mug and stirs it.
 ```
-
-## Settings on a line
-Lowercase, right after the marker, before the words.
-- `7s` / `158f` this piece's length. Seconds snap to the nearest length H3 can make
-- `image 3` hand picture_3 to this piece and every piece after it
-- `-image 2` stop handing picture_2 over, from this piece on
-- `take 2` another roll of this piece only
+- `7s` / `158f` this piece's length, in seconds or frames. It snaps to the nearest length H3 can make
+- `take 2` another roll of this piece only. The rest comes back from the cache
 - `seed 5001` this exact seed for this piece
-- `solo` render only this piece. A bridge brings its two shots
-- `hold 5` / `hold 22` on a bridge: how many frames of each neighbour it holds
-- `keystone on` / `keystone off` on a shot: whether this shot gets the keystone
-- `pin image 3 first` on a shot: lock picture_3 onto its first frame. Also last, or frame 48
-- `pin source first` on a shot: the source video, starting on its first frame
-- `pin audio frame 48` on a shot: the sound in ref_audio, from that frame on
+- `solo` render only this piece, to try it by itself. A bridge brings its two shots
+- `hold 5` / `hold 22` on a bridge: how much of its two shots it holds on to. 22 when a movement has to keep its pace across the join
+
+## Changing pictures along the way
+Pictures stay in play from piece to piece until you say otherwise.
+
+```
+> She stands at the counter in her dressing gown.
+~ She pulls on the coat from the hook by the door.
+> image 2 -image 1 She stands at the counter in the coat.
+```
+- `image 2` hand picture_2 to this piece and every piece after it
+- `-image 1` stop handing picture_1 over, from this piece on
+- The switch goes on the shot after the change. The bridge before it keeps the old picture and arrives at a shot made from the new one.
+- `pin image 3 first` on a shot: lock picture_3 onto that shot's first frame. Also last, or a frame number
+- `pin source first` on a shot: the source video, starting on that shot's first frame
+- `pin audio frame 48` on a shot: the sound wired into ref_audio, from that frame on
 
 ## Describing the pictures once
-Optional, above the first piece. The node then writes each piece's subject and retention lines from the pictures that piece has.
+Optional, above the first line of the storyboard. Say what each picture is, and the node writes the matching lines into every piece's prompt for the pictures that piece has. It saves rewriting them when pictures come and go.
 
 ```
 image 1: <Subject 1> is the woman from the sheet <Picture>.
   keep: her appearance and clothing from <Picture>
-image 2, 3: <Subject 2> is the lecture room in <Picture>.
+image 2, 3: <Subject 2> is the kitchen in <Picture>.
 start: image 1, image 2
 ```
 - `start:` which pictures the first piece has. Left off, every wired picture
@@ -54,20 +101,22 @@ start: image 1, image 2
 Settings on the node. Each is also something an arm line can change.
 - `shot seconds = 5` a shot's length when its line doesn't give one
 - `bridge seconds = 3` the same for a bridge
-- `hold = 5 | 22` how many frames of each shot a bridge holds. 5 for short transitions; 22 for continuous movement that has to keep its pace
+- `hold = 5 | 22` how much of each shot a bridge holds. 5 for short transitions; 22 for continuous movement that has to keep its pace
 - `same seed = on` every shot and bridge renders on the take's seed (off: each piece counts up from it)
 - `lead in = off` later shots render from their first shown frame (on: 17 hidden frames ahead of it)
 - `bridge colour = off` a bridge's colours aren't eased onto its two shots
 - `bridge method = keyframe` a bridge gets its shots as guides and each join is a crossfade (mask: their own frames, plain cuts)
 
-## Keeping the place from shot to shot
-- `keystone = on` shot 1's first frame is locked into the hidden start of every later shot, so every shot opens the way shot 1 did. For one act in one spot. Off when people move or change and stay changed
-- `{still 2} is a bedroom, used as the environment.` a place from picture_2: the photo goes to shot 1 only, and every later piece gets a frame of shot 1 under the same tag
-- `{still} shows the place and how the camera frames <Subject 1> in it.` a place only in words: a frame of shot 1 goes to every later piece. On a line of its own
-- The frame comes from the middle of shot 1, so it also shows where the subject was and what they had on.
+## Keeping the place the same from shot to shot
+Each shot is drawn fresh, so a room that is only described in words can come out different each time. Three ways to hold it:
+- A picture of the place: wire one in and say so in the prompt. Every piece gets it.
+- `keystone = on` on the node: shot 1's first frame is locked into the hidden start of every later shot, so every shot opens the way shot 1 did. For one act in one spot. Off when people move or change and stay changed
+- `{still} shows the place and how the camera frames <Subject 1> in it.` a line of its own in the prompt: a frame from the middle of shot 1 is handed to every later piece
+- `{still 2} is a bedroom, used as the environment.` the same, starting from a photo: picture_2 goes to shot 1 only, and every later piece gets a frame of shot 1 under the same tag
+- `keystone on` / `keystone off` on a storyboard line: for that shot only
 
-## What tends to work
-- Give each piece one action, and size it by how long that action takes. Too short and it is rushed; too long and it gets padded.
-- A change to the scene goes in a bridge: the bridge keeps the old picture and ends on a shot made from the new one.
-- One piece came out wrong: put `take 2` on its line. To try it alone first, add `solo`.
-- A full worked scene, every setting in use: `STORYBOARD_EXAMPLE.md` in the pack.
+## When a piece comes out wrong
+- Put `take 2` on its line and queue again. Only that piece and the bridges touching it render.
+- To look at it alone first, add `solo`.
+- If a bridge jumps into the next shot, check that its words end where that shot's words begin.
+- A full scene with every setting in use and the reason for each: `STORYBOARD_EXAMPLE.md` in the pack.
