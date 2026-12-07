@@ -6,16 +6,24 @@
 
 ## What it's for
 
-A Royale run makes many takes of one scene. The results page is where you look at them: every take in a grid, any two side by side on one playhead, with ratings you can sort and colour by. It is served by Comfy itself, so there is nothing else to install or start.
+A Royale run makes many takes of one scene: every arm, on every seed. Which setting did what across all of them is more than anyone holds in their head. The results page is built around one way of working that out:
+
+1. **Watch and judge each take** as you go, on the things you care about: thumbs you name yourself, a 0-10 score, a note.
+2. **Lay the grid out by the settings** the run changed.
+3. **Colour the grid by a judgement.** Each take's frame takes the colour of what you gave it.
+
+What comes back is a picture, not a pile of numbers. A setting that behaves the same way every time shows as a solid row or column, or as a gradient along a sweep. A setting that doesn't shows as a patchwork, which is an answer too.
+
+The page is served by Comfy itself, so there is nothing else to install or start.
 
 Open `/h3royale` on your Comfy's address, for example `http://127.0.0.1:8188/h3royale`. Each run's report on the box ends with the address of its own page.
 
 What you can do with it:
 
 - **Watch a run fill in** while it renders, and pause, stop, reorder or continue it.
-- **Lay the takes out** by arm and seed, or by any setting that differs between the arms.
+- **Rate every take** with your own thumbs, a 0-10 score and a note, blind if you want, or rank them in a bracket.
+- **Read the ratings as colour**: the grid laid out by any setting that differs between the arms, coloured by any one of your judgements.
 - **Compare two takes** side by side or flipped in place, frame by frame, with jumps to the joins.
-- **Rate** every take with thumbs, a 0-10 score and a note, blind if you want, or rank them in a bracket.
 - **See what a take ran on**: its settings against the baseline, the prompt, and what each piece of it was sent.
 - **Start something from a take**: upscale it, or open it in Comfy as the baseline of a new run.
 - **Export** several takes as one side-by-side video.
@@ -59,36 +67,92 @@ Continue         on a paused or stopped run: queue the rest as a new run with th
 
 One cell per take, with a still. A cell under the mouse plays; **Play all** plays every take on screen together on one clock.
 
+- **Picking.** Click a take to pick it as A, the next as B. Shift-click picks B. Double-click opens one take alone. Only the take picked as A is heard in the grid.
+- **Transport.** Play all, one frame back and forward, speed (1x, 1/2, 1/4), mute, and a scrub bar that moves every take.
+- **Cell size.** `fit` makes the cells as large as fit in the window; the `size` slider sets it by hand, down to small enough to see a large run at once.
+- **A take still waiting, rendering or failed** is shown as such in its cell. A rendering take shows a strip with one segment per piece; a failed one carries its error.
+
+## From ratings to a picture of the run
+
+This is the part of the page the rest serves. It has four steps, and each is one control in the grid's toolbar.
+
+### 1. Name what you are judging
+
+```
+thumbs        up to four names, separated by commas: overall, hands, follows prompt
+0-10 score    tick it to get a score row on every take
+```
+
+A thumb is a yes / no on one thing: up, down, or not rated. Name one for each thing you want to track separately. With no names typed there is one thumb, "overall". The score is one number per take, for when yes / no is too coarse. The names and the score switch are kept with the run.
+
+### 2. Rate the takes
+
+Hover a finished take in the grid (or tap it on a phone) and a card hangs below the cell:
+
+- a `+` and a `−` for each of your thumbs; click the same one again to clear it;
+- the 0-10 row, if the score is on; click the same number again to clear it;
+- a note on the take.
+
+In compare, the keys rate the side that moves, so you can rate while stepping through the run:
+
+```
+0-9      score the take
++ -      the first thumb up / down
+```
+
+Every rating is saved as you make it, in the run's folder (`ratings.json`). A take can be rated while the rest of the run is still rendering.
+
+Two ways to keep your own expectations out of it:
+
+- **Blind** puts the finished takes in a shuffled order that stays put, numbers them, and hides which arm each one is everywhere on the page, the settings panel included. Rate them, then untick blind: the grid goes back to its layout with the ratings in place.
+- **Bracket** shuffles the finished takes and shows two at a time. Pick the better one (left / right arrow) and it goes on to the next round, until one is left. The result is a ranking of every take, kept with the run, which can be copied as text. It needs at least two finished takes.
+
+### 3. Lay the grid out by what the run changed
+
 ```
 across / down     what the columns and rows are: arms, seeds, or any setting that differs between the arms
 swap (G)          swap across and down
-fit / size        cell size
-colour by         colour the cell frames by one thumb or by the score
-thumbs            up to four thumbs, named by you, separated by commas
-0-10 score        a score row on every take
-Clear picks       unpick A and B
-blind             shuffle the finished takes and hide their settings
-Bracket           two takes at a time until there is a ranking
 ```
 
-- **Rows and columns.** By default the grid is arms by seeds. Pick a setting for either and the takes are grouped by its values; when several takes share a cell they are stacked in it. The choice is remembered for the run.
-- **Picking.** Click a take to pick it as A, the next as B. Shift-click picks B. Double-click opens one take alone. Only the take picked as A is heard in the grid.
-- **Transport.** Play all, one frame back and forward, speed (1x, 1/2, 1/4), mute, and a scrub bar that moves every take.
-- **A take still waiting, rendering or failed** is shown as such in its cell; a failed one carries its error.
+By default the grid is arms across and seeds down. `across` and `down` each offer every setting that differs between this run's arms (steps, a LoRA's strength, the words in a slot, and so on). Pick one and the takes are grouped by its values, in order.
 
-### Rating
+- A run that crosses two settings (`cross: steps = 6 | 10; shift = 6 | 12`) is offered as a table of one against the other: "Arrange it by steps and shift".
+- When several takes land in one cell (two seeds of the same combination, or a third setting that isn't on the grid), they sit side by side inside it.
+- The line under the toolbar says what is across, what is down, and what else differs that isn't on the grid.
+- The layout is remembered for the run, in this browser.
 
-Hover a finished take (or tap it on a phone) and a card hangs below the cell:
+### 4. Colour by a judgement
 
-- a thumb up and down for each of your thumb names;
-- the 0-10 score, if it is switched on;
-- a note on the take.
+```
+colour by     marks only / thumb: <each of your names> / score 0-10
+```
 
-Ratings are saved in the run's folder (`ratings.json`), along with the thumb names and the bracket's ranking. Cell size, the grid's layout and the blind order are remembered in the browser.
+The frame around every take takes the colour of the rating you picked.
 
-**Blind** puts the finished takes in a shuffled order that stays put, numbers them, and hides which arm each one is everywhere on the page, the settings panel included. Ratings made blind stay when you untick it.
+```
+a thumb       green: up        red: down        no colour: not rated
+the score     a scale from red at 0, through orange, yellow and green, to blue at 10; no colour: not scored
+```
 
-**Bracket** shuffles the finished takes and shows two at a time. Pick the better one (left / right arrow) and it goes on to the next round, until one is left. The result is a ranking of every take, kept with the run, which can be copied as text. It needs at least two finished takes.
+Switch `colour by` from one thumb to the next to look at the same grid through each of your judgements in turn.
+
+Some marks are on every cell whatever `colour by` is set to: a corner in green or red for your **first** thumb, the score as a small coloured number, and a dot when the take has a note.
+
+### Reading it
+
+With a setting across and seeds down, each column is one value of that setting on every seed:
+
+- **A column all one colour**: that value did the same thing on every seed.
+- **A gradient along a row**: the judgement moves with the setting.
+- **A patchwork**: the judgement follows the seed, or something that isn't on the grid, more than it follows that setting.
+
+Shrink the cells with the `size` slider to see the whole run as colour.
+
+### Taking it with you
+
+- **Copy ratings** (top of the run) copies every rated take as plain text: its arm and what the arm changes, its seed, its thumbs, score and note.
+- **Export** makes one video of chosen takes side by side, each under its settings.
+- In compare, the **map** (M) shows the whole run as small stills in the grid's layout, with A and B marked and the first thumb's corner on each. Click a still to put that take on screen. The map carries the first thumb's mark only; the `colour by` frames are on the grid.
 
 ## Compare
 
@@ -107,7 +171,7 @@ info (I)                             settings and prompt, beside the picture
 - Both sides run on one playhead: play, one frame back and forward (`,` `.`), speed, volume and a scrub bar.
 - **Joins.** For a take made of several pieces, `[` and `]` jump to where the pieces join, and the scrub bar shows each piece and the frames a bridge holds from the shot on each side.
 - In side by side, click a picture to hear that side.
-- Number keys score the side that moves; `+` and `-` set its first thumb.
+- Number keys score the side that moves and `+` / `-` set its first thumb (see "Rate the takes" above).
 
 Each side has a `...` menu:
 
