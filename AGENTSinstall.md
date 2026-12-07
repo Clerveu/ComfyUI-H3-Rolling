@@ -85,7 +85,7 @@ Comfy was started. If you cannot tell where `custom_nodes` is, ask.
 
 ```
 cd <ComfyUI>/custom_nodes
-git clone https://github.com/Clerveu/ComfyUI-H3-Rolling
+git clone https://github.com/Clerveu/ComfyUI-H3-Royale
 git clone https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder
 ```
 

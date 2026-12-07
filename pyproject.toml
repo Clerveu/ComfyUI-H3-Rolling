@@ -1,15 +1,15 @@
 [project]
-name = "comfyui-h3-rolling"
-description = "Long MiniMax H3 videos from a storyboard (H3 Rolling Timeline), and one scene rendered several ways on the same seeds with a results page to compare them (H3 Rolling Royale)."
+name = "comfyui-h3-royale"
+description = "H3 Royale: one MiniMax H3 scene rendered several ways on the same seeds, with a results page to compare and rate the takes. Also long scenes from a storyboard that do not degrade as they go."
 version = "2.0.0"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = []
 
 [project.urls]
-Repository = "https://github.com/Clerveu/ComfyUI-H3-Rolling"
+Repository = "https://github.com/Clerveu/ComfyUI-H3-Royale"
 
 [tool.comfy]
 PublisherId = ""
-DisplayName = "ComfyUI H3 Rolling"
+DisplayName = "H3 Royale"
 Icon = ""

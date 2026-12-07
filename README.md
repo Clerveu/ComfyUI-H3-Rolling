@@ -1,4 +1,4 @@
-# ComfyUI H3 Royale
+# H3 Royale
 
 A ComfyUI node pack for MiniMax H3 video. It does two things:
 
