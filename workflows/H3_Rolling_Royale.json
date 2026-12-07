@@ -1,7 +1,7 @@
 {
  "id": "00000000-0000-4000-8000-0000000000a1",
  "revision": 0,
- "last_node_id": 8,
+ "last_node_id": 9,
  "last_link_id": 18,
  "nodes": [
   {
@@ -552,6 +552,35 @@
    "outputs": [],
    "properties": {
     "Node name for S&R": "H3RoyaleHowTo"
+   }
+  },
+  {
+   "id": 9,
+   "type": "H3StoryboardHowTo",
+   "pos": [
+    -620,
+    60
+   ],
+   "size": [
+    640,
+    1192
+   ],
+   "flags": {},
+   "order": 8,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "sheet",
+     "type": "H3_ROYALE_HOWTO",
+     "widget": {
+      "name": "sheet"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "H3StoryboardHowTo"
    }
   }
  ],
