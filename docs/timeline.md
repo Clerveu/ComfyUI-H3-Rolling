@@ -6,11 +6,13 @@
 
 ## What it's for
 
-One H3 render is a single clip. This makes a video longer than one clip without continuing each clip from the end of the one before. You write the video down as a list of moments, press Run once, and get one continuous video back. No frame in it is more than one step away from a fresh render.
+One H3 render is a single clip. The usual way to go longer is to chain: each new clip continues from the end of the one before. Every link in that chain is rendered from a render, so the errors add up as it goes: colour drifts, detail softens, the subject and the place wander. This is degradation, and the longer the chain, the worse the end looks compared with the start.
+
+This pack exists to avoid that. You write the video down as a list of moments, press Run once, and get one continuous video back. Nothing in it is chained: every frame is at most one step away from a fresh render, so a long video does not degrade as it goes, whatever its length.
 
 What you can do with it:
 
-- **Make a video of any length** from pictures and words: one repeating action held for minutes, or a scene with twenty different moments.
+- **Make a video of any length without degradation**, from pictures and words: one repeating action held for minutes, or a scene with twenty different moments.
 - **Write a scene as a storyboard**, one line per moment, each with its own length, and get it back with no cuts.
 - **Change one moment and re-run.** Only that piece and the two joins touching it render again. Everything else comes back from the cache.
 - **Change what is in the scene partway through**: a prop appears, an outfit changes, writing arrives on a board. Pictures are switched on and off per line.
@@ -36,13 +38,13 @@ The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.
 
 - A **shot** is an ordinary H3 render from your pictures and its own words. It knows nothing about the pieces around it.
 - A **bridge** is rendered afterwards, between two finished shots. Its first frames are the real last frames of the shot before it and its last frames are real frames of the shot after it, locked in place. H3 fills in everything between. So it leaves one shot and arrives in the next without a cut.
-- **A bridge is only rendered once both of its shots exist, and nothing is ever rendered from a bridge.** The order is shot 1, shot 2, bridge 1, shot 3, bridge 2 and so on, so the finished video fills in from the front.
+- **A bridge is only rendered once both of its shots exist, and nothing is ever rendered from a bridge.** That is what stops degradation: no render is ever copied forward a second time, so nothing builds up. The order is shot 1, shot 2, bridge 1, shot 3, bridge 2 and so on, so the finished video fills in from the front.
 - Both kinds are real stretches of video with their own action. In the chalkboard clip the writing happens in the bridges.
 
-Two things happen at every join:
+Two things H3 does at a join, and what the pack does about each:
 
-- **A bridge arrives 17 frames into the next shot, not on its first frame.** Every shot after the first renders 17 extra frames at its start that are never shown (`lead_in`, on by default).
-- **A bridge's colours are eased onto its two shots** (`bridge_color`, on by default). If one end of a bridge shows a clearly different picture from its shot, that end is left alone.
+- **A bridge arrives 17 frames into the next shot, not on its first frame.** H3 does not always start a clip in motion: the first few frames of a fresh render can hesitate. Nobody sees that at the head of a clip watched by itself, but a bridge that has to arrive on those frames slows into them and then jumps. So every shot after the first renders 17 extra frames at its start that are never shown, and the bridge arrives on the frames after them, where the shot is in full motion (`lead_in`, on by default).
+- **A bridge's colours are eased onto its two shots** (`bridge_color`, on by default). Inside a bridge, where the frames H3 drew meet the frames locked in from a shot, there is a small step in brightness. The easing takes it out. If one end of a bridge shows a clearly different picture from its shot, that end is left alone.
 
 ## Two boxes that do this
 
@@ -134,7 +136,7 @@ The bridge still has the old picture, but it ends locked to a shot made from the
 
 ### Keep the place the same
 
-Every shot is drawn fresh from its pictures and words. Three ways to give every shot the same place:
+Not chaining has a cost: every shot is drawn fresh from its pictures and words and has never seen the others, so a place that only exists in words is drawn again each time and does not match. Three ways to give every shot the same place:
 
 - **A picture of the place.** Wire it in and say what it is in the prompt. Every piece gets it.
 - **`{still}`.** Write a line like `{still} shows the place and how the camera frames <Subject 1> in it.` in the prompt. Shot 1 renders without that line, a frame is cut from its middle, and every later piece is handed that frame as one more picture. `{still 2}` does the same starting from a photo: `picture_2` goes to shot 1 only, and after that the frame of shot 1 stands in under the same tag.
@@ -146,8 +148,8 @@ The still counts as one of H3's nine pictures. The plan says which frame was use
 
 `bridge_hold` on the box, or `hold 5` / `hold 22` on one bridge's line.
 
-- **5 frames**: the bridge holds the last 5 frames of the shot before it and 5 frames of the shot after it.
-- **22 frames**: it holds 22 at each end. It starts 17 frames before the shot's end and draws that ending itself.
+- **5 frames**: the bridge holds the last 5 frames of the shot before it and 5 frames of the shot after it. That fixes where things are at the join, but 5 frames is too little for H3 to read how fast they are moving, so the pace can change from one piece to the next.
+- **22 frames**: it holds 22 at each end, enough for H3 to pick up the motion and carry the same pace across the join. It also starts 17 frames before the shot's end and draws that ending itself, because the last frames of a clip tend to be stiff.
 
 Held frames come out of what a piece adds to the video. With 22, a 5 second bridge adds about 3.3 seconds of its own, and no shot or bridge can be much shorter than 3 seconds; the box stops with a message naming the piece if one is.
 
