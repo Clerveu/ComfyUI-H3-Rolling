@@ -1,6 +1,6 @@
 # The Royale results page
 
-[Back to the front page](../README.md) · [The Royale box](royale.md) · [Long videos and storyboards](timeline.md)
+[Back to the front page](../README.md) · [The Royale box](royale.md) · [Long scenes and storyboards](long-scenes.md)
 
 > Draft. This page is about watching, comparing and rating what a Royale run made. Setting a run up is on [the Royale page](royale.md).
 
@@ -138,7 +138,7 @@ The panel (I) shows, for the picked takes:
 
 ## A places run
 
-A run made with `mode = places only` has no takes. Its page shows the four candidate places with their seeds.
+A run made with `mode = places only` has no takes (see [a place H3 draws for itself](long-scenes.md#a-place-h3-draws-for-itself)). Its page shows the four candidate places with their seeds.
 
 ```
 Use this place     start the full run in that place

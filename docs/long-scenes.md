@@ -1,8 +1,8 @@
-# Long videos and storyboards
+# Long scenes and storyboards
 
-[Back to the front page](../README.md) · [Install](../README.md#install) · [Storyboard cheat sheet](../STORYBOARD_GUIDE.md) · [A full storyboard, explained](../STORYBOARD_EXAMPLE.md)
+[Back to the front page](../README.md) · [Install](../README.md#install) · [The Royale box](royale.md) · [The results page](results-page.md) · [Storyboard cheat sheet](../STORYBOARD_GUIDE.md) · [A full storyboard, explained](../STORYBOARD_EXAMPLE.md)
 
-> Draft. This page is about one thing: making an H3 video that is longer than one clip, without it wearing down as it goes.
+> Draft. This page is about one thing: making an H3 video that is longer than one clip, without it wearing down as it goes. It is done on the same box as everything else, [H3 Royale](royale.md): a take there is one shot, or a storyboard of many.
 
 ## What it's for
 
@@ -16,9 +16,11 @@ What you can do with it:
 - **Write a scene as a storyboard**, one line per moment, each with its own length, and get it back with no cuts.
 - **Change one moment and re-run.** Only that piece and the two joins touching it render again. Everything else comes back from the cache.
 - **Change what is in the scene partway through**: a prop appears, an outfit changes, writing arrives on a board. Pictures are switched on and off per line.
-- **Keep one place across every shot**, with or without a picture of that place.
+- **Keep one place across every shot**, with a picture of the place, without one, or with one H3 draws for you.
 - **Mix quick transitions and long continuous movement** in the same video.
 - **Upscale the whole thing** in a second pass that reuses the pieces already rendered at preview size.
+
+- **Compare any of it.** The settings on this page can each be an arm, so two ways of joining a scene render on the same seeds side by side.
 
 What it does not do: no timeline to drag things on, no trimming, no loops, no stopping to approve a clip before the next one renders.
 
@@ -43,25 +45,18 @@ The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.
 
 Two things H3 does at a join, and what the pack does about each:
 
-- **A bridge arrives 17 frames into the next shot, not on its first frame.** H3 does not always start a clip in motion: the first few frames of a fresh render can hesitate. Nobody sees that at the head of a clip watched by itself, but a bridge that has to arrive on those frames slows into them and then jumps. So every shot after the first renders 17 extra frames at its start that are never shown, and the bridge arrives on the frames after them, where the shot is in full motion (`lead_in`, on by default).
-- **A bridge's colours are eased onto its two shots** (`bridge_color`, on by default). Inside a bridge, where the frames H3 drew meet the frames locked in from a shot, there is a small step in brightness. The easing takes it out. If one end of a bridge shows a clearly different picture from its shot, that end is left alone.
-
-## Two boxes that do this
-
-Both run the same engine and read the same storyboard.
-
-- **H3 Timeline (shots + bridges)**: one box for your own workflow. It takes your model, your pictures, a prompt and a storyboard, and hands back frames and audio like any other box. You load the model and LoRAs yourself and wire them in. Needs no other pack.
-- **H3 Royale**: the same thing rendered several ways at once for comparing settings, with a [results page](results-page.md). A storyboard typed into its Words box works exactly as described here. See [the Royale page](royale.md).
+- **A bridge arrives 17 frames into the next shot, not on its first frame.** H3 does not always start a clip in motion: the first few frames of a fresh render can hesitate. Nobody sees that at the head of a clip watched by itself, but a bridge that has to arrive on those frames slows into them and then jumps. So every shot after the first renders 17 extra frames at its start that are never shown, and the bridge arrives on the frames after them, where the shot is in full motion (`lead-in on later shots`, on by default).
+- **A bridge's colours are eased onto its two shots** (`bridge colour easing`, on by default). Inside a bridge, where the frames H3 drew meet the frames locked in from a shot, there is a small step in brightness. The easing takes it out. If one end of a bridge shows a clearly different picture from its shot, that end is left alone.
 
 ## The simplest use
 
-No storyboard at all. Put a prompt in **prompt**, wire in your pictures, set **shots** to 3. The prompt goes to three shots as typed, with a bridge between each pair.
+No storyboard at all. Type a prompt into the **H3 Royale Words** box, wire your pictures into the Royale box, and set **shots** to 3 under "Long scenes". The prompt goes to three shots as typed, with a bridge between each pair.
 
 `<Picture 1>` in the prompt is whatever is wired into `picture_1`, up to nine pictures.
 
 ## Writing a storyboard
 
-The **prompt** holds what is true for the whole video: who is in it, where, how the camera sees them, the style. The **storyboard** holds what happens, one line per piece. Put `{beat}` in the prompt where "what happens" belongs.
+The Words box has two areas. The **prompt** holds what is true for the whole video: who is in it, where, how the camera sees them, the style. The **storyboard** holds what happens, one line per piece. Put `{beat}` in the prompt where "what happens" belongs.
 
 Prompt:
 
@@ -108,13 +103,17 @@ keystone on / off         on a shot: open the way shot 1 opened, or not
 pin image 3 first         on a shot: lock picture_3 onto its first frame (also last, or frame 48)
 ```
 
+A length a line doesn't give comes from `shot_seconds` and `bridge_seconds` on the box.
+
 The full list, with the lines for describing your pictures once so the box writes the matching prompt lines per piece, is in the [storyboard cheat sheet](../STORYBOARD_GUIDE.md). One scene of nineteen pieces with every setting in use and the reason for each is in [STORYBOARD_EXAMPLE.md](../STORYBOARD_EXAMPLE.md); that page is also the one to hand an agent that will write storyboards for you.
 
 ## Things you can do with it
 
 ### Change one piece without rendering the rest
 
-Every piece is kept in a cache. A shot depends on its own words, length, pictures and seed, and on the model and settings it was rendered with; a bridge on those plus its two shots. Change one shot and run again: that shot and its two bridges render, the rest comes back at once. The last line of the **plan** output says what rendered and what was reused.
+Every piece is kept in a cache. A shot depends on its own words, length, pictures and seed, and on the model and settings it was rendered with; a bridge on those plus its two shots. Change one shot and run again: that shot and its two bridges render, the rest comes back at once. The box's report says, for each take, how many pieces were rendered and how many came from the cache; the results page shows the same on the take.
+
+The same cache serves every arm: a piece two arms share renders once.
 
 Shot 1 is the exception when `{still}` or `keystone` is in use: every later piece was handed something taken from shot 1, so changing shot 1 renders all of them again.
 
@@ -136,17 +135,36 @@ The bridge still has the old picture, but it ends locked to a shot made from the
 
 ### Keep the place the same
 
-Not chaining has a cost: every shot is drawn fresh from its pictures and words and has never seen the others, so a place that only exists in words is drawn again each time and does not match. Three ways to give every shot the same place:
+Not chaining has a cost: every shot is drawn fresh from its pictures and words and has never seen the others, so a place that only exists in words is drawn again each time and does not match. Four ways to give every shot the same place:
 
 - **A picture of the place.** Wire it in and say what it is in the prompt. Every piece gets it.
+- **A place H3 draws for itself.** No picture needed: the box draws the empty place from your words before any take and hands that picture to every piece of every arm. Described in full below.
 - **`{still}`.** Write a line like `{still} shows the place and how the camera frames <Subject 1> in it.` in the prompt. Shot 1 renders without that line, a frame is cut from its middle, and every later piece is handed that frame as one more picture. `{still 2}` does the same starting from a photo: `picture_2` goes to shot 1 only, and after that the frame of shot 1 stands in under the same tag.
-- **`keystone`.** Shot 1's first frame is locked into the hidden start of every later shot, so each shot opens the way shot 1 did. One shot can say `keystone on` or `keystone off` on its line. It relies on `lead_in` being on: with that off, the locked frame is in view.
+- **`keystone`.** Shot 1's first frame is locked into the hidden start of every later shot, so each shot opens the way shot 1 did. One shot can say `keystone on` or `keystone off` on its line. It relies on `lead-in on later shots` being on: with that off, the locked frame is in view.
 
-The still counts as one of H3's nine pictures. The plan says which frame was used and where the picture was saved (`output/h3_rolling/`).
+The still counts as one of H3's nine pictures, and so does a place. On the results page, the per-piece view shows which pictures each piece was handed, the still and the place included.
+
+### A place H3 draws for itself
+
+Turn on `place` and describe an empty location in `place_prompt`. Before any take, the box renders one 3-second clip from those words alone, with the baseline's settings and the scene's pictures, and hands its middle frame to every take of every arm as one more picture. `{place}` in the prompt or storyboard becomes that picture's tag.
+
+```
+place = on
+place_prompt        the room, the light, where the camera sits, and that no people are visible
+{place}             in the prompt: <Subject 2> is the den in {place}.
+place_seed = -1     the run's seed; any other number is that seed
++ add a place       a second or third place with its own words and seed: {place 2}, {place 3}
+```
+
+- Because it is drawn once, ahead of the takes, every shot of every arm is handed the identical picture.
+- The place takes the first free picture socket, so one has to be free.
+- **Choosing one.** `mode = places only` draws four candidates, on `place_seed` and the next three seeds, and stops. On the [results page](results-page.md#a-places-run), **Use this place** starts the run in one of them and **Four more** draws the next four.
+- **Several places.** Each further place is a picture like any other: a storyboard line hands it over or not with `image 4` / `-image 4`, by its socket. The plan says which socket each place took.
+- With the switch off, `{place}` is sent as typed and the plan says so.
 
 ### Choose how hard a bridge grips: 5 frames or 22
 
-`bridge_hold` on the box, or `hold 5` / `hold 22` on one bridge's line.
+`bridge_hold` on the box, or `hold 5` / `hold 22` on one bridge's line, or `hold = 5 | 22` as an arm to see both.
 
 - **5 frames**: the bridge holds the last 5 frames of the shot before it and 5 frames of the shot after it. That fixes where things are at the join, but 5 frames is too little for H3 to read how fast they are moving, so the pace can change from one piece to the next.
 - **22 frames**: it holds 22 at each end, enough for H3 to pick up the motion and carry the same pace across the join. It also starts 17 frames before the shot's end and draws that ending itself, because the last frames of a clip tend to be stiff.
@@ -159,33 +177,32 @@ Held frames come out of what a piece adds to the video. With 22, a 5 second brid
 
 ### Check before you render, and check afterwards
 
-- The **plan** output lists every piece with its length, its pictures and any warnings, such as a line that mentions a picture it isn't being handed.
+- `mode = plan only` lists every arm and its pieces, the exact words shot 1 is sent, and any warnings, such as a line that mentions a picture it isn't being handed. Nothing renders.
 - `frame_labels` burns the piece name and frame number into every frame, with the frames a bridge shares with a shot in yellow and a bridge's own frames in orange.
-
-### Very long videos
-
-When the finished video would not fit in memory as one batch of frames, it is written straight to a file in `output/h3_rolling/` as it goes, and the box's `frames` output is a small 240p copy. The plan output gives the file's name.
+- On the results page, `[` and `]` jump to each join, and the per-piece view shows every join as a pair of frames and what each piece was sent.
 
 ## Settings on the box
 
+Under "Long scenes" in the Royale panel, with the line an arm uses to change each.
+
 ```
-width, height             the size of the first stage (864 x 480)
-seed                      shot N uses seed + N - 1; bridges count up from seed + 50000
 shots                     how many shots, when the storyboard has no pieces (1)
-shot_seconds              a shot's length when its line doesn't give one (5)
-bridge_seconds            the same for a bridge (5)
-bridge_hold               5 frames / 22 frames
-keystone                  off / on
-lead_in                   on: 17 hidden frames ahead of every later shot
-bridge_color              on: a bridge's colours are eased onto its two shots
-bridge_method             mask: the shots' own frames, plain cuts / keyframe: guides, and a 5-frame crossfade at each join
-upscale_pass              off / on, with upscaler, upscale_model, upscale_megapixels (1.5), upscale_steps (2), upscale_denoise (0.4)
-ref_image_size            max / matched to the video's size: how big reference pictures are handed over
-frame_labels              off / on
-sound                     on / off: whether the finished video gets sound
-sampler, sigmas           optional wires; not wired = er_sde, beta, 6 steps (for the 4-step turbo LoRA)
-ref_video                 optional, <Video 1>; a short one is looped along the whole video
-ref_audio, ref_audio_2    optional sounds, with audio and audio_2 saying what each is for
+bridge_seconds            a bridge's length when its line doesn't give one (5)       arm: bridge seconds = 3 | 5
+bridge_hold               5 frames / 22 frames                                       arm: hold = 5 | 22
+keystone                  off / on                                                   arm: keystone = on | off
+same_seed                 off: shot N uses seed + N - 1 and bridges count up from seed + 50000
+                          on: every shot and bridge renders on the take's seed       arm: same seed = on | off
+lead-in on later shots    on: 17 hidden frames ahead of every later shot             arm: lead in = on | off
+bridge colour easing      on: a bridge's colours are eased onto its two shots        arm: bridge colour = on | off
+bridge method             mask: the shots' own frames, plain cuts
+                          keyframe: guides, and a 5-frame crossfade at each join     arm: bridge method = mask | keyframe
 ```
 
-The box also has `model_kind`, `eta`, `s_noise`, `pins`, `pin_hold`, `pin_hold_sound`, `source` and `lock`, and wires for a source video, its mask, a control video and RefMods. Those are described on [the Royale page](royale.md), where they are used most.
+Elsewhere in the panel:
+
+```
+shot_seconds              under "Size and length": a shot's length when its line doesn't give one (5)
+upscale_pass              under "Upscale"
+frame_labels              under "For review"
+place, place_prompt, place_seed, more places      under "The place"
+```

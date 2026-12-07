@@ -1,6 +1,6 @@
 # H3 Royale: one scene, rendered several ways
 
-[Back to the front page](../README.md) · [Install](../README.md#install) · [The results page](results-page.md) · [Long videos and storyboards](timeline.md) · [Cheat sheet](../ROYALE_CHEATSHEET.md)
+[Back to the front page](../README.md) · [Install](../README.md#install) · [The results page](results-page.md) · [Long scenes and storyboards](long-scenes.md) · [Cheat sheet](../ROYALE_CHEATSHEET.md)
 
 > Draft. This page is about the box you set a comparison up on. Watching and rating what it made is on [the results page](results-page.md).
 
@@ -17,7 +17,8 @@ What you can do with it:
 - **Sweep a value** (`steps = 6 | 10 | 16`) or **cross two sweeps** to get every combination.
 - **Run each arm on several seeds**, to see what is the setting and what is the roll.
 - **See the plan before anything renders**: every arm, the number of takes, a time estimate, and the exact words shot 1 is sent.
-- **Render anything H3 does** as the scene: a single clip, a long storyboard, a continuation of a video, an edit of a video, with reference pictures, video and sound.
+- **Render anything H3 does** as the scene: a single clip, a continuation of a video, an edit of a video, with reference pictures, video and sound.
+- **Make a long scene.** A take can be one shot or a storyboard of many, joined without the wear that chaining clips causes. That has its own page: [Long scenes and storyboards](long-scenes.md).
 - **Keep the whole setup as a template** and load it into any workflow.
 
 Each take is saved as its own video, and the [results page](results-page.md) shows them in a grid as they finish.
@@ -25,7 +26,7 @@ Each take is saved as its own video, and the [results page](results-page.md) sho
 ## The boxes
 
 - **H3 Royale**: the box with every setting in one panel. It takes the text encoder, the two VAEs and whatever pictures, video and sounds you wire in. It loads the model and LoRAs itself, so an arm can swap them.
-- **H3 Royale Words**: two text areas, the prompt and the storyboard, wired into the Royale box. Any box that outputs text can be wired there instead.
+- **H3 Royale Words**: two text areas, the prompt and the storyboard, wired into the Royale box. The storyboard is optional: empty, a take is one shot (or `shots` of them). Any box that outputs text can be wired there instead.
 - **H3 Royale How To** and **H3 Storyboard How To**: boxes that show the two cheat sheets inside the workflow.
 
 The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack, which has to be installed for that workflow. The Royale box itself takes ordinary picture, video and audio wires from any box.
@@ -117,7 +118,7 @@ upscale denoise = 0.3 | 0.5
 upscaler = 3d | 2d | tiled
 ```
 
-Long scenes (see [Long videos and storyboards](timeline.md)).
+Long scenes (see [Long scenes and storyboards](long-scenes.md)).
 
 ```
 hold = 5 | 22
@@ -177,7 +178,7 @@ The place             place, place_prompt, place_seed, more places
 ```
 run            render every take
 plan only      list the arms, count the takes, estimate the time; render nothing
-places only    draw four candidate places and stop (see "A place H3 draws for itself")
+places only    draw four candidate places and stop (see "A place H3 draws for itself" below)
 ```
 
 ### Templates
@@ -221,20 +222,7 @@ The box's `report` output is the plan followed by one line per take (how long it
 
 ## A place H3 draws for itself
 
-Turn on `place` and describe an empty location in `place_prompt`. Before any take, the box renders one 3-second clip from those words alone, with the baseline's settings and the scene's pictures, and hands its middle frame to every take of every arm as one more picture. `{place}` in the prompt or storyboard becomes that picture's tag.
-
-```
-place = on
-place_prompt        the room, the light, where the camera sits, and that no people are visible
-{place}             in the prompt: <Subject 2> is the den in {place}.
-place_seed = -1     the run's seed; any other number is that seed
-+ add a place       a second or third place with its own words and seed: {place 2}, {place 3}
-```
-
-- The place takes the first free picture socket, so one has to be free.
-- `mode = places only` draws four candidates, on `place_seed` and the next three seeds, and stops. On the results page, **Use this place** starts the run in one of them and **Four more** draws the next four.
-- Further places are handed to a storyboard line or not like any picture (`image 4`, `-image 4`, by its socket; the plan says which).
-- With the switch off, `{place}` is sent as typed and the plan says so.
+With `place` on, the box draws an empty location from `place_prompt` before any take and hands that picture to every take of every arm; `{place}` in the prompt is its tag. It is one of the ways to keep a place the same across shots, and is described with the others on [Long scenes and storyboards](long-scenes.md#a-place-h3-draws-for-itself).
 
 ## Caches and privacy
 

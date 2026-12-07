@@ -13,7 +13,10 @@ are the whole reference; the README is an overview for people.
   baseline (arm 0); each line of its `arms` text is one more arm that says only what differs. Every take is written to a
   run folder, and a results page compares them.
 - **H3 Royale Words** (`H3RoyaleWords`): the prompt and the storyboard, wired into the Royale.
-- **H3 Timeline** (`H3RollingTimeline`): the same engine for one take, without arms.
+- **H3 Timeline** (`H3RollingTimeline`): RETIRED (12-07-2026). The node is still registered and still runs, but it is not
+  maintained, its starter workflow (`workflows/H3_Rolling_Timeline.json`) is out of date, and nothing is documented for
+  it. There is one workflow, the Royale: a long scene or storyboard is a Royale take. Do not present this node as a
+  current tool, name its settings in docs, or point anyone to it.
 - `H3RollingRef2VA` / `H3RollingSource`: an older video-to-video pair. Not covered here.
 
 ## Before you render anything
@@ -174,8 +177,7 @@ seeds, the run folder, the page.
   that piece's seed + 7919 × (N − 1).
 - **The cache is per piece.** A shot is found again when its own inputs are the same; a bridge when its inputs and its
   two shots are. Changing one line of a storyboard and queueing again renders that piece and the bridges touching it.
-- `H3RollingTimeline` is this engine as a node of its own for one take with no arms. It takes a wired model and
-  width / height, and its output is under `<Comfy output>/h3_rolling/`.
+- `H3RollingTimeline` is this engine as a node of its own. Retired, see above: use the Royale.
 
 ## Caches, and why a rerun is cheap
 Rendered pieces are cached by everything that went into them. Queueing the same run again, or the same run with one
