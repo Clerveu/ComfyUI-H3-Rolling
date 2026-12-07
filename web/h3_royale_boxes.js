@@ -49,7 +49,7 @@ function sweep(root) {
 }
 
 // ---------------------------------------------------------------- the How To box
-// Shows the pack's cheat sheet (ROYALE_CHEATSHEET.md) as it is on disk, read again every time a workflow with the
+// Shows one of the pack's sheets (ROYALE_CHEATSHEET.md, or STORYBOARD_GUIDE.md in the storyboard box) as it is on disk, read again every time a workflow with the
 // box in it opens. Nothing of it is saved in the workflow.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function sheetHtml(text) {
@@ -82,11 +82,11 @@ function sheetHtml(text) {
   if (code) out.push("<pre>" + esc(code.join("\n")) + "</pre>");
   flush(); return out.join("");
 }
-function howTo(node) {
+function howTo(node, sheet) {
   const root = document.createElement("div"); root.className = "h3howto";
   for (const ev of ["pointerdown", "mousedown", "dblclick", "wheel", "contextmenu", "keydown", "copy"]) root.addEventListener(ev, (e) => e.stopPropagation());
   const read = async () => {
-    try { const r = await api.fetchApi("/h3royale/howto", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); root.innerHTML = sheetHtml(await r.text()); }
+    try { const r = await api.fetchApi("/h3royale/howto" + (sheet ? "?sheet=" + encodeURIComponent(sheet) : ""), { cache: "no-store" }); if (!r.ok) throw new Error(r.status); root.innerHTML = sheetHtml(await r.text()); }
     catch (e) { root.innerHTML = `<p>The cheat sheet couldn't be read from the pack's folder (${esc(e.message)}).</p>`; }
   };
   read(); return { root, read };
@@ -95,8 +95,8 @@ function howTo(node) {
 app.registerExtension({
   name: "H3Rolling.RoyaleBoxes",
   getCustomWidgets() {
-    return { H3_ROYALE_HOWTO(node, inputName) {
-      const h = howTo(node);
+    return { H3_ROYALE_HOWTO(node, inputName, inputData) {
+      const h = howTo(node, inputData?.[1]?.sheet);
       const w = node.addDOMWidget(inputName, "H3_ROYALE_HOWTO", h.root, { getValue: () => "", setValue: () => {}, hideOnZoom: false, getMinHeight: () => 200 });
       w.serialize = false; node.h3howto = h; node.setSize?.([Math.max(node.size[0], 640), Math.max(node.size[1], 700)]);
       return { widget: w };

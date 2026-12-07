@@ -598,9 +598,18 @@ class H3RoyaleHowTo:
         return ()
 
 
+class H3StoryboardHowTo(H3RoyaleHowTo):
+    """The same box showing the storyboard guide (STORYBOARD_GUIDE.md): how a take of several shots is written."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"sheet": ("H3_ROYALE_HOWTO", {"sheet": "storyboard"})}}
+
+
 NODE_CLASS_MAPPINGS = {
     "H3Notes": H3Notes,
     "H3RoyaleHowTo": H3RoyaleHowTo,
+    "H3StoryboardHowTo": H3StoryboardHowTo,
     "H3RollingSource": H3RollingSource,
     "H3RollingPicture": H3RollingPicture,
     "H3RollingRef2VA": H3RollingRef2VA,
@@ -611,6 +620,7 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "H3Notes": "H3 Notes (kept outside the workflow)",
     "H3RoyaleHowTo": "H3 Royale How To (the cheat sheet)",
+    "H3StoryboardHowTo": "H3 Storyboard How To (several shots in one take)",
     "H3RollingSource": "H3 Rolling Source (scrub)",
     "H3RollingPicture": "H3 Rolling Picture (may be empty)",
     "H3RollingRef2VA": "H3 Rolling Ref2VA",

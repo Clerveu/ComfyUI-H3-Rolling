@@ -26,6 +26,7 @@ NODES = [
     ("media", "MiniMaxH3MediaLoader", None, [40, 690], [660, 562], ["[]", None, None, ""]),
     ("split", "MiniMaxH3ReferenceSplitter", None, [40, 1322], [245, 366], None),
     ("howto", "H3RoyaleHowTo", None, [1720, 60], [960, 1328], None),   # the cheat sheet, read from the pack each time
+    ("storyhow", "H3StoryboardHowTo", None, [-620, 60], [640, 1192], None),   # the storyboard guide, left of the Words box
 ]
 # (from node, its output, to node, its input)
 WIRES = [("clip", "CLIP", "royale", "clip"), ("vae", "VAE", "royale", "vae"), ("audio_vae", "VAE", "royale", "audio_vae"),

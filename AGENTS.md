@@ -2,9 +2,9 @@
 
 This file is for an AI agent (or a script) working with this pack on someone's ComfyUI. It covers how to queue a
 Royale run through Comfy's API, how to read what came out, and what the results page's server offers. For what a
-person types on the node, read `ROYALE_CHEATSHEET.md`: every setting an arm line or a storyboard line can say is there,
-one per row, and this file does not repeat them. The two files together are the whole reference; the README is an
-overview for people.
+person types, read `ROYALE_CHEATSHEET.md` (every setting an arm line can change) and `STORYBOARD_GUIDE.md` (the
+storyboard box: takes made of several shots), one item per row; this file does not repeat them. The three files together
+are the whole reference; the README is an overview for people.
 
 `<comfy>` below is the address of the Comfy you are driving, for example `http://127.0.0.1:8188`.
 
@@ -155,7 +155,7 @@ seeds, the run folder, the page.
   `-image N` (start / stop handing over `picture_N`, from this piece on), `take N`, `seed N`, `solo`, `hold 5` /
   `hold 22` on a bridge, `keystone on` / `keystone off` on a shot, and pins (`pin image 3 first`, `pin source first`,
   `pin audio frame 48`). Optional `image N: …` descriptions above the first piece let the node write each piece's
-  subject and retention lines from the pictures that piece has. The cheat sheet's Rolling part lists every one;
+  subject and retention lines from the pictures that piece has. `STORYBOARD_GUIDE.md` lists every one;
   `storyboard.py`'s docstring is the grammar itself; `STORYBOARD_EXAMPLE.md` and `examples/` are a full worked scene.
 - **Lengths.** H3 makes lengths of 17k + 5 frames at 24 fps (22, 39, 56 …). Every length that is asked for snaps to the
   nearest. `shot_seconds` and `bridge_seconds` are the defaults for pieces that don't give one.
@@ -203,5 +203,5 @@ queued from a run's saved job. Do not work around it: if the words are not there
 - `royale_fields.py` is the one list of the node's settings: the panel, the defaults and the API all come from it.
 - After changing the node's inputs, `python workflows/make.py <comfy>` writes the shipped workflow again from what
   Comfy says about the node.
-- `ROYALE_CHEATSHEET.md` is shown inside Comfy by the How To box, read from disk each time. Keep it to what a person
-  types; a list item that opens with `code` is drawn as a two-column row.
+- `ROYALE_CHEATSHEET.md` and `STORYBOARD_GUIDE.md` are shown inside Comfy by the two How To boxes, read from disk each
+  time. Keep them to what a person types; a list item that opens with `code` is drawn as a two-column row.

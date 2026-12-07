@@ -456,9 +456,11 @@ def register(routes):
 
     @routes.get("/h3royale/howto")
     async def howto(request):
-        # the cheat sheet as it is on disk right now (the How To box, web/h3_royale_boxes.js)
+        # a sheet as it is on disk right now (the How To boxes, web/h3_royale_boxes.js): the cheat sheet, or with
+        # ?sheet=storyboard the storyboard guide
+        name = "STORYBOARD_GUIDE.md" if request.query.get("sheet") == "storyboard" else "ROYALE_CHEATSHEET.md"
         try:
-            with open(os.path.join(os.path.dirname(__file__), "ROYALE_CHEATSHEET.md"), encoding="utf-8") as f:
+            with open(os.path.join(os.path.dirname(__file__), name), encoding="utf-8") as f:
                 return web.Response(text=f.read(), content_type="text/plain", headers={"Cache-Control": "no-store"})
         except OSError:
             raise web.HTTPNotFound()
