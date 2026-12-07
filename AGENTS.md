@@ -2,8 +2,9 @@
 
 This file is for an AI agent (or a script) working with this pack on someone's ComfyUI. It covers how to queue a
 Royale run through Comfy's API, how to read what came out, and what the results page's server offers. For what a
-person types on the node, read `ROYALE_CHEATSHEET.md`: every setting an arm line can change is there, and this file
-does not repeat it.
+person types on the node, read `ROYALE_CHEATSHEET.md`: every setting an arm line or a storyboard line can say is there,
+one per row, and this file does not repeat them. The two files together are the whole reference; the README is an
+overview for people.
 
 `<comfy>` below is the address of the Comfy you are driving, for example `http://127.0.0.1:8188`.
 
@@ -137,6 +138,44 @@ GET  /h3royale/where                      {"root", "sep"}: the folder the runs a
 - Stopping a run now is Comfy's own `POST <comfy>/interrupt`. It stops whatever Comfy is rendering.
 - `<comfy>/?h3royale_open=<run id>` opens Comfy's page with that run as a new unsaved workflow;
   add `&arm=<n>&take=<k>` to open one take as the baseline of a new workflow. Nothing is saved or queued by either.
+
+## Rolling: a take made of several pieces
+A single render is one shot. A take can also be several pieces, and everything above still applies to it: arms,
+seeds, the run folder, the page.
+
+- **Layout.** A take goes shot, bridge, shot, bridge, shot. Each shot is rendered by itself from the pictures and its
+  own words. Each bridge is rendered afterwards between two finished shots: it holds the last frames of the shot
+  before it and the first frames of the shot after it, and draws what happens between. Nothing is rendered from a
+  bridge.
+- **Two ways to ask for it.** With an empty storyboard, `"shots": N` in `settings` sends the prompt to N shots with a
+  bridge between each pair. With a storyboard (the `storyboard` string of `H3RoyaleWords`), each `>` starts a shot and
+  each `~` starts a bridge, and the text up to the next marker is that piece's words. They are put where `{beat}` is in
+  the prompt, or on the end of the prompt if it has no `{beat}`.
+- **Per-piece settings** are bare lowercase words right after the marker: a length (`7s`, `158f`), `image N` /
+  `-image N` (start / stop handing over `picture_N`, from this piece on), `take N`, `seed N`, `solo`, `hold 5` /
+  `hold 22` on a bridge, `keystone on` / `keystone off` on a shot, and pins (`pin image 3 first`, `pin source first`,
+  `pin audio frame 48`). Optional `image N: …` descriptions above the first piece let the node write each piece's
+  subject and retention lines from the pictures that piece has. The cheat sheet's Rolling part lists every one;
+  `storyboard.py`'s docstring is the grammar itself; `STORYBOARD_EXAMPLE.md` and `examples/` are a full worked scene.
+- **Lengths.** H3 makes lengths of 17k + 5 frames at 24 fps (22, 39, 56 …). Every length that is asked for snaps to the
+  nearest. `shot_seconds` and `bridge_seconds` are the defaults for pieces that don't give one.
+- **Joins.** `bridge_hold`: `"5 frames"` or `"22 frames"` of each neighbour held by a bridge; 22 also redraws the last
+  17 frames of the shot before it, which carries pace through the join. `lead_in` (on by default): every shot after the
+  first renders 17 extra frames at its start that are never shown, and the bridge lands after them. `bridge_method`:
+  `mask` (the shots' own frames are held; plain cuts) or `keyframe` (the shots are guides; crossfades).
+  `bridge_color` eases a bridge's colours onto its two shots.
+- **Tags per piece.** `<Picture N>` typed by socket number is rewritten, per piece, to the number H3 knows that
+  picture by in that piece; nothing else in the words is changed. What each piece was actually sent is in
+  `royale.json` under `arms[].takes[].pieces[].sent`, and a plan-only run prints shot 1's exact words.
+- **Holding a place across shots.** `keystone` locks shot 1's first frame into the hidden start of every later shot.
+  `{still}` / `{still N}` in the prompt hands a frame from the middle of shot 1 to every later piece. The `place`
+  switch has the model draw the place once, before any take, as one more picture.
+- **Seeds.** Pieces of a take count up from the take's seed unless `same_seed` is on. `take N` on a storyboard line is
+  that piece's seed + 7919 × (N − 1).
+- **The cache is per piece.** A shot is found again when its own inputs are the same; a bridge when its inputs and its
+  two shots are. Changing one line of a storyboard and queueing again renders that piece and the bridges touching it.
+- `H3RollingTimeline` is this engine as a node of its own for one take with no arms. It takes a wired model and
+  width / height, and its output is under `<Comfy output>/h3_rolling/`.
 
 ## Caches, and why a rerun is cheap
 Rendered pieces are cached by everything that went into them. Queueing the same run again, or the same run with one
