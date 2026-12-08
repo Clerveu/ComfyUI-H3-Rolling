@@ -28,7 +28,7 @@ What it does not do: no timeline to drag things on, no trimming, no loops, no st
 
 **A storyboard: writing on a chalkboard** (3 shots, 2 bridges, 35 seconds, upscaled). The room's reference picture changes twice, each time through a bridge.
 
-<!-- MEDIA chalkboard: upload chalkboard.mp4 again here. The old upload (asset 971a092f) only plays for the repo's owner. -->
+https://github.com/user-attachments/assets/971a092f-26b7-40ec-8fc7-7471c91a90d3
 
 **Continuous movement: a run, 10 seconds per piece** (4 shots, 3 bridges, 63 seconds, one prompt, one character sheet).
 
