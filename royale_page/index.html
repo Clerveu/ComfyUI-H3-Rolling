@@ -82,13 +82,14 @@
   .track i.r { background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
   .track i.f { background:var(--bad); }
 
-  #gtools { flex:none; display:flex; align-items:center; gap:12px; padding:6px 14px; font-size:12.5px; color:var(--dim); flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  #gtools { flex:none; display:flex; align-items:flex-start; gap:14px; padding:6px 14px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
+  #gleft { flex:none; max-width:60%; display:flex; flex-direction:column; gap:5px; min-width:0; }
+  #gaxes { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; }
+  #gright { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
   #gtools button { font-size:12.5px; padding:2px 8px; }
   #gtools button.on { border-color:var(--accent); color:var(--accent); }
   #gtools label { display:inline-flex; gap:5px; align-items:center; }
   #gtools #tnames { width:190px; font-size:12.5px; padding:2px 7px; }
-  #gtools .leg { display:inline-flex; gap:10px; align-items:center; margin-left:auto; }
-  #gtools .leg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:3px; vertical-align:-1px; }
   #gwrap { flex:1; min-height:0; overflow:auto; padding:6px 14px 10px; background:var(--deep); }
   #mcap { font-size:12px; color:var(--dim); margin:0 0 6px; min-height:16px; }
   #grid { display:grid; gap:8px; align-items:end; width:max-content; user-select:none; }
@@ -107,7 +108,6 @@
   #grid .corner0 #hdrtog { margin-right:0; }
   #grid.hopen .ch { display:block; -webkit-line-clamp:unset; overflow:visible; }
   #grid.hopen .rh { white-space:normal; width:auto; min-width:100px; max-width:280px; overflow-wrap:anywhere; text-overflow:clip; }
-  #gmapbox { flex-basis:100%; display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
   #gmaptog { font-size:12px; padding:0 7px; }
   #gmap { max-height:24vh; max-width:100%; overflow:auto; }
   #gmapgrid { display:grid; gap:2px; width:max-content; user-select:none; }
@@ -142,17 +142,17 @@
   #hcard .hh:empty { display:none; }
   #hcard .hh { color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #hcard .hh b { color:var(--text); font-weight:600; }
-  #hcard .scz:empty { display:none; }
+  #hcard .scz:empty, #hcard .thz:empty { display:none; }
   #hcard .scz button { min-width:22px; }
   #hcard .note { width:100%; font-size:12.5px; padding:4px 8px; }
   .cell .meta { display:flex; gap:6px; align-items:flex-start; padding:4px 6px; font-size:12px; line-height:16px; height:var(--mh, 24px); color:var(--dim); }
-  .cell .meta .mw { flex:1; min-width:0; overflow:hidden; }
-  .cell .meta .lb { color:var(--text); font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .cell .meta .nt { color:var(--text); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+  .cell .meta .mw { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cell .meta .lb { color:var(--text); font-weight:500; margin-right:6px; }
+  .cell .meta .nt { color:var(--text); }
   .scb { font:700 11px/1 system-ui; padding:2px 5px; border-radius:3px; color:#fff; text-shadow:0 1px 2px #000; }
   .cell .meta .scb { flex:none; align-self:flex-end; }
   #grid.hopen .cell .meta { height:auto; min-height:var(--mh, 24px); }
-  #grid.hopen .cell .meta .lb { white-space:normal; overflow-wrap:anywhere; }
+  #grid.hopen .cell .meta .mw { white-space:normal; overflow-wrap:anywhere; }
   .cell.landed { animation:landed 2.2s ease-out 1; }
   @keyframes landed { 0%, 40% { box-shadow:0 0 0 5px #fff; } 100% { box-shadow:0 0 0 2px transparent; } }
   .cell.justin { animation:justin 1.4s ease-out 1; }
@@ -334,7 +334,7 @@
     button, select { min-height:30px; }
     #top { flex-wrap:wrap; padding:6px 10px 6px 48px; gap:6px; } #top .ttl { max-width:70vw; } #top .meta { white-space:normal; flex-basis:100%; } #top .grow { display:none; }
     #runprog { flex-wrap:wrap; } .track { width:100%; } #rctl { flex-wrap:wrap; }
-    #gtools { gap:8px; padding:6px 10px; } #gtools .leg { margin-left:0; flex-wrap:wrap; }
+    #gtools { gap:8px; padding:6px 10px; flex-wrap:wrap; } #gleft { max-width:100%; } #gright { flex:1 1 100%; } #gtools #tnames { width:140px; }
     #gwrap { padding:6px 8px 10px; }
     .tbar { flex-wrap:wrap; } .tbar .scrub { flex-basis:100%; }
     footer { flex-wrap:wrap; gap:4px 14px; } footer .keys { margin-left:0; white-space:normal; }
@@ -375,26 +375,26 @@
     <header id="top"></header>
     <div id="runprog"><div class="track"></div><span></span><span class="grow"></span><span id="rctl"></span></div>
     <div id="gtools">
-      <label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run.">across <select id="axA"></select></label>
-      <button id="axswap" title="Swap across and down (G)">&#8646;</button>
-      <label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run.">down <select id="axD"></select></label>
-      <button id="fitbtn" title="Make the cells as large as fit in the window">fit</button>
-      <label title="Cell size; moving it turns fit off">size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label>
-      <label title="What the map's colours show: one thumb or the score">colour by <select id="by"></select></label>
-      <label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> colour the clips</label>
-      <label title="Write each take's note under its clip"><input type="checkbox" id="notesbox"> display notes</label>
-      <label title="Up to four thumbs, named by you, separated by commas">thumbs <input id="tnames" type="text" placeholder="overall, hands, follows prompt"></label>
-      <label title="A 0-10 row on every take. Number keys set it on the side that moves."><input type="checkbox" id="scoreon"> 0-10 score</label>
-      <button id="clearpicks" title="Unpick A and B">Clear picks</button>
-      <label title="Blind: the finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> blind</label>
-      <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket</button>
-      <span class="leg">
-        <span><i style="background:var(--accent)"></i>A</span><span><i style="background:var(--b)"></i>B</span>
-        <span><i style="background:transparent;border:1px dashed var(--dim)"></i>waiting</span>
-        <span><i style="background:var(--accent);opacity:.6"></i>rendering</span>
-        <span><i style="background:var(--bad)"></i>failed</span>
-      </span>
-      <div id="gmapbox"><button id="gmaptog" title="Fold the map away, or open it"></button><div id="gmap"><div id="gmapgrid"></div></div></div>
+      <div id="gleft">
+        <div id="gaxes">
+          <label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run.">across <select id="axA"></select></label>
+          <button id="axswap" title="Swap across and down (G)">&#8646;</button>
+          <label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run.">down <select id="axD"></select></label>
+          <button id="gmaptog" title="Fold the map away, or open it"></button>
+        </div>
+        <div id="gmap"><div id="gmapgrid"></div></div>
+      </div>
+      <div id="gright">
+        <button id="fitbtn" title="Make the cells as large as fit in the window">Auto-fit</button>
+        <label title="Cell size; moving it turns Auto-fit off. The mouse wheel on this slider, or Ctrl and the wheel over the grid, changes it too.">Size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label>
+        <label title="Up to four thumbs, named by you, separated by commas">Custom Thumbs <input id="tnames" type="text" placeholder="separate, by, comma"></label>
+        <label title="What the map's colours show: the score or one of your thumbs">Heatmap Color <select id="by"></select></label>
+        <label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> Heatmap On Clips</label>
+        <label title="Write each take's note in the strip under its clip"><input type="checkbox" id="notesbox"> display notes</label>
+        <label title="The finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> Blind Rating</label>
+        <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket Rating</button>
+        <button id="clearpicks" title="Unpick A and B">Clear picks</button>
+      </div>
     </div>
     <div id="gwrap"><div id="axoffer"></div><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
     <div class="tbar" id="gbar">
@@ -504,8 +504,13 @@ function nameOf(x, how) {
   if (blind) return `take ${blindNo[x.key] || "?"}`;
   return how === "short" ? `arm ${x.arm.n} · seed ${x.r + 1}` : `arm ${x.arm.n} (${armName(x.arm)}), seed ${x.r + 1}`;
 }
-function thumbs() { const v = RY.pref("thumbs." + runId); return Array.isArray(v) && v.length ? v.slice(0, 4) : ["overall"]; }
-function scoreOn() { return !!RY.pref("score." + runId); }
+// thumbs: the names typed for this run; a run rated before thumbs were optional keeps the names its ratings use
+function thumbs() {
+  const v = RY.pref("thumbs." + runId); if (Array.isArray(v)) return v.slice(0, 4);
+  const used = new Set(); for (const r of Object.values(RY.votes(runId) || {})) for (const [n, u] of Object.entries((r && r.up) || {})) if (u) used.add(n);
+  return [...used].slice(0, 4);
+}
+function scoreOn() { return true; }
 function vote(key) { return RY.votes(runId)[key] || { up: {}, score: null, note: "" }; }
 // red at 0 through orange and yellow; 7 is about where yellow turns green, then green, teal, and blue at 10
 function scoreColour(s) { const h = s <= 7 ? s * 95 / 7 : 95 + (s - 7) * 115 / 3; return `hsl(${Math.round(h)} 62% 44%)`; }
@@ -707,7 +712,6 @@ async function openRun(id) {
   focusKey = null; clock.t = 0; openPiece = null;
   blind = !!RY.pref("blind." + id); $("#blind").checked = blind;
   $("#tnames").value = thumbs().join(", ");
-  $("#scoreon").checked = scoreOn();
   renderHeader(); renderList(true); renderTools(); renderGrid(); renderInfo();
 }
 
@@ -780,7 +784,7 @@ function axisVals(id) {
 }
 function rowPart(g, v) { return g.members.length === 1 ? `${g.name} ${v.head}` : v.head; }
 // colour by: one thumb or the score; the map always shows it, the clips' frames only with "colour the clips"
-function byOptions() { return [...thumbs().map((n) => ["t:" + n, "thumb: " + n]), ...(scoreOn() ? [["score", "score 0-10"]] : []), ["none", "nothing"]]; }
+function byOptions() { return [["score", "0-10"], ...thumbs().map((n) => ["t:" + n, "thumb: " + n]), ["none", "nothing"]]; }
 function colourBy() { const v = RY.pref("by." + runId); return byOptions().some(([o]) => o === v) ? v : byOptions()[0][0]; }
 function cellColour(key) {
   const by = colourBy(); if (by === "none") return "";
@@ -837,7 +841,7 @@ function computeLayout() {
   if (wrapped) for (const k of list) labels[k] = cols[pos[k].c].head;
   finish({ cols, rows, R, C, cells, wrapped, list, rest });
 }
-function metaH() { const lab = !!(layout && layout.wrapped), notes = !!RY.pref("notes"); return 8 + 16 * (lab ? (notes ? 3 : 1) : (notes ? 2 : 1)); }
+function metaH() { return 24; }
 function cellSize(hdrH = 40, rhW = 108) {
   const p = RY.pref("cw") ?? "fit";
   if (p !== "fit") return +p;
@@ -878,8 +882,8 @@ function patchCell(el) {
   const stt = el.querySelector(".stt"); if (stt._h !== sh) { stt.innerHTML = sh; stt._h = sh; }
   el.querySelector(".ov").innerHTML = `<span class="tg a">A</span><span class="tg b">B</span>`;
   // under the clip: its name only where nothing else names it (a wrapped row, blind), the note if notes are shown, the score
-  const lab = el._label ? `<div class="lb">${esc(el._label)}</div>` : "", note = RY.pref("notes") && v.note ? `<div class="nt">${esc(v.note)}</div>` : "";
-  el.querySelector(".meta").innerHTML = `<div class="mw">${lab}${note}</div>${v.score != null && scoreOn() ? `<span class="scb" style="background:${scoreColour(v.score)}">${v.score}</span>` : ""}`;
+  const lab = el._label ? `<span class="lb">${esc(el._label)}</span>` : "", note = RY.pref("notes") && v.note ? `<span class="nt">${esc(v.note)}</span>` : "";
+  el.querySelector(".meta").innerHTML = `<div class="mw" title="${RY.pref("notes") && v.note ? esc(v.note) : ""}">${lab}${note}</div>${v.score != null && scoreOn() ? `<span class="scb" style="background:${scoreColour(v.score)}">${v.score}</span>` : ""}`;
   if (card.key === key) renderCard();
   if (before && before !== "done" && t.status === "done") { el.classList.add("justin"); }
   el._status = t.status;
@@ -888,9 +892,9 @@ function cellEl(key) { return $(`#grid .cell[data-key="${key}"]`); }
 function patchGrid() { for (const el of $$("#grid .cell")) patchCell(el); updateLive(); renderMini(); }
 // the map above the grid: one block per take in the grid's layout, in the colour by colours
 function renderMini() {
-  const box = $("#gmapbox"), open = RY.pref("gmap") !== false;
-  if (!man || !layout || man.mode === "places only") { box.style.display = "none"; return; }
-  box.style.display = "";
+  const box = $("#gmap"), tog = $("#gmaptog"), open = RY.pref("gmap") !== false;
+  if (!man || !layout || man.mode === "places only") { box.style.display = tog.style.display = "none"; return; }
+  tog.style.display = "";
   $("#gmaptog").innerHTML = open ? "&#9662; map" : "&#9656; map"; $("#gmap").style.display = open ? "" : "none";
   if (!open) return;
   const G = $("#gmapgrid");
@@ -1041,13 +1045,13 @@ $("#grid").addEventListener("dblclick", (e) => {
 const card = { el: null, key: null, showT: null, hideT: null, over: false };
 (function makeCard() {
   const c = document.createElement("div"); c.id = "hcard";
-  c.innerHTML = `<div class="hh"></div><div class="thz"></div><div class="scz"></div><input class="note" type="text" placeholder="note on this take">`;
+  c.innerHTML = `<div class="scz"></div><div class="thz"></div><input class="note" type="text" placeholder="note on this take"><div class="hh"></div>`;
   document.body.appendChild(c); card.el = c;
   c.addEventListener("mouseenter", () => { card.over = true; clearTimeout(card.hideT); });
   c.addEventListener("mouseleave", () => { card.over = false; hideCardSoon(); });
   c.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || !card.key) return; if (b.dataset.th) setThumbKey(card.key, b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(card.key, +b.dataset.s); });
   const n = c.querySelector(".note");
-  const save = (k) => { clearTimeout(n._t); if (!k || !getTake(k) || n.value === (vote(k).note || "")) return; RY.vote(runId, k, { note: n.value }); const el = cellEl(k); if (el) patchCell(el); };
+  const save = (k) => { clearTimeout(n._t); if (!k || !getTake(k) || n.value === (vote(k).note || "")) return; RY.vote(runId, k, { note: n.value }); const el = cellEl(k); if (el) patchCell(el); renderMini(); };
   n.addEventListener("input", () => { const k = card.key; clearTimeout(n._t); n._t = setTimeout(() => save(k), 250); });
   n.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(card.key); n.blur(); } });
   n.addEventListener("blur", () => { save(card.key); hideCardSoon(); });
@@ -1391,7 +1395,7 @@ function renderRows() {
         : `<span class="tag">${s}</span><span class="thz"></span><span class="scz"></span><input class="note" type="text" placeholder="note on this take"><span class="rt"></span>
            ${st.A && st.B ? `<button class="swap" title="Make prev / next step this side instead (L)">step this side instead</button>` : ""}`;
       const n = row.querySelector(".note"), key = x.key;
-      const rid = runId, saveNote = () => { clearTimeout(n._t); n._t = null; if (rid !== runId || n.value === (vote(key).note || "")) return; RY.vote(rid, key, { note: n.value }); const el = cellEl(key); if (el) patchCell(el); };
+      const rid = runId, saveNote = () => { clearTimeout(n._t); n._t = null; if (rid !== runId || n.value === (vote(key).note || "")) return; RY.vote(rid, key, { note: n.value }); const el = cellEl(key); if (el) patchCell(el); renderMini(); };
       n.oninput = () => { clearTimeout(n._t); n._t = setTimeout(saveNote, 250); };
       n.onblur = saveNote;
       if (moving) n.onkeydown = (e) => {
@@ -1497,13 +1501,20 @@ function step(dx, dy) {
 
 // ------------------------------------------------------------ grid controls
 
+function wheelSize(e) {
+  e.preventDefault();
+  const c = $("#cw"), v = Math.max(+c.min, Math.min(+c.max, +c.value + (e.deltaY < 0 ? 20 : -20)));
+  if (v === +c.value) return;
+  c.value = v; c.dispatchEvent(new Event("input"));
+}
+$("#cw").addEventListener("wheel", wheelSize, { passive: false });
+$("#gwrap").addEventListener("wheel", (e) => { if (e.ctrlKey) wheelSize(e); }, { passive: false });
 $("#fitbtn").onclick = () => { RY.pref("cw", "fit"); renderTools(); renderGrid(); };
 $("#cw").oninput = (e) => { RY.pref("cw", +e.target.value); document.documentElement.style.setProperty("--cw", e.target.value + "px"); $("#fitbtn").classList.remove("on"); clearTimeout($("#cw")._t); $("#cw")._t = setTimeout(renderGrid, 150); };
 $("#by").onchange = (e) => { RY.pref("by." + runId, e.target.value); patchGrid(); renderMap(); };
 $("#clipcol").onchange = (e) => { RY.pref("clipcol", e.target.checked); patchGrid(); };
-$("#notesbox").onchange = (e) => { RY.pref("notes", e.target.checked); renderGrid(); };
-$("#tnames").onchange = (e) => { const n = e.target.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 4); RY.pref("thumbs." + runId, n.length ? n : ["overall"]); e.target.value = thumbs().join(", "); renderTools(); patchGrid(); };
-$("#scoreon").onchange = (e) => { RY.pref("score." + runId, e.target.checked); renderTools(); patchGrid(); };
+$("#notesbox").onchange = (e) => { RY.pref("notes", e.target.checked); patchGrid(); };
+$("#tnames").onchange = (e) => { const n = e.target.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 4); RY.pref("thumbs." + runId, n); e.target.value = thumbs().join(", "); renderTools(); patchGrid(); };
 $("#blind").onchange = (e) => {
   if (!man) return;
   blind = e.target.checked; RY.pref("blind." + runId, blind);
@@ -1755,7 +1766,7 @@ function copyRatings() {
   }
   if (!out.length) { toast("Nothing rated in this run yet."); return; }
   const r = RY.runs().find((x) => x.id === runId);
-  copyText(`${RY.title(r)} (${RY.when(man.started)})\nthumbs: ${names.join(", ")}${scoreOn() ? "; score 0-10 on" : ""}\n` + out.join("\n"), `Copied ${pl(out.length, "rated take")}.`);
+  copyText(`${RY.title(r)} (${RY.when(man.started)})\nthumbs: ${names.join(", ") || "none"}; score 0-10\n` + out.join("\n"), `Copied ${pl(out.length, "rated take")}.`);
 }
 // ------------------------------------------------------------ the foot: what is kept, the cache
 async function renderFoot() {
@@ -1826,8 +1837,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "[") { handled(); jump(-1); }
   else if (k === "]") { handled(); jump(1); }
   else if (/^[0-9]$/.test(k)) { handled(); setScoreKey(st[unlocked()], +k); }
-  else if (k === "+" || k === "=") { handled(); setThumbKey(st[unlocked()], thumbs()[0], 1); }
-  else if (k === "-" || k === "_") { handled(); setThumbKey(st[unlocked()], thumbs()[0], -1); }
+  else if (k === "+" || k === "=" || k === "-" || k === "_") { handled(); if (!thumbs().length) return toast("Name a thumb in Custom Thumbs first; + and - set the first one."); setThumbKey(st[unlocked()], thumbs()[0], k === "+" || k === "=" ? 1 : -1); }
 });
 document.addEventListener("keyup", (e) => {   // holding M peeks at the map; a quick press leaves it open
   if ((e.key === "m" || e.key === "M") && view === "compare" && mOpenedByPress && performance.now() - mDown > 400) setMap(false);

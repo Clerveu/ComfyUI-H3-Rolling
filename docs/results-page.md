@@ -65,12 +65,12 @@ Continue         on a paused or stopped run: queue the rest as a new run with th
 
 ## The grid
 
-One cell per take, always, with a still. A cell under the mouse plays; **Play all** plays every take on screen together on one clock. The column and row heads say what each take is, so the cell itself carries no arm or seed: under the still is a strip that holds the take's note (with **display notes** on) and its score.
+One cell per take, always, with a still. A cell under the mouse plays; **Play all** plays every take on screen together on one clock. The column and row heads say what each take is, so the cell itself carries no arm or seed: under the still is a strip that holds the take's note (with **display notes** on, one line) and its score.
 
 - **Picking.** Click a take to pick it as A, the next as B; with both picked, a click replaces the side that moves. Click a picked take to unpick it: the other keeps its letter, and the next click fills the empty one. Shift-click picks B. Double-click opens one take alone. With one take picked, it is the one heard in the grid, moved by the arrows and rated by the keys.
 - **Headers.** The ▸ in the grid's top-left corner opens the column and row heads to their full text, for when the cells are too small to show a setting in full; ▾ cuts them back.
 - **Transport.** Play all, one frame back and forward, speed (1x, 1/2, 1/4), mute, and a scrub bar that moves every take.
-- **Cell size.** `fit` makes the cells as large as fit in the window; the `size` slider sets it by hand, down to small enough to see a large run at once.
+- **Cell size.** `Auto-fit` makes the cells as large as fit in the window; the `Size` slider sets it by hand, down to small enough to see a large run at once. The mouse wheel on the slider, or Ctrl and the wheel over the grid, changes it too.
 - **A take still waiting, rendering or failed** is shown as such in its cell. A rendering take shows a strip with one segment per piece; a failed one carries its error.
 
 ## From ratings to a picture of the run
@@ -80,18 +80,18 @@ This is the part of the page the rest serves. It has four steps, and each is one
 ### 1. Name what you are judging
 
 ```
-thumbs        up to four names, separated by commas: overall, hands, follows prompt
-0-10 score    tick it to get a score row on every take
+0-10              a score row on every take, always there
+Custom Thumbs     up to four names, separated by commas: overall, hands, follows prompt
 ```
 
-A thumb is a yes / no on one thing: up, down, or not rated. Name one for each thing you want to track separately. With no names typed there is one thumb, "overall". The score is one number per take, for when yes / no is too coarse. The names and the score switch are kept with the run.
+The score is one number per take. A thumb is a yes / no on one thing: up, down, or not rated; name one for each thing you want to track separately. With no names typed there are no thumbs. The names are kept with the run.
 
 ### 2. Rate the takes
 
-Hover a finished take in the grid (or tap it on a phone) and a card hangs below the cell, with how long the take took at the top:
+Hover a finished take in the grid (or tap it on a phone) and a card hangs below the cell, with how long the take took at the bottom:
 
+- the 0-10 row; click the same number again to clear it;
 - a `+` and a `−` for each of your thumbs; click the same one again to clear it;
-- the 0-10 row, if the score is on; click the same number again to clear it;
 - a note on the take.
 
 In compare, the keys rate the side that moves, so you can rate while stepping through the run:
@@ -105,8 +105,8 @@ Every rating is saved as you make it, in the run's folder (`ratings.json`). A ta
 
 Two ways to keep your own expectations out of it:
 
-- **Blind** puts the finished takes in a shuffled order that stays put, numbers them, and hides which arm each one is everywhere on the page, the settings panel included. Rate them, then untick blind: the grid goes back to its layout with the ratings in place.
-- **Bracket** shuffles the finished takes and shows two at a time. Pick the better one (left / right arrow) and it goes on to the next round, until one is left. The result is a ranking of every take, kept with the run, which can be copied as text. It needs at least two finished takes.
+- **Blind Rating** puts the finished takes in a shuffled order that stays put, numbers them, and hides which arm each one is everywhere on the page, the settings panel included. Rate them, then untick blind: the grid goes back to its layout with the ratings in place.
+- **Bracket Rating** shuffles the finished takes and shows two at a time. Pick the better one (left / right arrow) and it goes on to the next round, until one is left. The result is a ranking of every take, kept with the run, which can be copied as text. It needs at least two finished takes.
 
 ### 3. Lay the grid out by what the run changed
 
@@ -130,10 +130,10 @@ swap (G)          swap across and down, when down is a setting
 ### 4. Colour by a judgement
 
 ```
-colour by          thumb: <each of your names> / score 0-10 / nothing; starts on the first thumb
+Heatmap Color      0-10 / thumb: <each of your names> / nothing; starts on 0-10
 the map            under across and down: one block per take, in the grid's layout, in those colours; ▾ folds it
-colour the clips   the same colours on the clips' frames (off at first)
-display notes      each take's note under its clip (off at first)
+Heatmap On Clips   the same colours on the clips' frames (off at first)
+display notes      each take's note in the strip under its clip (off at first)
 ```
 
 ```
@@ -141,7 +141,7 @@ a thumb       green: up        red: down        grey: not rated
 the score     red at 0, through orange and yellow to about 7, then green, teal and blue at 10; grey: not scored
 ```
 
-Hover a block for its setting, score and note. Clicking a block does what clicking its clip does. Switch `colour by` from one thumb to the next to look at the same run through each of your judgements in turn.
+Hover a block for its setting, score and note. Clicking a block does what clicking its clip does. Switch `Heatmap Color` from one thumb to the next to look at the same run through each of your judgements in turn.
 
 ### Reading it
 
@@ -157,7 +157,7 @@ The map shows the whole run as colour at once, whatever the size of the cells.
 
 - **Copy ratings** (top of the run) copies every rated take as plain text: its arm and what the arm changes, its seed, its thumbs, score and note.
 - **Export** makes one video of chosen takes side by side, each under its settings.
-- In compare, the **map** (M) shows the whole run as small stills in the grid's layout, framed in the `colour by` colours, with A and B marked. Click a still to put that take on screen.
+- In compare, the **map** (M) shows the whole run as small stills in the grid's layout, framed in the `Heatmap Color` colours, with A and B marked. Click a still to put that take on screen.
 
 ## Compare
 
