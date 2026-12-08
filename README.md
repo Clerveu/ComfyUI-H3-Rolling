@@ -46,6 +46,8 @@ And the part about nothing building up, as one run: 16 clips and the 15 stretche
 
 [![A run in 16 shots and 15 bridges, 2 minutes 34 seconds](https://img.youtube.com/vi/4NjcilVhwvI/hqdefault.jpg)](https://youtube.com/shorts/4NjcilVhwvI)
 
+<sub>That run is there for one thing: the picture not wearing out. Her pace wanders from clip to clip because it was rendered with an older, shorter handoff between clips, since fixed, and with 5-second clips, far shorter than you'd use for real, to pack that many joins into one video.</sub>
+
 [Read more: long scenes and storyboards](docs/long-scenes.md)
 
 ### How they fit together
