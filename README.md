@@ -75,6 +75,9 @@ I wanted long, continuous scenes where the last second looks as good as the firs
 - **If something happens on every single take, one short take is the test.** Three seeds of a long video is for finding out whether a thing is real. Once it shows up every time, a 5 second version on one seed answers "is it there or not" in a few minutes.
 - **Test in a place where nothing can move.** I chased a "camera drift" for a while that was partly clouds drifting behind the subject and snapping back at the end of a bridge. A room with no windows fixed the test.
 - **The scheduler was the grain.** On my model `simple` against `beta` was the whole difference between a clean picture and a noisy one, under two different samplers. I would not have found that without the map.
+- **Paste the ratings into a chat.** Copy ratings puts every take's thumbs, score and note on the clipboard as plain text. I rate a run, paste that to an assistant and ask what's going wrong. It is quicker than I am at seeing which setting the bad takes share.
+
+<img src="docs/media/copy-ratings-claude.png" alt="The copied ratings pasted into Claude Code, and its answer: it's the scheduler, and the sampler hardly matters" width="820">
 
 There is a second list, about writing long scenes, on [that page](docs/long-scenes.md#what-i-learned-using-it).
 

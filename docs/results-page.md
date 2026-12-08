@@ -157,6 +157,10 @@ Hover a block for its setting, score and note. Clicking a block does what clicki
 
 https://github.com/user-attachments/assets/97b21125-9320-42f2-a75e-b17b140d0799
 
+Below: three thumbs of my own (`face, clothes, balls`), `Heatmap Color` set to the face thumb with the colours on the clips, and notes showing. Every karras take is red, and so is most of the simple row.
+
+![A run of four samplers against three schedulers, framed in red and green by the face thumb, with a note under each take and the rating card open under one](media/thumbs.png)
+
 ### Reading it
 
 With a setting across and seeds down, each column is one value of that setting on every seed:
@@ -172,6 +176,10 @@ The map shows the whole run as colour at once, whatever the size of the cells.
 - **Copy ratings** (top of the run) copies every rated take as plain text: its arm and what the arm changes, its seed, its thumbs, score and note.
 - **Export** makes one video of chosen takes side by side, each under its settings.
 - In compare, the **map** (M) shows the whole run as small stills in the grid's layout, framed in the `Heatmap Color` colours, with A and B marked. Click a still to put that take on screen.
+
+What I mostly do with Copy ratings is paste it into a chat with an assistant and ask what's going wrong. Twelve lines of thumbs and notes is a small enough thing for it to read all at once, and it is quicker than I am at seeing which setting the bad ones share. This is the run in the picture above:
+
+![The copied ratings pasted into Claude Code, and its answer: it's the scheduler, and the sampler hardly matters](media/copy-ratings-claude.png)
 
 ## Compare
 
