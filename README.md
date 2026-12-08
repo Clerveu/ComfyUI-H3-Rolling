@@ -1,6 +1,5 @@
 # H3 Royale
 
-<!-- HEADLINE: placeholder. The owner writes the final wording of these two paragraphs himself. -->
 I made this for myself. I'm not a maintainer and I don't want to be one.
 
 The only reason it's public: I went looking for what other people use to compare MiniMax H3 renders side by side, and I couldn't find a single tool that does it. So here's mine. Take whatever is useful.
@@ -17,8 +16,6 @@ A ComfyUI node pack for MiniMax H3 video. It does two things:
 ### [H3 Royale](docs/royale.md): set up the comparison
 
 One box in ComfyUI. You set a scene up once, the way you normally would. Then you list what you want to try, one row each: a different number of steps, a LoRA on and off, a LoRA at five strengths, another model, different words in the prompt. Press Run once and it renders every version on the same seeds, so the only difference between any two of them is the thing you changed. It tells you what it is about to do and roughly how long it will take before it renders anything.
-
-<!-- MEDIA royale-box: the H3 Royale box with its panel open and a few arms filled in -->
 
 [Read more: the Royale box](docs/royale.md)
 

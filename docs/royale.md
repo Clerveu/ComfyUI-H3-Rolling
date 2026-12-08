@@ -29,8 +29,6 @@ Each take is saved as its own video, and the [results page](results-page.md) sho
 - **H3 Royale Words**: two text areas, the prompt and the storyboard, wired into the Royale box. The storyboard is optional: empty, a take is one shot (or `shots` of them). Any box that outputs text can be wired there instead.
 - **H3 Royale How To** and **H3 Storyboard How To**: boxes that show the two cheat sheets inside the workflow.
 
-<!-- MEDIA royale-box: the H3 Royale box with its panel open, the Words box wired into it -->
-
 The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack, which has to be installed for that workflow. The Royale box itself takes ordinary picture, video and audio wires from any box.
 
 Pictures go into `picture_1` to `picture_9`; `picture_1` is `<Picture 1>` in the prompt. A new socket shows when the last one is wired.
@@ -38,8 +36,6 @@ Pictures go into `picture_1` to `picture_9`; `picture_1` is `<Picture 1>` in the
 ## The baseline and the arms
 
 Whatever the box is set to is the baseline, arm 0. The **Arms** section lists the others. It can be typed as text or filled in as a table; the two are the same thing, and switching from one to the other carries over what is there.
-
-<!-- MEDIA arms-two-ways: two small pictures side by side, the same arms as table rows and as typed lines -->
 
 As text:
 
@@ -201,8 +197,6 @@ Every run prints its plan first, and `mode = plan only` stops there. The plan li
 - which tag each picture, sound and RefMod gets;
 - the slots and the baseline's words for each;
 - the exact words shot 1 is sent, for the baseline and for any arm whose words differ.
-
-<!-- MEDIA plan: a plan-only report on the box, optional -->
 
 A line that cannot be run is refused here, before anything renders, with the arm named: a name that matches no file or more than one, a setting an arm cannot change, a slot the prompt does not have, a setting that needs a pack that is not installed, a piece too short for its holds.
 

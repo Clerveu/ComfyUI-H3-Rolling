@@ -41,9 +41,6 @@ https://github.com/user-attachments/assets/0ee637ae-1e98-4204-a992-8fc59c5cca1a
 
 Left: preview size, with a label on every piece. Right: the same run through the upscale pass. Both open on YouTube.
 
-<!-- MEDIA joins: optional. join_before_after_1.mp4 and _2.mp4, a join arriving on a shot's first frame and then 17 frames in -->
-<!-- MEDIA pace: optional. pace_before_5_frame_holds.mp4 and pace_after_22_frame_holds.mp4 -->
-
 ## How it works
 
 The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.

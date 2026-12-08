@@ -18,8 +18,6 @@ The page is served by Comfy itself, so there is nothing else to install or start
 
 Open `/h3royale` on your Comfy's address, for example `http://127.0.0.1:8188/h3royale`. Each run's report on the box ends with the address of its own page.
 
-<!-- MEDIA page: the whole page on one run: run list, toolbar, map and grid -->
-
 
 What you can do with it:
 
@@ -55,8 +53,6 @@ Delete run              the run and its takes; not while it is rendering
 ## While a run is going
 
 A progress strip shows how many takes are done, rendering and failed, and about how long is left.
-
-<!-- MEDIA rendering: a clip of a run filling in, takes landing in their cells -->
 
 
 ```
@@ -99,8 +95,6 @@ Hover a finished take in the grid (or tap it on a phone) and a card hangs below 
 - the 0-10 row; click the same number again to clear it;
 - a `+` and a `−` for each of your thumbs; click the same one again to clear it;
 - a note on the take.
-
-<!-- MEDIA rating: the rating card open under a take: score row, thumbs, note -->
 
 In compare, the keys rate the side that moves, so you can rate while stepping through the run:
 
@@ -156,8 +150,6 @@ the score     red at 0, through orange and yellow to about 7, then green, teal a
 Hover a block for its setting, score and note. Clicking a block does what clicking its clip does. Switch `Heatmap Color` from one thumb to the next to look at the same run through each of your judgements in turn.
 
 https://github.com/user-attachments/assets/97b21125-9320-42f2-a75e-b17b140d0799
-
-<!-- MEDIA thumbs: the same run, adding a thumb name and switching Heatmap Color to it -->
 
 ### Reading it
 
@@ -227,8 +219,6 @@ The panel (I) shows, for the picked takes:
 ## A places run
 
 A run made with `mode = places only` has no takes (see [a place H3 draws for itself](long-scenes.md#a-place-h3-draws-for-itself)). Its page shows the four candidate places with their seeds.
-
-<!-- MEDIA places: the four candidate places with Use this place under them -->
 
 
 ```
