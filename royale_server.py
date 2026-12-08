@@ -533,6 +533,18 @@ def register(routes):
         size = await asyncio.get_running_loop().run_in_executor(None, _cache_size)
         return _json({"keep_words": royale_config.keep_words(), "cache": size})
 
+    @routes.get("/h3royale/settings")
+    async def settings_get(request):
+        return _json({"settings": royale_config.load(), "defaults": royale_config.DEFAULTS})
+
+    @routes.post("/h3royale/settings")
+    async def settings_set(request):
+        try:
+            got = royale_config.save(await request.json())
+        except (ValueError, TypeError) as e:
+            return _json({"error": str(e)}, status=400)
+        return _json({"settings": got, "defaults": royale_config.DEFAULTS})
+
     @routes.post("/h3royale/cache/clear")
     async def cache_clear(request):
         def clear():

@@ -45,6 +45,39 @@ def load():
     return cfg
 
 
+def save(values):
+    """Write the settings the results page sends; only known keys, each checked. -> the settings as now saved."""
+    cur = dict(load())
+    for k, v in (values or {}).items():
+        if k not in DEFAULTS:
+            continue
+        if k == "keep_words":
+            v = bool(v)
+        elif k == "cache_dir":
+            v = str(v or "").strip()
+            if v:
+                if not os.path.isabs(v):
+                    raise ValueError("The cache folder has to be a full path, such as D:\\h3_cache.")
+                try:
+                    os.makedirs(v, exist_ok=True)
+                except OSError as e:
+                    raise ValueError(f"The cache folder can't be made there: {e.strerror or e}")
+        elif k == "places_keep_days":
+            v = int(float(v))
+            if v < 1:
+                raise ValueError("Places have to be kept at least one day.")
+        else:
+            v = float(v)
+            if v <= 0:
+                raise ValueError("A cache size has to be more than 0 GB.")
+            v = int(v) if v == int(v) else v
+        cur[k] = v
+    with open(path(), "w", encoding="utf-8") as f:
+        json.dump(cur, f, indent=1)
+    _state.update(at=0.0, cfg=None)
+    return load()
+
+
 def keep_words():
     """Off is false, 0, or the text false / off / no / 0, however the file has it written."""
     v = load()["keep_words"]

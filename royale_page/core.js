@@ -11,7 +11,7 @@
 //   RY.votes(id), RY.vote(id, key, patch)   -> ratings, kept in the run folder: {up:{name:1|-1}, score, note}
 //   RY.pref(k), RY.pref(k, v) -> small settings: thumbs.<run>, score.<run> and bracket.<run> are kept with the run, the rest in this browser
 //   RY.control(id, {stop_after, order}), RY.stopNow(), RY.frame(id, file, n), RY.file(id, name), RY.exportVideo(id, body)
-//   RY.rename(id, name), RY.note(id, text), RY.remove(id), RY.queue(id, body), RY.status(), RY.clearCache()
+//   RY.rename(id, name), RY.note(id, text), RY.remove(id), RY.queue(id, body), RY.status(), RY.clearCache(), RY.settings([values])
 (function () {
   const H = 3600, D = 86400, API = "/h3royale";
   let rows = [], known = null, rev = 0, boot = null, openId = null, openMan = null, openTag = null, openSeq = 0;
@@ -171,6 +171,7 @@
     async remove(id) { await post(`${API}/run/${id}/delete`); rows = rows.filter((r) => r.id !== id); if (openId === id) { openId = openMan = null; openSeq++; } tell(null); },
     queue: (id, body) => post(`${API}/run/${id}/queue`, body),
     status: () => getJSON(`${API}/status`),
+    settings: (body) => body ? post(`${API}/settings`, body) : getJSON(`${API}/settings`),
     clearCache: () => post(`${API}/cache/clear`),
     control: (id, body) => post(`${API}/run/${id}/control`, body),
     stopNow: () => fetch("/interrupt", { method: "POST" }).then((r) => { if (!r.ok) throw new Error("Comfy didn't take the stop"); }),

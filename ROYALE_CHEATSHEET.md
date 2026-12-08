@@ -154,7 +154,7 @@ A pin is a row on the node: a picture, a stretch of the source video or a sound,
 - `seeds_per_arm = 2` every arm on the seed and on seed + 1000
 - `template` Save, Save as new, Delete: keeps everything on the node, plus the prompt and storyboard
 - `H3 Royale Words` the box that holds the prompt and the storyboard
-- `h3_royale.json` in Comfy's user folder: where the caches are and how big, and keep_words (false = nothing typed is saved or shown)
+- `h3_royale.json` in Comfy's user folder: where the caches are and how big, and keep_words (false = nothing typed is saved or shown). Set from **settings** at the foot of the results page
 
 ## Keys on the results page
 - `Space` play / pause
@@ -165,7 +165,7 @@ A pin is a row on the node: a picture, a stretch of the source video or a sound,
 - `S` side by side / flip in place
 - `F` show the other side
 - `L` swap which side stays
-- `G` swap the grid's rows and columns
+- `G` swap across and down (when down is a setting)
 - `I` what the take ran on
 - `M` the map, in compare (hold to peek)
 - `/` search the runs

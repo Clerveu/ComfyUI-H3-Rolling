@@ -65,9 +65,10 @@ Continue         on a paused or stopped run: queue the rest as a new run with th
 
 ## The grid
 
-One cell per take, with a still. A cell under the mouse plays; **Play all** plays every take on screen together on one clock.
+One cell per take, always, with a still. A cell under the mouse plays; **Play all** plays every take on screen together on one clock. The column and row heads say what each take is, so the cell itself carries no arm or seed: under the still is a strip that holds the take's note (with **display notes** on) and its score.
 
-- **Picking.** Click a take to pick it as A, the next as B. Shift-click picks B. Double-click opens one take alone. Only the take picked as A is heard in the grid.
+- **Picking.** Click a take to pick it as A, the next as B; with both picked, a click replaces the side that moves. Click a picked take to unpick it: the other keeps its letter, and the next click fills the empty one. Shift-click picks B. Double-click opens one take alone. With one take picked, it is the one heard in the grid, moved by the arrows and rated by the keys.
+- **Headers.** The ▸ in the grid's top-left corner opens the column and row heads to their full text, for when the cells are too small to show a setting in full; ▾ cuts them back.
 - **Transport.** Play all, one frame back and forward, speed (1x, 1/2, 1/4), mute, and a scrub bar that moves every take.
 - **Cell size.** `fit` makes the cells as large as fit in the window; the `size` slider sets it by hand, down to small enough to see a large run at once.
 - **A take still waiting, rendering or failed** is shown as such in its cell. A rendering take shows a strip with one segment per piece; a failed one carries its error.
@@ -87,7 +88,7 @@ A thumb is a yes / no on one thing: up, down, or not rated. Name one for each th
 
 ### 2. Rate the takes
 
-Hover a finished take in the grid (or tap it on a phone) and a card hangs below the cell:
+Hover a finished take in the grid (or tap it on a phone) and a card hangs below the cell, with how long the take took at the top:
 
 - a `+` and a `−` for each of your thumbs; click the same one again to clear it;
 - the 0-10 row, if the score is on; click the same number again to clear it;
@@ -110,33 +111,37 @@ Two ways to keep your own expectations out of it:
 ### 3. Lay the grid out by what the run changed
 
 ```
-across / down     what the columns and rows are: arms, seeds, or any setting that differs between the arms
-swap (G)          swap across and down
+across            a setting that differs between the arms: one column per value
+down              (nothing), or another of those settings
+swap (G)          swap across and down, when down is a setting
 ```
 
-By default the grid is arms across and seeds down. `across` and `down` each offer every setting that differs between this run's arms (steps, a LoRA's strength, the words in a slot, and so on). Pick one and the takes are grouped by its values, in order.
+`across` and `down` offer only the settings that differ between this run's arms (steps, a LoRA's strength, the words in a slot, and so on), never arms or seeds. Across starts on the one with the most values, down on (nothing).
 
+- Everything else that differs between the takes becomes more rows, under the down setting: `steps 8 · seed 1`, `steps 8 · seed 2`. Each cell is one take.
+- Settings that always change together count as one choice, named for both (`steps + shift`).
+- A control arm is its own column, beside the baseline's.
+- A combination that wasn't rendered is left empty; nothing is drawn for it.
+- A run with one row of more than six takes wraps it to fit; each cell then says its value.
 - A run that crosses two settings (`cross: steps = 6 | 10; shift = 6 | 12`) is offered as a table of one against the other: "Arrange it by steps and shift".
-- When several takes land in one cell (two seeds of the same combination, or a third setting that isn't on the grid), they sit side by side inside it.
-- The line under the toolbar says what is across, what is down, and what else differs that isn't on the grid.
+- The line under the toolbar says what is across and what the rows are split by.
 - The layout is remembered for the run, in this browser.
 
 ### 4. Colour by a judgement
 
 ```
-colour by     marks only / thumb: <each of your names> / score 0-10
+colour by          thumb: <each of your names> / score 0-10 / nothing; starts on the first thumb
+the map            under across and down: one block per take, in the grid's layout, in those colours; ▾ folds it
+colour the clips   the same colours on the clips' frames (off at first)
+display notes      each take's note under its clip (off at first)
 ```
 
-The frame around every take takes the colour of the rating you picked.
-
 ```
-a thumb       green: up        red: down        no colour: not rated
-the score     a scale from red at 0, through orange, yellow and green, to blue at 10; no colour: not scored
+a thumb       green: up        red: down        grey: not rated
+the score     red at 0, through orange and yellow to about 7, then green, teal and blue at 10; grey: not scored
 ```
 
-Switch `colour by` from one thumb to the next to look at the same grid through each of your judgements in turn.
-
-Some marks are on every cell whatever `colour by` is set to: a corner in green or red for your **first** thumb, the score as a small coloured number, and a dot when the take has a note.
+Hover a block for its setting, score and note. Clicking a block does what clicking its clip does. Switch `colour by` from one thumb to the next to look at the same run through each of your judgements in turn.
 
 ### Reading it
 
@@ -146,13 +151,13 @@ With a setting across and seeds down, each column is one value of that setting o
 - **A gradient along a row**: the judgement moves with the setting.
 - **A patchwork**: the judgement follows the seed, or something that isn't on the grid, more than it follows that setting.
 
-Shrink the cells with the `size` slider to see the whole run as colour.
+The map shows the whole run as colour at once, whatever the size of the cells.
 
 ### Taking it with you
 
 - **Copy ratings** (top of the run) copies every rated take as plain text: its arm and what the arm changes, its seed, its thumbs, score and note.
 - **Export** makes one video of chosen takes side by side, each under its settings.
-- In compare, the **map** (M) shows the whole run as small stills in the grid's layout, with A and B marked and the first thumb's corner on each. Click a still to put that take on screen. The map carries the first thumb's mark only; the `colour by` frames are on the grid.
+- In compare, the **map** (M) shows the whole run as small stills in the grid's layout, framed in the `colour by` colours, with A and B marked. Click a still to put that take on screen.
 
 ## Compare
 
@@ -225,9 +230,9 @@ An export holds 12 takes at most. The video is downloaded and also kept in the r
 
 ## The foot of the page
 
-- Whether words are kept with each run (`keep_words` in `h3_royale.json`).
+- Whether words are kept with each run.
 - The size of the cache, with **clear**: empties the cache of rendered pieces, masks and places, so every piece renders again the next time it is needed.
-- **old page**: the page as it was before this version, at `/h3royale/old`.
+- **settings**: keep words, the cache folder, the sizes of the two caches and how many days places are kept. Saved to `h3_royale.json` in Comfy's user folder; they count from the next thing that runs. The old page is still at `/h3royale/old`.
 
 A run made with words not kept shows its settings and takes but not its prompt, storyboard or what its pieces were sent, and cannot be upscaled, continued or re-run from the page. Load into workflow still opens it, with the prompt and storyboard empty.
 

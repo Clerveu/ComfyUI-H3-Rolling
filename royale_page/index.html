@@ -103,9 +103,18 @@
   #axoffer.on { display:flex; }
   #axoffer button { font-size:12px; padding:1px 9px; border-color:#6a4f25; color:var(--accent); }
   #axoffer .x { border:0; background:none; color:var(--dim); padding:0 4px; }
-  .gempty { width:var(--cw); height:calc(var(--cw) * 9 / 16 + 28px); border:2px dashed #2a2d34; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#4a4f5a; font-size:11px; }
-  .multi { width:var(--cw); display:flex; flex-wrap:wrap; gap:4px; align-items:flex-end; }
-  .multi .cell .meta { font-size:11px; padding:2px 4px; height:22px; }
+  #hdrtog { font-size:11px; padding:0 5px; margin-right:6px; line-height:16px; color:var(--dim); }
+  #grid .corner0 #hdrtog { margin-right:0; }
+  #grid.hopen .ch { display:block; -webkit-line-clamp:unset; overflow:visible; }
+  #grid.hopen .rh { white-space:normal; width:auto; min-width:100px; max-width:280px; overflow-wrap:anywhere; text-overflow:clip; }
+  #gmapbox { flex-basis:100%; display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+  #gmaptog { font-size:12px; padding:0 7px; }
+  #gmap { max-height:24vh; max-width:100%; overflow:auto; }
+  #gmapgrid { display:grid; gap:2px; width:max-content; user-select:none; }
+  #gmapgrid i { display:block; width:22px; height:13px; border-radius:2px; background:#3a3e47; cursor:pointer; }
+  #gmapgrid i.un { visibility:hidden; cursor:default; }
+  #gmapgrid i.pend { background:transparent; border:1px dashed #4a4f5a; }
+  #gmapgrid i:hover { outline:1px solid var(--text); }
 
   .cell { width:var(--cw); position:relative; cursor:pointer; border-radius:6px; border:2px solid var(--line); background:#121317; }
   .cell .im { position:relative; aspect-ratio:16/9; border-radius:4px 4px 0 0; overflow:hidden; background:#000; }
@@ -125,25 +134,25 @@
   .cell.isA .tg.a { display:block; background:var(--accent); }
   .cell.isB .tg.b { display:block; background:var(--b); }
   .cell.isA.isB .tg.b { left:26px; }
-  .cell.isA { box-shadow:0 0 0 2px var(--accent); } .cell.isB { box-shadow:0 0 0 2px var(--b); }
-  .cell .cn { position:absolute; top:0; right:0; width:0; height:0; border-style:solid; border-width:0 20px 20px 0; border-color:transparent; z-index:2; }
-  .cell .cn.up { border-right-color:var(--good); } .cell .cn.down { border-right-color:var(--bad); }
   .cell .ov { position:absolute; inset:0; pointer-events:none; }
   /* the rating card: one fixed-size card that hangs below the hovered cell, never on its picture */
   #hcard { position:fixed; z-index:35; width:300px; display:none; flex-direction:column; gap:7px; padding:8px 10px 10px; background:#1b1d22; border:1px solid #444955; border-radius:0 0 8px 8px; font-size:12px; }
   #hcard.above { border-radius:8px 8px 0 0; }
   #hcard.on { display:flex; }
+  #hcard .hh:empty { display:none; }
   #hcard .hh { color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #hcard .hh b { color:var(--text); font-weight:600; }
   #hcard .scz:empty { display:none; }
   #hcard .scz button { min-width:22px; }
   #hcard .note { width:100%; font-size:12.5px; padding:4px 8px; }
-  .cell .meta { display:flex; gap:6px; align-items:center; padding:3px 6px; font-size:12px; height:24px; color:var(--dim); }
-  .cell .meta .ml { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .cell .meta .ml b { color:var(--text); font-weight:500; }
-  .cell .meta .mt { font-size:11px; } .cell .meta .mt.up { color:var(--good); } .cell .meta .mt.down { color:var(--bad); }
+  .cell .meta { display:flex; gap:6px; align-items:flex-start; padding:4px 6px; font-size:12px; line-height:16px; height:var(--mh, 24px); color:var(--dim); }
+  .cell .meta .mw { flex:1; min-width:0; overflow:hidden; }
+  .cell .meta .lb { color:var(--text); font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cell .meta .nt { color:var(--text); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
   .scb { font:700 11px/1 system-ui; padding:2px 5px; border-radius:3px; color:#fff; text-shadow:0 1px 2px #000; }
-  .cell .meta .nd { width:7px; height:7px; border-radius:4px; background:var(--text); opacity:.8; flex:none; }
+  .cell .meta .scb { flex:none; align-self:flex-end; }
+  #grid.hopen .cell .meta { height:auto; min-height:var(--mh, 24px); }
+  #grid.hopen .cell .meta .lb { white-space:normal; overflow-wrap:anywhere; }
   .cell.landed { animation:landed 2.2s ease-out 1; }
   @keyframes landed { 0%, 40% { box-shadow:0 0 0 5px #fff; } 100% { box-shadow:0 0 0 2px transparent; } }
   .cell.justin { animation:justin 1.4s ease-out 1; }
@@ -239,10 +248,7 @@
   #cmapgrid .mc .s { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:10.5px; color:var(--dim); }
   #cmapgrid .mc.failed .s { color:var(--bad); } #cmapgrid .mc.rendering .s { color:var(--accent); }
   #cmapgrid .mc.waiting { border-style:dashed; }
-  #cmapgrid .mc.isA { border-color:var(--accent); } #cmapgrid .mc.isB { border-color:var(--b); }
   #cmapgrid .mc .t { position:absolute; top:3px; left:3px; font:800 10px/1 system-ui; padding:2px 4px; border-radius:3px; color:#111; }
-  #cmapgrid .mc .cn { position:absolute; top:0; right:0; border-style:solid; border-width:0 13px 13px 0; border-color:transparent; }
-  #cmapgrid .mc .cn.up { border-right-color:var(--good); } #cmapgrid .mc .cn.down { border-right-color:var(--bad); }
   #cmapgrid .h { font-size:11px; color:var(--dim); width:112px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #cmapgrid .rh { font-size:11px; color:var(--dim); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; }
   #cmapgrid .mm { display:flex; gap:2px; width:112px; }
@@ -369,12 +375,14 @@
     <header id="top"></header>
     <div id="runprog"><div class="track"></div><span></span><span class="grow"></span><span id="rctl"></span></div>
     <div id="gtools">
-      <label title="What the columns are: arms, seeds, or any setting that differs between this run's arms. Remembered for this run.">across <select id="axA"></select></label>
+      <label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run.">across <select id="axA"></select></label>
       <button id="axswap" title="Swap across and down (G)">&#8646;</button>
-      <label title="What the rows are. Remembered for this run.">down <select id="axD"></select></label>
+      <label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run.">down <select id="axD"></select></label>
       <button id="fitbtn" title="Make the cells as large as fit in the window">fit</button>
       <label title="Cell size; moving it turns fit off">size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label>
-      <label title="Colour the frames by one thumb or by the score">colour by <select id="by"></select></label>
+      <label title="What the map's colours show: one thumb or the score">colour by <select id="by"></select></label>
+      <label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> colour the clips</label>
+      <label title="Write each take's note under its clip"><input type="checkbox" id="notesbox"> display notes</label>
       <label title="Up to four thumbs, named by you, separated by commas">thumbs <input id="tnames" type="text" placeholder="overall, hands, follows prompt"></label>
       <label title="A 0-10 row on every take. Number keys set it on the side that moves."><input type="checkbox" id="scoreon"> 0-10 score</label>
       <button id="clearpicks" title="Unpick A and B">Clear picks</button>
@@ -386,6 +394,7 @@
         <span><i style="background:var(--accent);opacity:.6"></i>rendering</span>
         <span><i style="background:var(--bad)"></i>failed</span>
       </span>
+      <div id="gmapbox"><button id="gmaptog" title="Fold the map away, or open it"></button><div id="gmap"><div id="gmapgrid"></div></div></div>
     </div>
     <div id="gwrap"><div id="axoffer"></div><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
     <div class="tbar" id="gbar">
@@ -454,7 +463,7 @@ const MAXLIVE = 100000;   // no cap: every take on screen plays
 
 let man = null, runId = null, query = "", renaming = false, view = "grid";
 const fresh = new Set();
-let flipped = false, layout = null, axes = { across: "arm", down: "seed" };
+let layout = null, axes = { across: "", down: "" };
 const st = { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A", same: false };
 const clock = { t: 0, playing: false, rate: 1, last: performance.now() };
 let muted = false, vol = 0.8, gridLive = false, hoverKey = null, focusKey = null;
@@ -498,7 +507,8 @@ function nameOf(x, how) {
 function thumbs() { const v = RY.pref("thumbs." + runId); return Array.isArray(v) && v.length ? v.slice(0, 4) : ["overall"]; }
 function scoreOn() { return !!RY.pref("score." + runId); }
 function vote(key) { return RY.votes(runId)[key] || { up: {}, score: null, note: "" }; }
-function scoreColour(s) { return `hsl(${Math.round(s * 21)} 62% 44%)`; }
+// red at 0 through orange and yellow; 7 is about where yellow turns green, then green, teal, and blue at 10
+function scoreColour(s) { const h = s <= 7 ? s * 95 / 7 : 95 + (s - 7) * 115 / 3; return `hsl(${Math.round(h)} 62% 44%)`; }
 function isPrivate() { return man && !man.words; }
 function noJobWhy() { return isPrivate() ? PRIVATE_WHY : man && !man.has_job ? "This run has no saved job, so nothing can be started from it." : ""; }
 function noOpenWhy() { return man && (man.canvas || man.has_job) ? "" : NOOPEN_WHY; }
@@ -507,7 +517,8 @@ function openInComfy(arm, take) { window.open(`/?h3royale_open=${runId}` + (arm 
 const pstate = (p) => p.hi ? (p.hi === "done" ? "done" : p.lo === "done" ? "rendering" : p.lo) : p.lo;
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const narrow = () => matchMedia("(max-width: 760px)").matches;
-function unlocked() { return st.A && st.B ? (st.lock === "A" ? "B" : "A") : "A"; }
+function unlocked() { return st.A && st.B ? (st.lock === "A" ? "B" : "A") : st.B ? "B" : "A"; }
+const one = () => st.A || st.B;      // the picked take when only one is: A or B keeps its letter
 function locked() { return st.A && st.B ? st.lock : null; }
 const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 function toast(msg, action) {
@@ -689,12 +700,9 @@ async function openRun(id) {
   setPlaying(false); gridLive = false; dropAllLive();
   runId = id; man = m; fresh.delete(id);
   try { history.replaceState(null, "", "?run=" + id); } catch (err) {}
-  const pf = RY.pref("flip." + id), pa = RY.pref("axes." + id);
-  const nSeeds = Math.max(0, ...man.arms.map((a) => a.takes.length));
-  const dflt = (pf === null ? nSeeds > man.arms.length : !!pf) ? { across: "seed", down: "arm" } : { across: "arm", down: "seed" };
-  const ids = ["arm", "seed", ...runDims().map((d) => d.id)];
-  axes = pa && ids.includes(pa.across) && ids.includes(pa.down) && pa.across !== pa.down ? pa : dflt;
-  flipped = axes.across === "seed" && axes.down === "arm";
+  const pa = RY.pref("axes." + id), ids = axisGroups().map((g) => g.id);
+  const dflt = { across: ids.length ? [...axisGroups()].sort((a, b) => axisVals(b.id).length - axisVals(a.id).length)[0].id : "", down: "" };
+  axes = pa && ids.includes(pa.across) && (pa.down === "" || ids.includes(pa.down)) && pa.across !== pa.down ? { across: pa.across, down: pa.down } : dflt;
   Object.assign(st, { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A" });
   focusKey = null; clock.t = 0; openPiece = null;
   blind = !!RY.pref("blind." + id); $("#blind").checked = blind;
@@ -705,16 +713,15 @@ async function openRun(id) {
 
 // ------------------------------------------------------------ grid view
 function renderTools() {
-  const axo = [["arm", "arms"], ["seed", "seeds"], ...runDims().map((d) => [d.id, d.name])];
-  for (const [sel, v] of [["#axA", axes.across], ["#axD", axes.down]]) $(sel).innerHTML = axo.map(([id, l]) => `<option value="${esc(id)}"${id === v ? " selected" : ""}>${esc(l)}</option>`).join("");
-  for (const q of ["#axA", "#axD", "#axswap"]) $(q).disabled = blind;
+  const gs = axisGroups(), opt = (id, l, v) => `<option value="${esc(id)}"${id === v ? " selected" : ""}>${esc(l)}</option>`;
+  $("#axA").innerHTML = gs.length ? gs.map((g) => opt(g.id, g.name, axes.across)).join("") : opt("", "(nothing)", "");
+  $("#axD").innerHTML = opt("", "(nothing)", axes.down) + gs.filter((g) => g.id !== axes.across).map((g) => opt(g.id, g.name, axes.down)).join("");
+  $("#axA").disabled = $("#axD").disabled = blind; $("#axswap").disabled = blind || !axes.down;
   const fit = (RY.pref("cw") ?? "fit") === "fit";
   $("#fitbtn").classList.toggle("on", fit);
-  const by = RY.pref("by." + runId) || "";
-  const opts = [["", "marks only"], ...thumbs().map((n) => ["t:" + n, "thumb: " + n])];
-  if (scoreOn()) opts.push(["score", "score 0-10"]);
-  $("#by").innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}"${v === by ? " selected" : ""}>${esc(l)}</option>`).join("");
-  if (![...$("#by").options].some((o) => o.selected)) $("#by").value = "";
+  const by = colourBy();
+  $("#by").innerHTML = byOptions().map(([v, l]) => opt(v, l, by)).join("");
+  $("#clipcol").checked = !!RY.pref("clipcol"); $("#notesbox").checked = !!RY.pref("notes");
 }
 const dispVal = (v) => v === true ? "on" : v === false ? "off" : v === "" ? "(empty)" : v == null ? "(not set)" : typeof v === "string" ? v.replace(/\.safetensors$/, "") : typeof v === "object" ? JSON.stringify(v) : String(v);
 // every setting that differs between the run's arms, named plainly
@@ -735,81 +742,114 @@ function runDims() {
   for (let i = 0; i < nl; i++) {
     const row = (a) => (a.settings.loras || [])[i];
     add("l:" + i, `lora ${i + 1}`, (a) => { const l = row(a); return l && l.on ? l.strength : "off"; });
-    for (const part of ["picture", "sound", "words", "blocks"]) add(`l:${i}:${part}`, `lora ${i + 1} ${part}`, (a) => { const l = row(a); return l && l.on ? (l[part] ?? (part === "blocks" ? "all" : 1)) || (part === "blocks" ? "all" : 0) : "off"; });
+    // a part counts only where it differs between arms that have this LoRA on; turning it on is the strength's change
+    for (const part of ["picture", "sound", "words", "blocks"]) {
+      const val = (a) => { const l = row(a); return l && l.on ? (l[part] ?? (part === "blocks" ? "all" : 1)) || (part === "blocks" ? "all" : 0) : "off"; };
+      if (new Set(A.filter((a) => { const l = row(a); return l && l.on; }).map((a) => JSON.stringify(val(a)))).size > 1) add(`l:${i}:${part}`, `lora ${i + 1} ${part}`, val);
+    }
   }
   const sk = [...new Set(A.flatMap((a) => Object.keys(a.settings.slots || {})))].sort();
   for (const k of sk) { const val = (a) => (a.settings.slots || {})[k] ?? null; add("w:" + k, `words {${k}}`, val); }
   return (man._dims = out);
 }
-function axisName(id) { return id === "arm" ? "arm" : id === "seed" ? "seed" : (runDims().find((d) => d.id === id) || { name: id }).name; }
-function isDefaultAxes() { return (axes.across === "arm" && axes.down === "seed") || (axes.across === "seed" && axes.down === "arm"); }
-function axisVals(id) {
-  const nS = Math.max(0, ...man.arms.map((a) => a.takes.length));
-  if (id === "arm") return man.arms.map((a) => ({ head: armName(a), sub: `arm ${a.n}`, match: (x) => x.arm.n === a.n }));
-  if (id === "seed") return Array.from({ length: nS }, (_, r) => { const t = man.arms.map((a) => a.takes[r]).find(Boolean); return { head: `seed ${r + 1}`, sub: t ? String(t.seed) : "", match: (x) => x.r === r }; });
-  const d = runDims().find((q) => q.id === id), raw = [...new Map(man.arms.map((a) => [JSON.stringify(d.val(a)), d.val(a)])).values()];
-  const num = raw.every((v) => typeof v === "number");
-  raw.sort((a, b) => num ? a - b : dispVal(a).localeCompare(dispVal(b), undefined, { numeric: true }));
-  return raw.map((v) => ({ head: dispVal(v), sub: d.name, match: (x) => JSON.stringify(d.val(x.arm)) === JSON.stringify(v) }));
+// the settings that differ, as the choices for across and down; settings that always change together are one choice
+function axisGroups() {
+  if (man._groups) return man._groups;
+  const dims = runDims(), A = man.arms.filter((a) => !a.control), out = [], used = new Set(), k = (d, a) => JSON.stringify(d.val(a));
+  for (const d of dims) {
+    if (used.has(d.id)) continue;
+    const members = [d]; used.add(d.id);
+    for (const e of dims) {
+      if (used.has(e.id)) continue;
+      const f = new Map(), g = new Map(); let same = true;
+      for (const a of A) { const x = k(d, a), y = k(e, a); if ((f.has(x) && f.get(x) !== y) || (g.has(y) && g.get(y) !== x)) { same = false; break; } f.set(x, y); g.set(y, x); }
+      if (same) { members.push(e); used.add(e.id); }
+    }
+    out.push({ id: d.id, name: members.map((m) => m.name).join(" + "), members, val: (a) => members.map((m) => m.val(a)) });
+  }
+  return (man._groups = out);
 }
+function axisName(id) { const g = axisGroups().find((q) => q.id === id); return g ? g.name : "(nothing)"; }
+function axisVals(id) {
+  const g = axisGroups().find((q) => q.id === id); if (!g) return [];
+  const raw = [...new Map(man.arms.filter((a) => !a.control).map((a) => [JSON.stringify(g.val(a)), g.val(a)])).values()];
+  const cmp = (a, b) => typeof a === "number" && typeof b === "number" ? a - b : dispVal(a).localeCompare(dispVal(b), undefined, { numeric: true });
+  raw.sort((a, b) => cmp(a[0], b[0]));
+  const solo = g.members.length === 1;
+  return raw.map((v) => ({ head: solo ? dispVal(v[0]) : g.members.map((m, i) => `${m.name} ${dispVal(v[i])}`).join(" · "), sub: solo ? g.name : "", key: JSON.stringify(v) }));
+}
+function rowPart(g, v) { return g.members.length === 1 ? `${g.name} ${v.head}` : v.head; }
+// colour by: one thumb or the score; the map always shows it, the clips' frames only with "colour the clips"
+function byOptions() { return [...thumbs().map((n) => ["t:" + n, "thumb: " + n]), ...(scoreOn() ? [["score", "score 0-10"]] : []), ["none", "nothing"]]; }
+function colourBy() { const v = RY.pref("by." + runId); return byOptions().some(([o]) => o === v) ? v : byOptions()[0][0]; }
+function cellColour(key) {
+  const by = colourBy(); if (by === "none") return "";
+  const v = vote(key);
+  if (by === "score") return v.score != null ? scoreColour(v.score) : "";
+  const u = v.up && v.up[by.slice(2)];
+  return u > 0 ? "var(--good)" : u < 0 ? "var(--bad)" : "";
+}
+// one take per cell: the across setting's values as columns (the control arm beside the baseline's), and a row
+// for each mix of the down setting, every other setting that differs, and the seed; nothing is drawn for what wasn't rendered
 function computeLayout() {
-  const pos = {}, list = [], cells = [];
+  const pos = {}, labels = {}, keep = layout && layout.wrapped ? layout.perRow : 1;
+  const finish = (o) => { layout = Object.assign({ pos, labels, perRow: keep, rest: [] }, o); };
   if (blind) {
     const order = blindOrder();
-    layout = { g: { cols: [], rows: [] }, R: 1, C: order.length, wrapped: true, list: order, pos, cells, general: false, blind: true, perRow: layout && layout.wrapped ? layout.perRow : 1 };
-    return;
+    order.forEach((k, i) => { pos[k] = { r: 0, c: i }; labels[k] = nameOf(getTake(k)); });
+    return finish({ cols: [], rows: [], R: 1, C: order.length, cells: [order], wrapped: true, list: order });
   }
-  if (isDefaultAxes()) {
-    const g = RY.grid(man, flipped), R = g.rows.length, C = g.cols.length;
-    const wrapped = (R === 1 && C > 6) || (C === 1 && R > 6);
-    for (let r = 0; r < R; r++) { cells[r] = []; for (let c = 0; c < C; c++) { const t = g.at(r, c); cells[r][c] = t ? [t.key] : []; if (t) { pos[t.key] = { r, c }; list.push(t.key); } } }
-    layout = { g, R, C, wrapped, list, pos, cells, general: false, perRow: layout && layout.wrapped ? layout.perRow : 1 };
-    return;
+  const gs = axisGroups(), gA = gs.find((g) => g.id === axes.across), gD = gs.find((g) => g.id === axes.down);
+  const rest = gs.filter((g) => g !== gA && g !== gD), dVals = gD ? axisVals(gD.id) : [], rVals = rest.map((g) => axisVals(g.id));
+  let cols = [];
+  if (gA) {
+    cols = axisVals(gA.id);
+    if (man.arms.some((a) => a.control)) { const bk = JSON.stringify(gA.val(man.arms[0])); cols.splice(cols.findIndex((c) => c.key === bk) + 1, 0, { head: "control", sub: "", key: "control" }); }
   }
-  const cols = axisVals(axes.across), rows = axisVals(axes.down), R = rows.length, C = cols.length;
-  for (let r = 0; r < R; r++) cells[r] = cols.map(() => []);
-  const seen = new Set();
+  const placed = [], seen = new Set();
   for (const x of RY.takes(man)) {
-    // an arm that only asks for more seeds repeats the baseline's first takes: the same take is put in a cell once
+    // an arm that only asks for more seeds repeats the baseline's first takes: the same take is put in the grid once
     const same = x.arm.control ? null : JSON.stringify(Object.assign({}, x.arm.settings, { seeds: 0 })) + ":" + x.seed;
     if (same) { if (seen.has(same)) continue; seen.add(same); }
-    const xx = getTake(x.key), c = cols.findIndex((v) => v.match(xx)), r = rows.findIndex((v) => v.match(xx));
-    if (c >= 0 && r >= 0) cells[r][c].push(x.key);
+    const parts = [], label = [];
+    const at = (g, vals) => { const i = vals.findIndex((v) => v.key === JSON.stringify(g.val(x.arm))); parts.push(i); label.push(rowPart(g, vals[i])); };
+    if (gD) at(gD, dVals);
+    rest.forEach((g, j) => at(g, rVals[j]));
+    parts.push(x.r); label.push(`seed ${x.r + 1}`);
+    const c = !gA ? -1 : cols.findIndex((q) => q.key === (x.arm.control ? "control" : JSON.stringify(gA.val(x.arm))));
+    placed.push({ k: x.key, n: x.arm.n, r: x.r, seed: x.seed, ctl: !!x.arm.control, parts, label, c });
   }
-  const others = runDims().filter((d) => d.id !== axes.across && d.id !== axes.down);
-  const labels = {};
-  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-    const ks = cells[r][c]; ks.forEach((k) => { pos[k] = { r, c }; list.push(k); });
-    if (ks.length < 2) continue;
-    const seeds = new Set(ks.map((k) => getTake(k).r)).size > 1, arms = new Set(ks.map((k) => getTake(k).arm.n)).size > 1;
-    for (const k of ks) {
-      const x = getTake(k), bits = [];
-      if (arms) { const diff = others.filter((d) => new Set(ks.map((q) => JSON.stringify(d.val(getTake(q).arm)))).size > 1).map((d) => `${d.name} ${dispVal(d.val(x.arm))}`); bits.push(...(diff.length ? diff : [x.arm.n === 0 ? "baseline" : `arm ${x.arm.n}`])); }
-      if (seeds) bits.push(`seed ${x.r + 1}`);
-      labels[k] = bits.join(" · ");
-    }
+  if (!gA) {      // nothing differs between the arms but the seed: every take in one row
+    placed.sort((a, b) => a.ctl - b.ctl || a.r - b.r);
+    const list = placed.map((p) => p.k);
+    placed.forEach((p, i) => { pos[p.k] = { r: 0, c: i }; labels[p.k] = (p.ctl ? "control · " : "") + `seed ${p.r + 1}`; });
+    return finish({ cols: [], rows: [], R: 1, C: list.length, cells: [list], wrapped: true, list });
   }
-  layout = { g: { cols, rows }, R, C, wrapped: false, list, pos, cells, general: true, labels, others, perRow: 1 };
+  placed.sort((a, b) => { for (let i = 0; i < a.parts.length; i++) if (a.parts[i] !== b.parts[i]) return a.parts[i] - b.parts[i]; return a.c - b.c; });
+  const rows = [], cells = [], byKey = new Map();
+  for (const p of placed) {
+    let key = p.parts.join(","), head = p.label.join(" · "), ri = byKey.get(key);
+    while (ri !== undefined && cells[ri][p.c]) { key += "|" + p.n; head += ` · arm ${p.n}`; ri = byKey.get(key); }      // two arms that differ only in something not listed
+    if (ri === undefined) { ri = rows.length; byKey.set(key, ri); rows.push({ head, sub: String(p.seed) }); cells.push(cols.map(() => null)); }
+    cells[ri][p.c] = p.k; pos[p.k] = { r: ri, c: p.c };
+  }
+  const list = cells.flat().filter(Boolean), R = rows.length, C = cols.length, wrapped = R === 1 && C > 6;
+  if (wrapped) for (const k of list) labels[k] = cols[pos[k].c].head;
+  finish({ cols, rows, R, C, cells, wrapped, list, rest });
 }
-function cellSize() {
+function metaH() { const lab = !!(layout && layout.wrapped), notes = !!RY.pref("notes"); return 8 + 16 * (lab ? (notes ? 3 : 1) : (notes ? 2 : 1)); }
+function cellSize(hdrH = 40, rhW = 108) {
   const p = RY.pref("cw") ?? "fit";
   if (p !== "fit") return +p;
   const W = $("#gwrap").clientWidth - 30, placesH = $("#gplaces").offsetHeight;
-  const H = $("#gwrap").clientHeight - 30 - placesH, META = 28, GAP = 8;
+  const H = $("#gwrap").clientHeight - 30 - placesH, META = metaH() + 4, GAP = 8;
   const { R, C, wrapped, list } = layout;
   if (wrapped) {
     for (let cw = 720; cw >= 110; cw -= 5) { const per = Math.max(1, Math.floor((W + GAP) / (cw + GAP))); const rows = Math.ceil(list.length / per); if (rows * (cw * 9 / 16 + META + GAP) <= H) return cw; }
     return 110;
   }
-  const cwW = (W - 108 - GAP * C) / C, cwH = ((H - 40 - GAP * R) / R - META) * 16 / 9;
+  const cwW = (W - rhW - GAP * C) / C, cwH = ((H - hdrH - GAP * R) / R - META) * 16 / 9;
   return Math.max(110, Math.min(900, Math.floor(Math.min(cwW, cwH))));
-}
-function cellFrame(key) {
-  const by = $("#by").value; if (!by) return "";
-  const v = vote(key);
-  if (by === "score") return v.score != null ? scoreColour(v.score) : "";
-  const u = v.up && v.up[by.slice(2)];
-  return u > 0 ? "var(--good)" : u < 0 ? "var(--bad)" : "";
 }
 function thumbsHTML(key) {
   const v = vote(key);
@@ -829,25 +869,49 @@ function patchCell(el) {
   const key = el.dataset.key, x = getTake(key); if (!x) return;
   const t = x.t, v = vote(key), before = el._status;
   el.className = `cell ${t.status}${st.A === key ? " isA" : ""}${st.B === key ? " isB" : ""}${clock.playing ? " playing-all" : ""}`;
-  el.style.borderColor = cellFrame(key);
+  el.style.borderColor = RY.pref("clipcol") ? cellColour(key) : "";
   const media = el.querySelector(".media");
   if (t.status === "done") { if (!media.firstChild) media.innerHTML = `<img src="${esc(t.still)}" alt="" loading="lazy">`; }
   else { if (live.has(key)) dropLive(key); media.innerHTML = ""; }
   const sh = t.status === "rendering" ? `rendering<div class="strip">${t.progress.pieces.map((p) => `<i class="${pstate(p)}" title="${esc(p.name)}: ${pstate(p)}"></i>`).join("")}</div>`
     : t.status === "failed" ? `failed<div class="err">${esc(t.error)}</div>` : t.status === "done" ? "" : esc(t.status);
   const stt = el.querySelector(".stt"); if (stt._h !== sh) { stt.innerHTML = sh; stt._h = sh; }
-  const first = v.up && v.up[thumbs()[0]];
-  el.querySelector(".ov").innerHTML = `<span class="tg a">A</span><span class="tg b">B</span>${first ? `<span class="cn ${first > 0 ? "up" : "down"}"></span>` : ""}`;
-  const label = blind ? `<b>${nameOf(x)}</b>` : el._label ? `<b>${esc(el._label)}</b>` : el._wrapped ? `<b>arm ${x.arm.n}</b> ${esc(armName(x.arm))}` : `<b>arm ${x.arm.n}</b> &middot; seed ${x.r + 1}`;
-  const time = t.status === "done" && !blind ? ` <span class="dim">&middot; ${RY.fmt(t.seconds)}</span>` : "";
-  el.querySelector(".meta").innerHTML = `<span class="ml" title="${blind ? nameOf(x) : `arm ${x.arm.n}: ${esc(armName(x.arm))}, seed ${x.r + 1} (${t.seed})`}">${label}${time}</span>${first ? `<span class="mt ${first > 0 ? "up" : "down"}">${first > 0 ? "+" : "&minus;"}</span>` : ""}${v.score != null && scoreOn() ? `<span class="scb" style="background:${scoreColour(v.score)}">${v.score}</span>` : ""}${v.note ? `<span class="nd" title="${esc(v.note)}"></span>` : ""}`;
+  el.querySelector(".ov").innerHTML = `<span class="tg a">A</span><span class="tg b">B</span>`;
+  // under the clip: its name only where nothing else names it (a wrapped row, blind), the note if notes are shown, the score
+  const lab = el._label ? `<div class="lb">${esc(el._label)}</div>` : "", note = RY.pref("notes") && v.note ? `<div class="nt">${esc(v.note)}</div>` : "";
+  el.querySelector(".meta").innerHTML = `<div class="mw">${lab}${note}</div>${v.score != null && scoreOn() ? `<span class="scb" style="background:${scoreColour(v.score)}">${v.score}</span>` : ""}`;
   if (card.key === key) renderCard();
-  el.title = blind ? `${nameOf(x)}. Click to pick, double-click to open alone.` : t.status === "done" ? `arm ${x.arm.n} (${armName(x.arm)}), seed ${x.r + 1} [${t.seed}], made in ${RY.fmt(t.seconds)}. Click to pick, double-click to open alone.` : `arm ${x.arm.n}, seed ${x.r + 1}: ${t.status}`;
   if (before && before !== "done" && t.status === "done") { el.classList.add("justin"); }
   el._status = t.status;
 }
 function cellEl(key) { return $(`#grid .cell[data-key="${key}"]`); }
-function patchGrid() { for (const el of $$("#grid .cell")) patchCell(el); updateLive(); }
+function patchGrid() { for (const el of $$("#grid .cell")) patchCell(el); updateLive(); renderMini(); }
+// the map above the grid: one block per take in the grid's layout, in the colour by colours
+function renderMini() {
+  const box = $("#gmapbox"), open = RY.pref("gmap") !== false;
+  if (!man || !layout || man.mode === "places only") { box.style.display = "none"; return; }
+  box.style.display = "";
+  $("#gmaptog").innerHTML = open ? "&#9662; map" : "&#9656; map"; $("#gmap").style.display = open ? "" : "none";
+  if (!open) return;
+  const G = $("#gmapgrid");
+  const blk = (k) => {
+    if (!k) return `<i class="un"></i>`;
+    const x = getTake(k), v = vote(k), col = cellColour(k), p = layout.pos[k];
+    const name = blind ? nameOf(x) : layout.wrapped ? layout.labels[k] : `${layout.cols[p.c].head}${layout.cols[p.c].sub ? " " + layout.cols[p.c].sub : ""}, ${layout.rows[p.r].head}`;
+    const tip = name + (v.score != null && scoreOn() ? `\nscore ${v.score}` : "") + (v.note ? `\n${v.note}` : "") + (x.t.status !== "done" ? `\n${x.t.status}` : "");
+    return `<i data-key="${k}" class="${x.t.status === "done" ? "" : "pend"}" style="${col && x.t.status === "done" ? `background:${col}` : ""}" title="${esc(tip)}"></i>`;
+  };
+  G.style.gridTemplateColumns = `repeat(${layout.wrapped ? layout.perRow : layout.C}, 22px)`;
+  G.innerHTML = (layout.wrapped ? layout.list : layout.cells.flat()).map(blk).join("");
+}
+$("#gmaptog").onclick = () => { RY.pref("gmap", RY.pref("gmap") === false); renderMini(); if ((RY.pref("cw") ?? "fit") === "fit") renderGrid(); };
+$("#gmapgrid").addEventListener("mousedown", (e) => { if (e.shiftKey || e.detail > 1) e.preventDefault(); });
+$("#gmapgrid").addEventListener("click", (e) => {      // a block does what a click on its clip does
+  const b = e.target.closest("i[data-key]"); if (!b || e.detail === 2) return;
+  pick(b.dataset.key, e.shiftKey);
+  const el = cellEl(b.dataset.key); if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+$("#gmapgrid").addEventListener("dblclick", (e) => { const b = e.target.closest("i[data-key]"); if (!b) return; st.A = b.dataset.key; st.B = null; enterCompare(); });
 
 const io = new IntersectionObserver((ents) => {
   for (const e of ents) { const k = e.target.dataset.key; if (e.isIntersecting) visible.add(k); else visible.delete(k); }
@@ -858,63 +922,61 @@ function renderGrid() {
   if (!man) return;
   hideCard(); dropAllLive(); io.disconnect(); visible.clear();
   computeLayout();
-  const P = $("#gplaces");
+  const P = $("#gplaces"), M = $("#grid");
   const placesOnly = man.mode === "places only";
   if (placesOnly) {
     const why = noJobWhy();
     P.innerHTML = `<div class="dim sm" style="margin-bottom:6px">This run only made places: empty rooms for a scene to happen in. Pick the one the scene should be built in, and the run starts in it.${man.places.length ? "" : " None is drawn yet."}</div><div class="gplaces" style="width:min(100%, ${Math.round(($("#gwrap").clientHeight - 260) * 16 / 9)}px)">${man.places.map((p, i) => `<figure class="${p.used ? "used" : ""}"><img src="${esc(p.src)}" data-pi="${i}" alt="place ${i + 1}" title="${why ? esc(why) : "Click to start the run in this place"}">
       <figcaption><b style="color:var(--text)">place ${i + 1}</b> seed ${p.seed} &middot; made in ${RY.fmt(p.seconds)}<button data-pi="${i}" ${why ? `disabled title="${esc(why)}"` : ""}>${p.used ? "Started in this place" : "Use this place"}</button></figcaption></figure>`).join("")}</div>
       <div class="gpmore"><span title="${esc(why) || "Draw four more candidates on the next four seeds. They come as a new places run in the run list; these four stay here."}"><button id="fourmore" ${why ? "disabled" : ""}>Four more</button></span></div>`;
-  } else P.innerHTML = "";
+    M.className = ""; M.innerHTML = ""; $("#mcap").textContent = ""; $("#axoffer").classList.remove("on");
+    renderScrubs(); renderMini(); return;
+  }
+  P.innerHTML = "";
+  const hopen = !!RY.pref("hdropen"), fit = (RY.pref("cw") ?? "fit") === "fit";
+  M.className = (layout.wrapped ? "wrapped" : "") + (hopen ? " hopen" : "") + (RY.pref("notes") ? " notes" : "");
+  M.style.setProperty("--mh", metaH() + "px");
   const cw = cellSize();
   document.documentElement.style.setProperty("--cw", cw + "px");
-  if ((RY.pref("cw") ?? "fit") === "fit") $("#cw").value = cw;
+  if (fit) $("#cw").value = cw;
   renderOffer();
-  const { g, R, C, wrapped } = layout, M = $("#grid");
-  M.className = wrapped ? "wrapped" : ""; M.innerHTML = "";
+  const { R, C, wrapped } = layout;
+  M.innerHTML = "";
+  const tog = `<button id="hdrtog" title="${hopen ? "Cut the headers back to fit" : "Open the headers to show every setting in full"}">${hopen ? "&#9662;" : "&#9656;"}</button>`;
   if (wrapped) {
     M.style.gridTemplateColumns = "";
-    for (const key of layout.list) M.appendChild(makeCell(key, true));
+    for (const key of layout.list) M.appendChild(makeCell(key, true, layout.labels[key]));
     const els = [...M.children], top0 = els[0] ? els[0].offsetTop : 0;
     layout.perRow = Math.max(1, els.filter((e) => e.offsetTop === top0).length);
-    const rows = Math.ceil(layout.list.length / layout.perRow);
+    const rows = Math.ceil(layout.list.length / layout.perRow), fits = `wrapped into ${pl(rows, "row")} of ${layout.perRow} to fit, read left to right, top to bottom. Up and down move a whole row.`;
     if (blind) $("#mcap").textContent = layout.list.length ? `Blind: ${pl(layout.list.length, "finished take")} in a shuffled order, settings hidden. Untick blind to reveal which is which; the ratings stay.` : "Blind: nothing has finished rendering yet.";
-    else $("#mcap").textContent = `${R === 1 ? C : R} arms on one seed: wrapped into ${pl(rows, "row")} of ${layout.perRow} to fit, read left to right, top to bottom. Up and down move a whole row.`;
+    else if (!axes.across) $("#mcap").textContent = `Nothing differs between the arms but the seed: ${pl(layout.list.length, "take")}, ${fits}`;
+    else $("#mcap").textContent = `${axisName(axes.across)} across, one row${layout.rows[0] ? ` (${layout.rows[0].head})` : ""}: ${fits}`;
+    $("#mcap").insertAdjacentHTML("afterbegin", tog);
   } else {
-    if (placesOnly) $("#mcap").textContent = "";
-    else if (!layout.general) $("#mcap").textContent = flipped ? `Seeds across, arms down. ${pl(R, "arm")} x ${pl(C, "seed")}.` : `Arms across, seeds down. ${pl(C, "arm")} x ${pl(R, "seed")}.`;
-    else {
-      const nS = Math.max(0, ...man.arms.map((a) => a.takes.length));
-      const left = layout.others.map((d) => d.name);
-      if (nS > 1 && axes.across !== "seed" && axes.down !== "seed") left.push("seed");
-      const multi = layout.cells.flat().filter((ks) => ks.length > 1).length, empty = layout.cells.flat().filter((ks) => !ks.length).length;
-      $("#mcap").textContent = `${axisName(axes.across)} across, ${axisName(axes.down)} down (${C} x ${R}). Also differing, not on the grid: ${left.length ? left.join(", ") + " (side by side inside a cell)" : "nothing"}.` +
-        (multi ? ` ${pl(multi, "cell")} ${multi === 1 ? "holds" : "hold"} more than one take.` : "") + (empty ? ` ${pl(empty, "combination")} not in this run.` : "");
-    }
+    const by = [axes.down ? axisName(axes.down) : "", ...layout.rest.map((g) => g.name), "seed"].filter(Boolean);
+    $("#mcap").textContent = `${axisName(axes.across)} across; rows by ${by.join(", then ")}. ${pl(R, "row")} x ${pl(C, "column")}.`;
     M.style.gridTemplateColumns = `auto repeat(${C}, var(--cw))`;
-    if (placesOnly) { renderScrubs(); return; }
-    const corner = document.createElement("div"); corner.className = "corner0"; corner.textContent = layout.general ? `${axisName(axes.down)} \\ ${axisName(axes.across)}` : flipped ? "arm \\ seed" : "seed \\ arm"; M.appendChild(corner);
-    for (const c of g.cols) { const h = document.createElement("div"); h.className = "ch"; h.title = c.head + " (" + c.sub + ")"; h.innerHTML = `<span class="s">${esc(c.sub)}</span>${esc(c.head)}`; M.appendChild(h); }
+    const corner = document.createElement("div"); corner.className = "corner0"; corner.innerHTML = tog; M.appendChild(corner);
+    for (const c of layout.cols) { const h = document.createElement("div"); h.className = "ch"; h.title = c.head + (c.sub ? ` (${c.sub})` : ""); h.innerHTML = `${c.sub ? `<span class="s">${esc(c.sub)}</span>` : ""}${esc(c.head)}`; M.appendChild(h); }
     for (let r = 0; r < R; r++) {
-      const rh = document.createElement("div"); rh.className = "rh"; rh.title = g.rows[r].head + " (" + g.rows[r].sub + ")";
-      rh.innerHTML = `${esc(g.rows[r].head)}<span class="s">${esc(g.rows[r].sub)}</span>`; M.appendChild(rh);
-      for (let c = 0; c < C; c++) {
-        const ks = layout.cells[r][c];
-        if (!layout.general) { M.appendChild(ks.length ? makeCell(ks[0], false) : document.createElement("div")); continue; }
-        if (!ks.length) { const e = document.createElement("div"); e.className = "gempty"; e.textContent = "not in this run"; M.appendChild(e); continue; }
-        if (ks.length === 1) { M.appendChild(makeCell(ks[0], false)); continue; }
-        const box = document.createElement("div"); box.className = "multi";
-        const k = Math.min(ks.length, 3), cw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cw"));
-        box.title = `${ks.length} takes share ${g.cols[c].sub} ${g.cols[c].head} and ${g.rows[r].sub} ${g.rows[r].head}`;
-        for (const key of ks) { const el = makeCell(key, false, layout.labels[key]); el.style.setProperty("--cw", Math.floor((cw - 4 * (k - 1)) / k) + "px"); box.appendChild(el); }
-        M.appendChild(box);
+      const row = layout.rows[r], rh = document.createElement("div"); rh.className = "rh"; rh.title = `${row.head} (seed ${row.sub})`;
+      rh.innerHTML = `${esc(row.head)}<span class="s">${esc(row.sub)}</span>`; M.appendChild(rh);
+      for (let c = 0; c < C; c++) { const k = layout.cells[r][c]; M.appendChild(k ? makeCell(k, false) : document.createElement("div")); }
+    }
+    if (hopen && fit) {      // open headers take room: fit again to what they take now
+      for (let i = 0; i < 3; i++) {
+        const hH = Math.max(40, ...[...M.querySelectorAll(".ch")].map((e) => e.offsetHeight + 10)), rW = M.querySelector(".corner0").offsetWidth + 8;
+        const c2 = cellSize(hH, rW); if (c2 >= parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cw"))) break;
+        document.documentElement.style.setProperty("--cw", c2 + "px"); $("#cw").value = c2;
       }
     }
   }
   for (const el of $$("#grid .cell")) io.observe(el);
-  renderScrubs();
+  renderScrubs(); renderMini();
 }
-function crossDims() { const d = runDims(); return d.length === 2 && axisVals(d[0].id).length > 1 && axisVals(d[1].id).length > 1 ? d : null; }
+document.addEventListener("click", (e) => { if (e.target.closest("#hdrtog")) { RY.pref("hdropen", !RY.pref("hdropen")); renderGrid(); } });
+function crossDims() { const d = axisGroups(); return d.length === 2 && axisVals(d[0].id).length > 1 && axisVals(d[1].id).length > 1 ? d : null; }
 function renderOffer() {
   const o = $("#axoffer"), d = crossDims(), dismissed = RY.pref("axoffer." + runId);
   const already = d && ((axes.across === d[1].id && axes.down === d[0].id) || (axes.across === d[0].id && axes.down === d[1].id));
@@ -927,13 +989,12 @@ function renderOffer() {
 }
 function setAxes(a) {
   axes = { across: a.across, down: a.down }; RY.pref("axes." + runId, axes);
-  flipped = axes.across === "seed" && axes.down === "arm";
   renderTools(); renderGrid();
   if (view === "compare") { renderMap(); renderHint(); renderRows(); }
 }
-function swapAxes() { setAxes({ across: axes.down, down: axes.across }); }
+function swapAxes() { if (!axes.down || blind) return; setAxes({ across: axes.down, down: axes.across }); }
 $("#axA").onchange = (e) => { const v = e.target.value; setAxes(v === axes.down ? { across: v, down: axes.across } : { across: v, down: axes.down }); };
-$("#axD").onchange = (e) => { const v = e.target.value; setAxes(v === axes.across ? { across: axes.down, down: v } : { across: axes.across, down: v }); };
+$("#axD").onchange = (e) => setAxes({ across: axes.across, down: e.target.value });
 $("#axswap").onclick = swapAxes;
 $("#gplaces").addEventListener("click", (e) => { if (e.target.id === "fourmore") return fourMore(e.target); const i = e.target.dataset && e.target.dataset.pi; if (i != null) usePlace(+i); });
 async function fourMore(b) {
@@ -994,7 +1055,7 @@ const card = { el: null, key: null, showT: null, hideT: null, over: false };
 function noteFocused() { return document.activeElement === card.el.querySelector(".note"); }
 function renderCard() {
   const k = card.key, x = getTake(k); if (!x) return hideCard();
-  card.el.querySelector(".hh").innerHTML = blind ? `<b>${nameOf(x)}</b>` : `<b>arm ${x.arm.n}</b> &middot; ${esc(armName(x.arm))} &middot; seed ${x.r + 1}`;
+  card.el.querySelector(".hh").innerHTML = blind || x.t.status !== "done" ? "" : `made in ${RY.fmt(x.t.seconds)}${x.t.cached ? ` &middot; ${x.t.cached} of ${x.t.pieces.length} pieces from the cache` : ""}`;
   card.el.querySelector(".thz").innerHTML = thumbsHTML(k);
   card.el.querySelector(".scz").innerHTML = scoreHTML(k);
   const n = card.el.querySelector(".note"); if (!noteFocused()) n.value = vote(k).note || "";
@@ -1045,8 +1106,8 @@ function setHover(k) {
 $("#grid").addEventListener("mouseover", (e) => { const c = e.target.closest(".cell"); const k = c ? c.dataset.key : null; setHover(k); cardHover(k); });
 $("#grid").addEventListener("mouseleave", () => { setHover(null); cardHover(null); });
 function pick(k, shift) {
-  if (shift) { if (!st.A) st.A = k; else if (k !== st.A) st.B = k; }
-  else if (k === st.A) { st.A = st.B; st.B = null; }
+  if (shift) { if (!st.A && !st.B) st.A = k; else if (k !== st.A) st.B = k; }
+  else if (k === st.A) st.A = null;
   else if (k === st.B) st.B = null;
   else if (!st.A) st.A = k;
   else if (!st.B) st.B = k;
@@ -1055,7 +1116,6 @@ function pick(k, shift) {
   picksChanged();
 }
 function picksChanged() {
-  if (!st.A && st.B) { st.A = st.B; st.B = null; }
   for (const el of $$("#grid .cell")) patchCell(el);
   applyAudio(); renderInfo(); renderScrubs();
   if (view === "compare") { renderCompare(); renderMap(); }
@@ -1073,7 +1133,7 @@ function setScoreKey(k, n) {
   if (!scoreOn()) { toast("Turn on the 0-10 score (in the grid's toolbar) to rate with the number keys."); return; }
   RY.vote(runId, k, { score: vote(k).score === n ? null : n }); afterVote(k);
 }
-function afterVote(k) { const el = cellEl(k); if (el) patchCell(el); if (card.key === k) renderCard(); if (view === "compare") { renderRows(); renderMap(); } }
+function afterVote(k) { const el = cellEl(k); if (el) patchCell(el); renderMini(); if (card.key === k) renderCard(); if (view === "compare") { renderRows(); renderMap(); } }
 
 // ------------------------------------------------------------ grid live players
 function wantLive() {
@@ -1115,8 +1175,8 @@ function dropAllLive() { for (const k of [...live.keys()]) dropLive(k); }
 // ------------------------------------------------------------ the clock (shared by both views)
 function activeVideos() { return view === "compare" ? ["A", "B"].map((s) => cpanes[s] && cpanes[s].video).filter(Boolean) : [...live.values()]; }
 function lead() {
-  if (view === "compare") { const p = cpanes[st.mode === "flip" && st.A && st.B ? st.show : "A"]; return (p && p.video) || activeVideos()[0] || null; }
-  return live.get(st.A) || activeVideos()[0] || null;
+  if (view === "compare") { const p = cpanes[st.mode === "flip" && st.A && st.B ? st.show : st.A ? "A" : "B"]; return (p && p.video) || activeVideos()[0] || null; }
+  return live.get(one()) || activeVideos()[0] || null;
 }
 function dur() { const l = lead(); return l && l.duration ? l.duration : 5; }
 function setPlaying(on) {
@@ -1129,7 +1189,7 @@ function setPlaying(on) {
 function togglePlay() { setPlaying(!clock.playing); }
 function seekT(t) { const D = dur(); clock.t = Math.max(0, Math.min(D - 0.01, t)); for (const v of activeVideos()) if (v.duration) v.currentTime = Math.min(clock.t, v.duration - 0.01); }
 function pieceInfo() {
-  const x = getTake(st[view === "compare" && st.mode === "flip" && st.A && st.B ? st.show : "A"]) || (man && { arm: man.arms[0], t: man.arms[0].takes[0] });
+  const x = getTake(st[view === "compare" && st.mode === "flip" && st.A && st.B ? st.show : st.A ? "A" : "B"]) || (man && { arm: man.arms[0], t: man.arms[0].takes[0] });
   if (!x) return null;
   if (!x.t) return null;
   const P = x.t.pieces, total = Math.max(1, P.reduce((m, p) => Math.max(m, p.start + p.frames), 0));
@@ -1189,7 +1249,7 @@ for (const id of ["#gscrub", "#cscrub"]) {
   requestAnimationFrame(loop);
 })(performance.now());
 function applyAudio() {
-  for (const [k, v] of live) { v.muted = muted || k !== st.A || view !== "grid"; v.volume = vol; }
+  for (const [k, v] of live) { v.muted = muted || k !== one() || view !== "grid"; v.volume = vol; }
   for (const s of ["A", "B"]) { const p = cpanes[s]; if (!p) continue; const heard = st.heard === s; if (p.video) { p.video.muted = muted || !heard; p.video.volume = vol; }  }
   for (const b of $$(".mutebtn")) { b.textContent = muted ? "Unmute" : "Mute"; b.classList.toggle("on", muted); }
 }
@@ -1203,11 +1263,10 @@ $(".vol").oninput = (e) => { vol = +e.target.value; if (vol > 0 && muted) muted 
 function enterCompare() {
   if (!man) return;
   if (man.mode === "places only") { toast("This run made places only; pick one in the grid."); return; }
-  if (!st.A && st.B) { st.A = st.B; st.B = null; }
-  if (!st.A) { const d = RY.takes(man).find((t) => t.status === "done"); if (!d) { toast("Nothing has finished rendering yet."); return; } st.A = d.key; }
+  if (!st.A && !st.B) { const d = RY.takes(man).find((t) => t.status === "done"); if (!d) { toast("Nothing has finished rendering yet."); return; } st.A = d.key; }
   const was = clock.playing; setPlaying(false); dropAllLive(); hideCard();
   view = "compare"; document.body.classList.add("cmp"); $("#cbody").appendChild($("#info"));
-  st.heard = "A"; st.show = st.mode === "flip" ? st.show : "A";
+  st.heard = st.A ? "A" : "B"; st.show = st.mode === "flip" ? st.show : "A";
   renderCompare(); renderMap(); renderInfo();
   if (was) setPlaying(true);
 }
@@ -1240,7 +1299,7 @@ function renderCompare() {
     p.el.classList.toggle("hide", flip && st.show !== s);
   }
   if (cpanes.A && cpanes.B && cpanes.A.el.nextSibling !== cpanes.B.el) S.appendChild(cpanes.B.el);
-  if (!st[st.heard] || flip) st.heard = flip ? st.show : (st[st.heard] ? st.heard : "A");
+  if (!st[st.heard] || flip) st.heard = flip ? st.show : (st[st.heard] ? st.heard : st.A ? "A" : "B");
   const two = sides.length === 2;
   $("#cmode").textContent = st.mode === "side" ? "flip in place (S)" : "side by side (S)";
   $("#cmode").disabled = !two;
@@ -1249,7 +1308,7 @@ function renderCompare() {
   applyAudio(); renderRows(); renderHint(); renderScrubs(); fitFrames(); renderProgress();
 }
 function where(k) { if (!k) return "end of the run"; return nameOf(getTake(k), "short"); }
-function vertWords(dir) { if (!layout) return ""; if (layout.general) return `${dir < 0 ? "previous" : "next"} ${axisName(axes.down)}`; if (layout.wrapped) return blind ? (dir < 0 ? "the row above" : "the row below") : dir < 0 ? "the row of arms above" : "the row of arms below"; return flipped ? (dir < 0 ? "previous arm, same seed" : "next arm, same seed") : (dir < 0 ? "previous seed, same arm" : "next seed, same arm"); }
+function vertWords(dir) { return dir < 0 ? "the row above" : "the row below"; }
 function capHTML(s, x) {
   const two = st.A && st.B, moves = unlocked() === s, t = x.t, priv = noJobWhy(), noOpen = noOpenWhy();
   const dis = priv ? `disabled title="${esc(priv)}"` : "", upDis = priv ? dis : x.arm.settings.upscale ? `disabled title="This take was already rendered with the upscale pass"` : "";
@@ -1280,7 +1339,7 @@ function renderCap(s) {
     }
     if (a.dataset.a === "up") RY.queue(runId, { arm: x.arm.n, take: x.r, what: "upscale" }).then(() => toast(`The upscale of arm ${x.arm.n}, seed ${x.r + 1} is in Comfy's queue. It shows up in the run list by itself.`), (err) => toast(`Not queued: ${esc(err.message)}`));
     if (a.dataset.a === "royale") openInComfy(x.arm.n, x.r);
-    if (a.dataset.a === "drop") { if (s === "A") { st.A = st.B; st.B = null; } else st.B = null; st.show = "A"; if (!st.A) leaveCompare(); else picksChanged(); }
+    if (a.dataset.a === "drop") { st[s] = null; st.show = st.A ? "A" : "B"; if (!st.A && !st.B) leaveCompare(); else picksChanged(); }
   };
 }
 function closeMenus() { $$(".menu.on").forEach((m) => m.classList.remove("on")); }
@@ -1372,31 +1431,31 @@ function renderHint() {
   let cols, cells;
   if (layout.wrapped) { cols = layout.perRow; cells = layout.list; }
   else { cols = layout.C; cells = layout.cells.flat(); }
-  const dots = cells.map((c) => { const ks = Array.isArray(c) ? c : [c]; if (!ks.length) return `<i class="w"></i>`; const cls = ks.includes(st.A) ? "A" : ks.includes(st.B) ? "B" : ks.some((k) => getTake(k).t.status === "done") ? "" : "w"; return `<i class="${cls}" title="${ks.map((k) => nameOf(getTake(k), "short")).join("; ")}"></i>`; }).join("");
+  const dots = cells.map((c) => { const ks = c ? [c] : []; if (!ks.length) return `<i style="visibility:hidden"></i>`; const cls = ks.includes(st.A) ? "A" : ks.includes(st.B) ? "B" : ks.some((k) => getTake(k).t.status === "done") ? "" : "w"; return `<i class="${cls}" title="${ks.map((k) => nameOf(getTake(k), "short")).join("; ")}"></i>`; }).join("");
   $("#chint").innerHTML = `<div class="dg" style="grid-template-columns:repeat(${cols}, 7px)">${dots}</div><div>${txt}</div>`;
 }
 function renderMap() {
   if (view !== "compare" || !layout) return;
-  const G = $("#cmapgrid"), { g, R, C, wrapped } = layout;
+  const G = $("#cmapgrid"), { R, C, wrapped } = layout;
   const cell = (k) => {
-    const x = getTake(k), t = x.t, v = vote(k), first = v.up && v.up[thumbs()[0]];
-    return `<div class="mc ${t.status}${k === st.A ? " isA" : ""}${k === st.B ? " isB" : ""}" data-key="${k}" title="${esc(nameOf(x))}">
+    if (!k) return `<div></div>`;
+    const x = getTake(k), t = x.t, col = cellColour(k);
+    return `<div class="mc ${t.status}" data-key="${k}" title="${esc(nameOf(x))}"${col ? ` style="border-color:${col}"` : ""}>
       ${t.status === "done" ? `<img src="${esc(t.still)}" alt="">` : `<span class="s">${t.status}</span>`}
-      ${k === st.A ? `<span class="t" style="background:var(--accent)">A</span>` : k === st.B ? `<span class="t" style="background:var(--b)">B</span>` : ""}
-      ${first ? `<span class="cn ${first > 0 ? "up" : "down"}"></span>` : ""}</div>`;
+      ${k === st.A ? `<span class="t" style="background:var(--accent)">A</span>` : k === st.B ? `<span class="t" style="background:var(--b)">B</span>` : ""}</div>`;
   };
-  if (wrapped) { G.className = "wrapped"; G.style.gridTemplateColumns = ""; G.innerHTML = layout.list.map((k) => `<div>${cell(k)}<div class="lbl2">${blind ? nameOf(getTake(k)) : `arm ${getTake(k).arm.n} ${esc(armName(getTake(k).arm))}`}</div></div>`).join(""); }
+  if (wrapped) { G.className = "wrapped"; G.style.gridTemplateColumns = ""; G.innerHTML = layout.list.map((k) => `<div>${cell(k)}<div class="lbl2">${esc(layout.labels[k] || "")}</div></div>`).join(""); }
   else {
     G.className = ""; G.style.gridTemplateColumns = `auto repeat(${C}, 112px)`;
-    G.innerHTML = `<div></div>` + g.cols.map((c) => `<div class="h" title="${esc(c.head)}">${esc(c.sub)} &middot; ${esc(c.head)}</div>`).join("") +
-      g.rows.map((r, ri) => `<div class="rh">${layout.general ? esc(r.sub) + " " : ""}${esc(r.head)}</div>` + layout.cells[ri].map((ks) => !ks.length ? (layout.general ? `<div class="me" title="not in this run"></div>` : `<div></div>`) : ks.length === 1 ? cell(ks[0]) : `<div class="mm">${ks.map(cell).join("")}</div>`).join("")).join("");
+    G.innerHTML = `<div></div>` + layout.cols.map((c) => `<div class="h" title="${esc(c.head)}">${c.sub ? esc(c.sub) + " " : ""}${esc(c.head)}</div>`).join("") +
+      layout.rows.map((r, ri) => `<div class="rh">${esc(r.head)}</div>` + layout.cells[ri].map(cell).join("")).join("");
   }
 }
 $("#cmapgrid").addEventListener("mousedown", (e) => { if (e.shiftKey) e.preventDefault(); });
 $("#cmapgrid").addEventListener("click", (e) => {
   const c = e.target.closest(".mc"); if (!c) return; const k = c.dataset.key;
   if (e.shiftKey && st.A && st.B) { const lk = st.lock; if (k !== st[unlocked()]) st[lk] = k; }
-  else if (e.shiftKey && !st.B) { if (k !== st.A) st.B = k; }
+  else if (e.shiftKey) { if (k !== st.A && k !== st.B) st[st.A ? "B" : "A"] = k; }
   else { const side = unlocked(), other = locked(); if (other && st[other] === k) { st[other] = st[side]; } st[side] = k; }
   focusKey = st[unlocked()];
   setMap(false); picksChanged();
@@ -1425,9 +1484,8 @@ function stepTarget(dx, dy) {
     const L = layout.list, d = dx || dy * layout.perRow; let j = L.indexOf(cur);
     for (;;) { j += d; if (j < 0 || j >= L.length) return null; if (ok(L[j])) return L[j]; }
   }
-  const p = layout.pos[cur]; let r = p.r, c = p.c;
-  const at = layout.cells[r][c].indexOf(cur);
-  for (;;) { c += dx; r += dy; if (r < 0 || r >= layout.R || c < 0 || c >= layout.C) return null; const ks = layout.cells[r][c]; const k = ok(ks[Math.min(at, ks.length - 1)]) ? ks[Math.min(at, ks.length - 1)] : ks.find(ok); if (k) return k; }
+  const p = layout.pos[cur]; let r = p.r;
+  for (;;) { r += dy; if (r < 0 || r >= layout.R) return null; const k = layout.cells[r][p.c]; if (ok(k)) return k; }
 }
 function step(dx, dy) {
   if (!man || man.mode === "places only" || !layout) return;
@@ -1441,14 +1499,15 @@ function step(dx, dy) {
 
 $("#fitbtn").onclick = () => { RY.pref("cw", "fit"); renderTools(); renderGrid(); };
 $("#cw").oninput = (e) => { RY.pref("cw", +e.target.value); document.documentElement.style.setProperty("--cw", e.target.value + "px"); $("#fitbtn").classList.remove("on"); clearTimeout($("#cw")._t); $("#cw")._t = setTimeout(renderGrid, 150); };
-$("#by").onchange = (e) => { RY.pref("by." + runId, e.target.value); patchGrid(); };
+$("#by").onchange = (e) => { RY.pref("by." + runId, e.target.value); patchGrid(); renderMap(); };
+$("#clipcol").onchange = (e) => { RY.pref("clipcol", e.target.checked); patchGrid(); };
+$("#notesbox").onchange = (e) => { RY.pref("notes", e.target.checked); renderGrid(); };
 $("#tnames").onchange = (e) => { const n = e.target.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 4); RY.pref("thumbs." + runId, n.length ? n : ["overall"]); e.target.value = thumbs().join(", "); renderTools(); patchGrid(); };
 $("#scoreon").onchange = (e) => { RY.pref("score." + runId, e.target.checked); renderTools(); patchGrid(); };
 $("#blind").onchange = (e) => {
   if (!man) return;
   blind = e.target.checked; RY.pref("blind." + runId, blind);
   for (const s of ["A", "B"]) if (st[s] && getTake(st[s]).t.status !== "done") st[s] = null;
-  if (!st.A && st.B) { st.A = st.B; st.B = null; }
   $("#info").classList.remove("on");
   renderTools(); renderGrid(); renderHeader(); renderInfo();
 };
@@ -1479,7 +1538,7 @@ function renderInfo() {
   if (I.contains(document.activeElement) && document.activeElement.classList.contains("runnote")) return;      // a run note is being typed
   const usedPlace = man.mode !== "places only" && man.places.find((p) => p.used);
   I.innerHTML = `<div class="ih"><b>Settings and prompt</b><button id="infox" title="Close (i)">&times;</button></div>
-    <h3>Picked takes</h3>${!st.A ? `<div class="ln same">${man.mode === "places only" ? `This run made places only; ${man.places.length} candidates.` : "Nothing picked yet. Click a take in the grid."}</div>` : ""}
+    <h3>Picked takes</h3>${!st.A && !st.B ? `<div class="ln same">${man.mode === "places only" ? `This run made places only; ${man.places.length} candidates.` : "Nothing picked yet. Click a take in the grid."}</div>` : ""}
     ${side("A")}${sameArm ? `<div class="ln same">B is the same arm on another seed.</div>` : side("B")}
     <h3>Prompt</h3>${words}
     ${man.plan ? `<details><summary>The plan as the node printed it</summary><pre>${esc(man.plan)}</pre></details>` : ""}
@@ -1702,11 +1761,32 @@ function copyRatings() {
 async function renderFoot() {
   let s; try { s = await RY.status(); } catch (err) { return; }
   const gb = s.cache.bytes / 2 ** 30;
-  $("#foot").innerHTML = `<span title="Set by keep_words in h3_royale.json in Comfy's user folder">${s.keep_words ? "words are kept with each run" : "words are not kept or shown"}</span> &middot; cache ${gb >= 0.1 ? gb.toFixed(1) + " GB" : Math.round(s.cache.bytes / 2 ** 20) + " MB"}<button id="cclear" title="Empty the cache of rendered pieces, masks and places. Every piece renders again the next time it is needed." ${s.cache.files ? "" : "disabled"}>clear</button>&middot; <a href="/h3royale/old" title="The page as it was before">old page</a>`;
+  $("#foot").innerHTML = `<span>${s.keep_words ? "words are kept with each run" : "words are not kept or shown"}</span> &middot; cache ${gb >= 0.1 ? gb.toFixed(1) + " GB" : Math.round(s.cache.bytes / 2 ** 20) + " MB"}<button id="cclear" title="Empty the cache of rendered pieces, masks and places. Every piece renders again the next time it is needed." ${s.cache.files ? "" : "disabled"}>clear</button>&middot; <button id="setbtn" title="Keeping words, where the cache is and how big">settings</button>`;
+  $("#setbtn").onclick = settingsModal;
   $("#cclear").onclick = async () => {
     if (!confirm(`Empty the cache (${pl(s.cache.files, "file")})? Every piece renders again the next time it is needed.`)) return;
     try { await RY.clearCache(); toast("The cache is empty."); } catch (err) { toast(`The cache couldn't be emptied: ${esc(err.message)}`); }
     renderFoot();
+  };
+}
+
+async function settingsModal() {
+  let got; try { got = await RY.settings(); } catch (err) { return toast(`Comfy didn't send the settings: ${esc(err.message)}`); }
+  const v = got.settings, d = got.defaults;
+  const num = (k, label, unit, hint) => `<label class="opt">${label} <input type="number" min="1" step="any" data-k="${k}" value="${esc(v[k])}" style="width:80px"> ${unit} <span class="dim">(${hint}; ${d[k]} at first)</span></label>`;
+  modal(`<h3>Settings</h3>
+    <label class="opt"><input type="checkbox" data-k="keep_words" ${v.keep_words && !/^(false|off|no|0)$/i.test(String(v.keep_words)) ? "checked" : ""}> keep words <span class="dim">(off: no prompt, storyboard or arm words are saved anywhere, and runs already saved show without their words)</span></label>
+    <label class="opt">cache folder <input type="text" data-k="cache_dir" value="${esc(v.cache_dir)}" placeholder="the default, in Comfy's user folder" style="width:320px"><br><span class="dim">A new folder starts empty: what is cached now stays where it is, and those pieces render again.</span></label>
+    ${num("cache_gb", "rendered pieces", "GB", "the oldest go first")}
+    ${num("mask_cache_gb", "masks", "GB", "the oldest go first")}
+    ${num("places_keep_days", "keep places", "days", "unused ones go after that")}
+    <div class="row"><button id="setsave">Save</button><button id="setcancel">Cancel</button><span id="seterr" style="color:var(--bad)"></span></div>`);
+  $("#setcancel").onclick = closeModal;
+  $("#setsave").onclick = async () => {
+    const body = {};
+    for (const el of $$("#modal [data-k]")) body[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
+    try { await RY.settings(body); closeModal(); toast("Settings saved. They count from the next thing that runs."); renderFoot(); }
+    catch (err) { $("#seterr").textContent = err.message; }
   };
 }
 
