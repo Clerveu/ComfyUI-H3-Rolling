@@ -1,41 +1,36 @@
 # H3 Royale
 
+<!-- HEADLINE: placeholder. The owner writes the final wording of these two paragraphs himself. -->
+I made this for myself. I'm not a maintainer and I don't want to be one.
+
+The only reason it's public: I went looking for what other people use to compare MiniMax H3 renders side by side, and I couldn't find a single tool that does it. So here's mine. Take whatever is useful.
+
+<!-- MEDIA hero: the results grid of one LoRA at eight strengths on two seeds (the golden age animation run) -->
+
 A ComfyUI node pack for MiniMax H3 video. It does two things:
 
 - **H3 Royale**: render one scene many ways at once, and compare the results on a page built for looking at a lot of videos.
 - **Long scenes**: make a video longer than one clip, from a storyboard, without it degrading as it goes.
 
-This is a personal tool, shared as it is. I built it to make my own videos, I'm not maintaining it as a product, and I can't promise support. Take whatever is useful.
-
-## The two problems
-
-### 1. Finding out what a setting actually does
-
-Every H3 render is a roll of the dice. Change a setting, render again, and the new clip is different, but you can't tell whether that was the setting or just the roll. To know, you have to render the same scene both ways on the same seed, and then again on a few more seeds to be sure, and then again for the next setting you're curious about. That is a lot of wiring, a lot of queueing, and at the end a folder full of videos with names like `00042.mp4`.
-
-Then comes the harder half: actually comparing them. Nobody can watch thirty clips and hold in their head which one had which settings and which ones had the good hands. People are good at spotting a difference between two things side by side, and good at seeing a pattern in a picture. They are bad at remembering a pile of numbers.
-
-I went looking for a tool that handled both halves, the trialling and the reviewing, and didn't find one. So this is mine.
-
-### 2. Long videos that don't fall apart
-
-H3 makes short clips. The usual way to make a long video is to chain them: each clip continues from the end of the one before. Every link in that chain is a copy of a copy, and the damage adds up. Colours drift, detail goes soft, faces and places wander. The longer the video, the worse the end looks next to the start.
-
-I wanted long, continuous scenes where the last second looks as good as the first, and I wanted to write them the way you'd describe a scene to someone: this happens, then this, then this.
-
 ## The three parts
 
 ### [H3 Royale](docs/royale.md): set up the comparison
 
-One box in ComfyUI. You set a scene up once, the way you normally would. Then you list what you want to try, one short line each: a different number of steps, a LoRA on and off, a LoRA at five strengths, another model, different words in the prompt. Press Run once and it renders every version on the same seeds, so the only difference between any two of them is the thing you changed. It tells you what it is about to do and roughly how long it will take before it renders anything.
+One box in ComfyUI. You set a scene up once, the way you normally would. Then you list what you want to try, one row each: a different number of steps, a LoRA on and off, a LoRA at five strengths, another model, different words in the prompt. Press Run once and it renders every version on the same seeds, so the only difference between any two of them is the thing you changed. It tells you what it is about to do and roughly how long it will take before it renders anything.
+
+<!-- MEDIA royale-box: the H3 Royale box with its panel open and a few arms filled in -->
 
 [Read more: the Royale box](docs/royale.md)
 
 ### [The results page](docs/results-page.md): look at what came back
 
-A page in your browser, served by ComfyUI, that fills in while the run renders. Every take sits in a grid. Pick any two and watch them side by side on one playhead, or flip between them in place. As you watch, give each take a thumbs up or down on whatever you care about, or a score out of ten.
+A page in your browser, served by ComfyUI, that fills in while the run renders. Every take sits in a grid. Pick any two and watch them side by side on one playhead, or flip between them in place. As you watch, give each take a score out of ten, a thumbs up or down on whatever you care about, and a note.
+
+<!-- MEDIA grading: rating a take, and two takes in compare -->
 
 Then lay the grid out by the settings you changed and colour it by your ratings. Now the whole run is one picture: a setting that helps shows up as a row of green, a setting that hurts as a row of red, and a setting that makes no difference as a patchwork. That is the part built for how people actually see things.
+
+<!-- MEDIA heatmap: the steps-against-turbo-strength run, graded, with the map showing -->
 
 [Read more: the results page](docs/results-page.md)
 
@@ -43,13 +38,38 @@ Then lay the grid out by the settings you changed and colour it by your ratings.
 
 You write the scene as a list of moments, one line each. The pack renders the moments separately, each one fresh, and then renders the stretches between them so that each one starts exactly where the last moment ended and arrives exactly where the next one begins. Nothing is ever a copy of a copy, so nothing builds up, however long the video gets. Change one line and only that part renders again.
 
+[![A run in four 10-second shots and three bridges, 63 seconds](https://img.youtube.com/vi/tmJ6Kr12E8k/hqdefault.jpg)](https://youtube.com/shorts/tmJ6Kr12E8k)
+
 [Read more: long scenes and storyboards](docs/long-scenes.md)
 
 ### How they fit together
 
 They are one tool, not three. A long scene is something the Royale renders: any take can be a single clip or a whole storyboard, so everything about long scenes can be trialled and compared like any other setting, and reviewed on the same page.
 
-The Royale is the part I set out to share. When I found there wasn't really anything like it out there, I wanted to put it up. The long-scene side is here because this is my own combined tool, it was already built into the same box, and I was too lazy to pull the two apart first.
+The Royale is the part I set out to share. The long-scene side is here because this is my own combined tool, it was already built into the same box, and I was too lazy to pull the two apart first.
+
+## Why I built it
+
+### 1. Finding out what a setting actually does
+
+Every H3 render is a roll of the dice. Change a setting, render again, and the new clip is different, but you can't tell whether that was the setting or just the roll. To know, you have to render the same scene both ways on the same seed, and then again on a few more seeds to be sure, and then again for the next setting you're curious about. That is a lot of wiring, a lot of queueing, and at the end a folder full of videos with names like `00042.mp4`.
+
+Then comes the harder half: actually comparing them. Nobody can watch thirty clips and hold in their head which one had which settings and which ones had the good hands. People are good at spotting a difference between two things side by side, and good at seeing a pattern in a picture. They are bad at remembering a pile of numbers.
+
+### 2. Long videos that don't fall apart
+
+H3 makes short clips. The usual way to make a long video is to chain them: each clip continues from the end of the one before. Every link in that chain is a copy of a copy, and the damage adds up. Colours drift, detail goes soft, faces and places wander. The longer the video, the worse the end looks next to the start.
+
+I wanted long, continuous scenes where the last second looks as good as the first, and I wanted to write them the way you'd describe a scene to someone: this happens, then this, then this.
+
+## What I learned using it
+
+- **One seed is a roll.** A setting that looked like a fix on one seed moved the other way on the next more than once. Three seeds an arm is the least I trust for anything subtle.
+- **If something happens on every single take, one short take is the test.** Three seeds of a long video is for finding out whether a thing is real. Once it shows up every time, a 5 second version on one seed answers "is it there or not" in a few minutes.
+- **Test in a place where nothing can move.** I chased a "camera drift" for a while that was partly clouds drifting behind the subject and snapping back at the end of a bridge. A room with no windows fixed the test.
+- **The scheduler was the grain.** On my model `simple` against `beta` was the whole difference between a clean picture and a noisy one, under two different samplers. I would not have found that without the map.
+
+There is a second list, about writing long scenes, on [that page](docs/long-scenes.md#what-i-learned-using-it).
 
 ## Install
 

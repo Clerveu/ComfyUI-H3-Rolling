@@ -2,7 +2,7 @@
 
 [Back to the front page](../README.md) · [Install](../README.md#install) · [The Royale box](royale.md) · [The results page](results-page.md) · [Storyboard cheat sheet](../STORYBOARD_GUIDE.md) · [A full storyboard, explained](../STORYBOARD_EXAMPLE.md)
 
-> Draft. This page is about one thing: making an H3 video that is longer than one clip, without it wearing down as it goes. It is done on the same box as everything else, [H3 Royale](royale.md): a take there is one shot, or a storyboard of many.
+> This page is about one thing: making an H3 video that is longer than one clip, without it wearing down as it goes. It is done on the same box as everything else, [H3 Royale](royale.md): a take there is one shot, or a storyboard of many.
 
 ## What it's for
 
@@ -28,11 +28,21 @@ What it does not do: no timeline to drag things on, no trimming, no loops, no st
 
 **A storyboard: writing on a chalkboard** (3 shots, 2 bridges, 35 seconds, upscaled). The room's reference picture changes twice, each time through a bridge.
 
-https://github.com/user-attachments/assets/971a092f-26b7-40ec-8fc7-7471c91a90d3
+<!-- MEDIA chalkboard: upload chalkboard.mp4 again here. The old upload (asset 971a092f) only plays for the repo's owner. -->
 
 **Continuous movement: a run, 10 seconds per piece** (4 shots, 3 bridges, 63 seconds, one prompt, one character sheet).
 
 [![10 second pieces with 22-frame holds](https://img.youtube.com/vi/tmJ6Kr12E8k/hqdefault.jpg)](https://youtube.com/shorts/tmJ6Kr12E8k)
+
+**No wear over a long run** (16 shots and 15 bridges of 5 seconds each, one prompt, 2 minutes 34 seconds). The picture at the end looks like the picture at the start, which is what this one is here to show. It was made before the 22-frame holds existed, so her pace wanders from piece to piece; the run above is the same idea with them.
+
+[![Long run, preview size, with labels](https://img.youtube.com/vi/4NjcilVhwvI/hqdefault.jpg)](https://youtube.com/shorts/4NjcilVhwvI)
+[![The same run through the upscale pass, no labels](https://img.youtube.com/vi/zM0mxxwC2h8/hqdefault.jpg)](https://youtube.com/shorts/zM0mxxwC2h8)
+
+Left: preview size, with a label on every piece. Right: the same run through the upscale pass. Both open on YouTube.
+
+<!-- MEDIA joins: optional. join_before_after_1.mp4 and _2.mp4, a join arriving on a shot's first frame and then 17 frames in -->
+<!-- MEDIA pace: optional. pace_before_5_frame_holds.mp4 and pace_after_22_frame_holds.mp4 -->
 
 ## How it works
 
@@ -180,6 +190,14 @@ Held frames come out of what a piece adds to the video. With 22, a 5 second brid
 - `mode = plan only` lists every arm and its pieces, the exact words shot 1 is sent, and any warnings, such as a line that mentions a picture it isn't being handed. Nothing renders.
 - `frame_labels` burns the piece name and frame number into every frame, with the frames a bridge shares with a shot in yellow and a bridge's own frames in orange.
 - On the results page, `[` and `]` jump to each join, and the per-piece view shows every join as a pair of frames and what each piece was sent.
+
+## What I learned using it
+
+- **Longer pieces tend to be paced better.** As a rule of thumb, the longer the clip, the more likely H3 paces the movement correctly. That is how H3 times things, not something this pack does. Very short pieces spend most of their length getting into and out of their neighbours.
+- **Size each piece by what happens in it.** Two big chalk words took about 11 seconds. Asked to do it in less, the letters appeared faster than the hand moved.
+- **A place picture carries the room, not the camera.** Without a framing sentence that every piece shares, four shots gave four camera positions.
+- **An odd shot can be the seed, not the words.** Every shot is a fresh render, so now and then one opens on a bad frame or picks its own tempo. Re-roll that one shot (`take 2` on its line, with `solo` to render only it) before rewriting anything.
+- **Dialogue inside a shot works**, with `<d>[English] ...</d>` in the piece's text.
 
 ## Settings on the box
 

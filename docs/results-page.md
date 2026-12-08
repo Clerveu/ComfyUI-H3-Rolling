@@ -2,7 +2,7 @@
 
 [Back to the front page](../README.md) · [The Royale box](royale.md) · [Long scenes and storyboards](long-scenes.md)
 
-> Draft. This page is about watching, comparing and rating what a Royale run made. Setting a run up is on [the Royale page](royale.md).
+> This page is about watching, comparing and rating what a Royale run made. Setting a run up is on [the Royale page](royale.md).
 
 ## What it's for
 
@@ -17,6 +17,9 @@ What comes back is a picture, not a pile of numbers. A setting that behaves the 
 The page is served by Comfy itself, so there is nothing else to install or start.
 
 Open `/h3royale` on your Comfy's address, for example `http://127.0.0.1:8188/h3royale`. Each run's report on the box ends with the address of its own page.
+
+<!-- MEDIA page: the whole page on one run: run list, toolbar, map and grid -->
+
 
 What you can do with it:
 
@@ -52,6 +55,9 @@ Delete run              the run and its takes; not while it is rendering
 ## While a run is going
 
 A progress strip shows how many takes are done, rendering and failed, and about how long is left.
+
+<!-- MEDIA rendering: a clip of a run filling in, takes landing in their cells -->
+
 
 ```
 Pause run        finish the take that is rendering, then stop and free Comfy; click again to undo
@@ -93,6 +99,8 @@ Hover a finished take in the grid (or tap it on a phone) and a card hangs below 
 - the 0-10 row; click the same number again to clear it;
 - a `+` and a `−` for each of your thumbs; click the same one again to clear it;
 - a note on the take.
+
+<!-- MEDIA rating: the rating card open under a take: score row, thumbs, note -->
 
 In compare, the keys rate the side that moves, so you can rate while stepping through the run:
 
@@ -143,6 +151,10 @@ the score     red at 0, through orange and yellow to about 7, then green, teal a
 
 Hover a block for its setting, score and note. Clicking a block does what clicking its clip does. Switch `Heatmap Color` from one thumb to the next to look at the same run through each of your judgements in turn.
 
+<!-- MEDIA heatmap: the steps-against-turbo-strength run coloured by score -->
+
+<!-- MEDIA thumbs: the same run, adding a thumb name and switching Heatmap Color to it -->
+
 ### Reading it
 
 With a setting across and seeds down, each column is one value of that setting on every seed:
@@ -162,6 +174,9 @@ The map shows the whole run as colour at once, whatever the size of the cells.
 ## Compare
 
 Enter, or the Compare button, opens the picked takes full window. One take alone, or two.
+
+<!-- MEDIA compare: two takes on one playhead, side by side and then flipped in place -->
+
 
 ```
 side by side / flip in place (S)     two pictures next to each other, or one place you flip between
@@ -208,6 +223,9 @@ The panel (I) shows, for the picked takes:
 ## A places run
 
 A run made with `mode = places only` has no takes (see [a place H3 draws for itself](long-scenes.md#a-place-h3-draws-for-itself)). Its page shows the four candidate places with their seeds.
+
+<!-- MEDIA places: the four candidate places with Use this place under them -->
+
 
 ```
 Use this place     start the full run in that place
