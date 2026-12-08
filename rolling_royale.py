@@ -706,8 +706,18 @@ def full_canvas(canvas, job):
                 o["widgets_values"] = vals + list((o.get("widgets_values") or [])[len(vals):])
     loader = next((n for n in prompt.values() if isinstance(n, dict) and n.get("class_type") == "MiniMaxH3MediaLoader"), None)
     ml = next((n for n in nodes if n.get("type") == "MiniMaxH3MediaLoader"), None)
-    if loader and ml is not None and isinstance((loader.get("inputs") or {}).get("media_state"), str):
-        ml["widgets_values"] = [loader["inputs"]["media_state"]] + list((ml.get("widgets_values") or [])[1:])
+    state = loader["inputs"].get("media_state") if loader and isinstance(loader.get("inputs"), dict) else None
+    if not isinstance(state, str):      # pictures from plain image loaders wired into picture 1-9 go into the media loader
+        items = []
+        for i in range(1, 10):
+            t = theirs(f"picture_{i}")
+            img = (t.get("inputs") or {}).get("image") if t and t.get("class_type") == "LoadImage" else None
+            if isinstance(img, str) and img:
+                items.append({"kind": "picture", "file": img, "name": os.path.basename(img.split(" [")[0]), "duration": None,
+                              "width": None, "height": None, "has_audio": False, "audio_mode": "off"})
+        state = json.dumps(items) if items else None
+    if state and ml is not None:
+        ml["widgets_values"] = [state] + list((ml.get("widgets_values") or [])[1:])
     return wf
 
 
