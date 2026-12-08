@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/97b21125-9320-42f2-a75e-b17b140d0799
 
 You write the scene as a list of moments, one line each. The pack renders the moments separately, each one fresh, and then renders the stretches between them so that each one starts exactly where the last moment ended and arrives exactly where the next one begins. Nothing is ever a copy of a copy, so nothing builds up, however long the video gets. Change one line and only that part renders again.
 
-https://github.com/user-attachments/assets/971a092f-26b7-40ec-8fc7-7471c91a90d3
+<!-- MEDIA chalkboard: a fresh upload of chalkboard.mp4 goes here; the old upload (asset 971a092f) does not play for visitors -->
 
 Three lines of storyboard, 35 seconds: she writes on the board, and the picture of the room changes twice along the way.
 
