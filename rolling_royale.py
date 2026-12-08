@@ -654,6 +654,63 @@ def _blank_settings(st):
     return st
 
 
+def full_canvas(canvas, job):
+    """The workflow a run is saved with, for opening it in Comfy again. Queued from Comfy's page, the canvas came with
+    the job whole. Queued another way (an agent's script sends no canvas, or one with only some of the boxes the job
+    used), the pack's own H3 Royale workflow, filled from the job: the node's settings, the words, the files picked in
+    the loaders, the media loader's pictures."""
+    prompt = job.get("prompt") if isinstance(job, dict) else None
+    if not isinstance(prompt, dict):
+        return canvas
+    if isinstance(canvas, dict):
+        have = {str(n.get("id")) for n in canvas.get("nodes") or [] if isinstance(n, dict)}
+        if all(str(k).split(":")[0] in have for k in prompt):
+            return canvas
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "workflows", "H3_Rolling_Royale.json"), encoding="utf-8") as f:
+            wf = json.load(f)
+    except (OSError, ValueError):
+        return canvas
+    nodes = [n for n in wf.get("nodes") or [] if isinstance(n, dict)]
+    royale = next((n for n in nodes if n.get("type") == "H3RollingRoyale"), None)
+    me = (prompt.get(str(job.get("node_id"))) or {}).get("inputs") or {}
+    if royale is None or not me:
+        return canvas
+    by_id, links = {n.get("id"): n for n in nodes}, {l[0]: l for l in wf.get("links") or [] if isinstance(l, list) and len(l) >= 4}
+
+    def ours(name):      # the box in the pack's workflow wired into the node's input `name`
+        inp = next((i for i in royale.get("inputs") or [] if i.get("name") == name), None)
+        l = links.get(inp.get("link")) if inp else None
+        return by_id.get(l[1]) if l else None
+
+    def theirs(name):    # the box in the job wired into the node's input `name`
+        v = me.get(name)
+        return prompt.get(str(v[0])) if isinstance(v, list) and v else None
+
+    def parsed(v):
+        if isinstance(v, str):
+            try:
+                return json.loads(v)
+            except ValueError:
+                return v
+        return v
+
+    if me.get("settings") is not None:
+        royale["widgets_values"] = [parsed(me["settings"])]
+    for name, cls, keys in (("clip", "CLIPLoader", ("clip_name", "type", "device")), ("vae", "VAELoader", ("vae_name",)),
+                            ("audio_vae", "VAELoader", ("vae_name",)), ("prompt", "H3RoyaleWords", ("words",))):
+        o, t = ours(name), theirs(name)
+        if o is not None and t and t.get("class_type") == cls == o.get("type"):
+            vals = [parsed(t["inputs"].get(k)) for k in keys]
+            if all(v is not None for v in vals):
+                o["widgets_values"] = vals + list((o.get("widgets_values") or [])[len(vals):])
+    loader = next((n for n in prompt.values() if isinstance(n, dict) and n.get("class_type") == "MiniMaxH3MediaLoader"), None)
+    ml = next((n for n in nodes if n.get("type") == "MiniMaxH3MediaLoader"), None)
+    if loader and ml is not None and isinstance((loader.get("inputs") or {}).get("media_state"), str):
+        ml["widgets_values"] = [loader["inputs"]["media_state"]] + list((ml.get("widgets_values") or [])[1:])
+    return wf
+
+
 def blank_canvas(workflow):
     """A run's canvas (the workflow as Comfy saves it) with what was typed taken out (keep_words off): the Royale
     node's arms, place words and tracked person, and every text box of the nodes wired into its prompt and
@@ -1397,6 +1454,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 json.dump(clean, f)
         except (OSError, TypeError, ValueError) as e:
             print(f"{TAG} couldn't save the job ({e}); this run can't be upscaled from the page")
+    canvas = full_canvas(canvas, job)
     if isinstance(canvas, dict):  # the canvas as it was when this run was queued, for opening the run in Comfy again
         try:
             with open(os.path.join(folder, "canvas.json"), "w", encoding="utf-8") as f:
