@@ -30,34 +30,11 @@ What it does not do: no timeline to drag things on, no trimming, no loops, no st
 
 https://github.com/user-attachments/assets/0ee637ae-1e98-4204-a992-8fc59c5cca1a
 
-**Continuous movement: a run, 10 seconds per piece** (4 shots, 3 bridges, 63 seconds, one prompt, one character sheet).
+**No wear over a long run** (16 shots and 15 bridges of 5 seconds each, one prompt, 2 minutes 34 seconds). The picture at the end looks like the picture at the start, which is what this one is here to show. It was made before the 22-frame holds existed, so her pace wanders from piece to piece. What fixed that is under [What I learned developing it](#what-i-learned-developing-it).
 
-[![10 second pieces with 22-frame holds](https://img.youtube.com/vi/tmJ6Kr12E8k/hqdefault.jpg)](https://youtube.com/shorts/tmJ6Kr12E8k)
+[![The 16-shot run through the upscale pass, with a label on every piece](https://img.youtube.com/vi/zM0mxxwC2h8/hqdefault.jpg)](https://youtube.com/shorts/zM0mxxwC2h8)
 
-**No wear over a long run** (16 shots and 15 bridges of 5 seconds each, one prompt, 2 minutes 34 seconds). The picture at the end looks like the picture at the start, which is what this one is here to show. It was made before the 22-frame holds existed, so her pace wanders from piece to piece; the run above is the same idea with them.
-
-[![Long run, preview size, with labels](https://img.youtube.com/vi/4NjcilVhwvI/hqdefault.jpg)](https://youtube.com/shorts/4NjcilVhwvI)
-[![The same run through the upscale pass, no labels](https://img.youtube.com/vi/zM0mxxwC2h8/hqdefault.jpg)](https://youtube.com/shorts/zM0mxxwC2h8)
-
-Left: preview size, with a label on every piece. Right: the same run through the upscale pass. Both open on YouTube.
-
-**How much a bridge holds: 5 frames, then 22.** The same four shots of a run. First clip: bridges holding 5 frames. Second clip: only the bridges rendered again, each holding 22. Shots 1, 2 and 4 are the same footage in both; shot 3 was re-rolled for the second, because the original ran slow on its own from its first frame. For continuous movement like this, 22 is the one to use.
-
-https://github.com/user-attachments/assets/62d54fe1-e925-4860-9c72-f95f684e1957
-
-https://github.com/user-attachments/assets/850a3040-8ac4-43b3-b3c5-6fea8c98048a
-
-**Where a bridge lands in the next shot.** One join, side by side: on the left the bridge arrives on the next shot's first frame, on the right it arrives 17 frames in. Normal speed, then quarter speed. Arriving on the first frame jumped on about a third of joins with a moving subject, which is why a bridge now arrives 17 frames in.
-
-https://github.com/user-attachments/assets/406c9ef6-9f9d-4e9b-b216-98f544d8d3b2
-
-**A motion reference, with 5-frame holds** (5 pieces, 25 seconds). Before the 22-frame holds, the way to steady the pace was a short looping clip of a plain mannequin running, given to every piece as `<Video 1>`. It took most of the pace change out, not all of it, and a reference video makes every piece slower to render. The 22-frame holds do more of this job for less.
-
-https://github.com/user-attachments/assets/47e4372d-9444-4cbc-a911-220240a6fd14
-
-**A motion reference on top of the 22-frame holds** (4 shots, 3 bridges, 28 seconds). The two stacked: the holds carry the pace across each join, and the reference gives every piece the same stride to follow.
-
-https://github.com/user-attachments/assets/0f1075dc-0db4-4c43-9941-6660f2996585
+Through the upscale pass, with a label on every piece. Opens on YouTube.
 
 ## How it works
 
@@ -206,13 +183,31 @@ Held frames come out of what a piece adds to the video. With 22, a 5 second brid
 - `frame_labels` burns the piece name and frame number into every frame, with the frames a bridge shares with a shot in yellow and a bridge's own frames in orange.
 - On the results page, `[` and `]` jump to each join, and the per-piece view shows every join as a pair of frames and what each piece was sent.
 
-## What I learned using it
+## What I learned developing it
 
 - **Longer pieces tend to be paced better.** As a rule of thumb, the longer the clip, the more likely H3 paces the movement correctly. That is how H3 times things, not something this pack does. Very short pieces spend most of their length getting into and out of their neighbours.
 - **Size each piece by what happens in it.** Two big chalk words took about 11 seconds. Asked to do it in less, the letters appeared faster than the hand moved.
 - **A place picture carries the room, not the camera.** Without a framing sentence that every piece shares, four shots gave four camera positions.
 - **An odd shot can be the seed, not the words.** Every shot is a fresh render, so now and then one opens on a bad frame or picks its own tempo. Re-roll that one shot (`take 2` on its line, with `solo` to render only it) before rewriting anything.
 - **Dialogue inside a shot works**, with `<d>[English] ...</d>` in the piece's text.
+
+**How much a bridge holds: 5 frames, then 22.** The same four shots of a run. First clip: bridges holding 5 frames. Second clip: only the bridges rendered again, each holding 22. Shots 1, 2 and 4 are the same footage in both; shot 3 was re-rolled for the second, because the original ran slow on its own from its first frame. For continuous movement like this, 22 is the one to use.
+
+https://github.com/user-attachments/assets/62d54fe1-e925-4860-9c72-f95f684e1957
+
+https://github.com/user-attachments/assets/850a3040-8ac4-43b3-b3c5-6fea8c98048a
+
+**Where a bridge lands in the next shot.** One join, side by side: on the left the bridge arrives on the next shot's first frame, on the right it arrives 17 frames in. Normal speed, then quarter speed. Arriving on the first frame jumped on about a third of joins with a moving subject, which is why a bridge now arrives 17 frames in.
+
+https://github.com/user-attachments/assets/406c9ef6-9f9d-4e9b-b216-98f544d8d3b2
+
+**A motion reference, with 5-frame holds** (5 pieces, 25 seconds). Before the 22-frame holds, the way to steady the pace was a short looping clip of a plain mannequin running, given to every piece as `<Video 1>`. It took most of the pace change out, not all of it, and a reference video makes every piece slower to render. The 22-frame holds do more of this job for less.
+
+https://github.com/user-attachments/assets/47e4372d-9444-4cbc-a911-220240a6fd14
+
+**A motion reference on top of the 22-frame holds** (4 shots, 3 bridges, 28 seconds). The two stacked: the holds carry the pace across each join, and the reference gives every piece the same stride to follow.
+
+https://github.com/user-attachments/assets/0f1075dc-0db4-4c43-9941-6660f2996585
 
 ## Settings on the box
 
