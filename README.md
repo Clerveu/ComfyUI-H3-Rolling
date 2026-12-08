@@ -79,7 +79,7 @@ I wanted long, continuous scenes where the last second looks as good as the firs
 
 <img src="docs/media/copy-ratings-claude.png" alt="The copied ratings pasted into Claude Code, and its answer: it's the scheduler, and the sampler hardly matters" width="820">
 
-There is a second list, about writing long scenes, on [that page](docs/long-scenes.md#what-i-learned-developing-it).
+There is a second list, about writing long scenes, on [that page](docs/long-scenes.md#misc-development-notes).
 
 ## Install
 
