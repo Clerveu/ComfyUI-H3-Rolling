@@ -127,7 +127,7 @@ swap (G)          swap across and down, when down is a setting
 - The line under the toolbar says what is across and what the rows are split by.
 - The layout is remembered for the run, in this browser.
 
-### 4. Colour by a judgement
+### 4. Colour the map by a judgement
 
 ```
 Heatmap Color      0-10 / thumb: <each of your names> / nothing; starts on 0-10

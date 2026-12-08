@@ -159,7 +159,7 @@ GET  /h3royale/howto                      the cheat sheet as it is on disk; ?she
 ```
 - A take is addressed as `<arm n>-<take index from 0>`, for example `2-0`.
 - `ratings.json` is `{"<arm>-<take>": {"up": {"<thumb name>": 1 | -1}, "score": 0-10 or null, "note": "…"}, "_": {…}}`.
-  `"_"` holds the page's own settings for the run (the thumb names, whether the 0-10 score is on, a bracket's ranking).
+  `"_"` holds the page's own settings for the run (the thumb names, a bracket's ranking; the 0-10 score is always on).
 - Stopping a run now is Comfy's own `POST <comfy>/interrupt`. It stops whatever Comfy is rendering.
 - Everything under `queue` needs the run's saved job and is refused for a run whose words were not kept.
 - `<comfy>/?h3royale_open=<run id>` opens Comfy's page with that run as a new unsaved workflow;
