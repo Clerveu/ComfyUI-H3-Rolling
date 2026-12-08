@@ -34,7 +34,7 @@ function searchable(sel) {
     const r = sel.getBoundingClientRect(), all = [...sel.options].filter((o) => !o.disabled);
     const pop = el("div", "h3r-pick"), q = el("input"), list = el("div", "items");
     q.type = "text"; q.placeholder = "search"; q.value = typed || ""; q.spellcheck = false;
-    pop.style.left = r.left + "px"; pop.style.minWidth = Math.max(r.width, 180) + "px";
+    pop.style.left = r.left + "px"; pop.style.minWidth = Math.max(r.width, 180) + "px"; pop.style.maxWidth = Math.max(window.innerWidth - r.left - 8, 180) + "px";
     const below = window.innerHeight - r.bottom;
     if (below < 220 && r.top > below) pop.style.bottom = (window.innerHeight - r.top + 2) + "px"; else pop.style.top = (r.bottom + 2) + "px";
     pop.style.maxHeight = Math.max(below, r.top, 160) - 10 + "px";
@@ -214,7 +214,7 @@ function makePanel(node, panel) {
     r.title = f.tip || ""; r.dataset.key = key;
     const why = need(f); if (why) { r.classList.add("off"); r.title = why + ". " + r.title; }
     if (f.t === "bool") { const t = el("span", "tog" + (S[key] ? " on" : "")); t.onclick = () => { S[key] = !S[key]; t.classList.toggle("on", S[key]); changed(); }; v.appendChild(t); }
-    else if (f.t === "combo") { const s = el("select"); const list = f.opts.includes(S[key]) || S[key] === "" ? f.opts : [S[key], ...f.opts];
+    else if (f.t === "combo") { const s = key === "model" ? searchable(el("select")) : el("select"); const list = f.opts.includes(S[key]) || S[key] === "" ? f.opts : [S[key], ...f.opts];
       s.innerHTML = opts(list, S[key], key === "model" ? short : null); s.onchange = () => { S[key] = s.value; gone(); changed(); }; v.appendChild(s);
       const tip = r.title, gone = () => { const g = key === "model" && S[key] !== "" && !f.opts.includes(S[key]); r.classList.toggle("missing", g); r.title = g ? `This model file isn't on this Comfy: ${S[key]}. Pick another, or the run won't start.` : tip; }; gone(); }
     else if (f.t === "text") { const i = el("input"); i.type = "text"; i.value = S[key]; i.placeholder = f.ph || ""; i.oninput = () => { S[key] = i.value; changed(); }; v.appendChild(i); }
@@ -237,7 +237,7 @@ function makePanel(node, panel) {
         else if (!panel.loras.includes(l.file)) { li.classList.add("missing"); li.title = `This LoRA file isn't on this Comfy: ${l.file}`; }
         const t = el("span", "tog" + (l.on ? " on" : "")); t.title = "off = in the list but not used by the baseline; an arm can turn it on"; t.onclick = () => { l.on = !l.on; draw(); changed(); };
         const n = el("span", "num", String(i + 1));
-        const f = el("select", "file"); f.innerHTML = opts(panel.loras.includes(l.file) ? panel.loras : [l.file, ...panel.loras], l.file, (o) => o === "none" ? "no file" : short(o)); f.title = nofile ? "no file picked: this row isn't used" : l.file; f.onchange = () => { l.file = f.value; draw(); changed(); };
+        const f = searchable(el("select", "file")); f.innerHTML = opts(panel.loras.includes(l.file) ? panel.loras : [l.file, ...panel.loras], l.file, (o) => o === "none" ? "no file" : short(o)); f.title = nofile ? "no file picked: this row isn't used" : l.file; f.onchange = () => { l.file = f.value; draw(); changed(); };
         const s = numBox(() => l.strength, (x) => (l.strength = x === "" ? 1 : x), { t: "num", step: 0.05, min: -4, max: 4 }, "n"); s.title = "strength";
         const m = el("span", "more", openLoras.has(l) ? "&#9662;" : "&#9656;"); m.title = "picture / sound / words, and which blocks"; m.onclick = () => { openLoras.has(l) ? openLoras.delete(l) : openLoras.add(l); draw(); fit(); };
         if ([l.picture, l.sound, l.words].some((x) => +x !== 1) || l.blocks) m.classList.add("set");
