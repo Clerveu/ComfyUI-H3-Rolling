@@ -8,8 +8,8 @@
    "id": 1,
    "type": "CLIPLoader",
    "pos": [
-    40,
-    1758
+    1063,
+    1568
    ],
    "size": [
     270,
@@ -42,8 +42,8 @@
    "id": 2,
    "type": "VAELoader",
    "pos": [
-    40,
-    1934
+    1367,
+    1565
    ],
    "size": [
     270,
@@ -74,8 +74,8 @@
    "id": 3,
    "type": "VAELoader",
    "pos": [
-    40,
-    2062
+    1367,
+    1675
    ],
    "size": [
     270,
@@ -107,11 +107,11 @@
    "type": "H3RoyaleWords",
    "pos": [
     40,
-    60
+    66
    ],
    "size": [
-    660,
-    560
+    725,
+    556
    ],
    "flags": {},
    "order": 3,
@@ -161,7 +161,7 @@
    ],
    "size": [
     900,
-    1328
+    1434
    ],
    "flags": {},
    "order": 4,
@@ -354,12 +354,12 @@
    "id": 6,
    "type": "MiniMaxH3MediaLoader",
    "pos": [
-    40,
-    690
+    41,
+    666
    ],
    "size": [
-    660,
-    562
+    697,
+    594
    ],
    "flags": {},
    "order": 5,
@@ -388,8 +388,8 @@
    "id": 7,
    "type": "MiniMaxH3ReferenceSplitter",
    "pos": [
-    40,
-    1322
+    783,
+    1564
    ],
    "size": [
     245,
@@ -587,12 +587,12 @@
    "id": 10,
    "type": "MiniMaxH3RefModStack",
    "pos": [
-    780,
-    1458
+    43,
+    1303
    ],
    "size": [
-    600,
-    678
+    693,
+    702
    ],
    "flags": {},
    "order": 9,
