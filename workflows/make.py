@@ -6,8 +6,8 @@ can't drift from the node: every socket, and every setting at its default, is re
     python workflows/make.py http://192.168.1.5:8188 --install    also puts it in that Comfy's own workflow list,
                                                                   as H3_Rolling_Royale, over the one of that name
 
-That Comfy needs this pack and the Fantastic H3 Prompt Builder pack (its Media Loader and Reference Splitter
-are in the workflow). Run it again after any change to the Royale node's inputs or to royale_fields.py."""
+That Comfy needs this pack and the Fantastic H3 Prompt Builder pack (its Media Loader, Reference Splitter and
+RefMod Stack are in the workflow). Run it again after any change to the Royale node's inputs or to royale_fields.py."""
 import json, os, sys, urllib.request
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -27,11 +27,12 @@ NODES = [
     ("split", "MiniMaxH3ReferenceSplitter", None, [40, 1322], [245, 366], None),
     ("howto", "H3RoyaleHowTo", None, [1720, 60], [960, 1328], None),   # the cheat sheet, read from the pack each time
     ("storyhow", "H3StoryboardHowTo", None, [-620, 60], [640, 1192], None),   # the storyboard guide, left of the Words box
+    ("refmods", "MiniMaxH3RefModStack", None, [780, 1458], [600, 678], ['{"picks":[],"budget":0}', ""]),
 ]
 # (from node, its output, to node, its input)
 WIRES = [("clip", "CLIP", "royale", "clip"), ("vae", "VAE", "royale", "vae"), ("audio_vae", "VAE", "royale", "audio_vae"),
          ("words", "prompt", "royale", "prompt"), ("words", "storyboard", "royale", "storyboard"),
-         ("media", "references", "split", "references"),
+         ("media", "references", "split", "references"), ("refmods", "mods", "royale", "mods"),
          ("split", "video_1", "royale", "ref_video"), ("split", "video_audio_1", "royale", "ref_audio"),
          ("split", "audio_1", "royale", "ref_audio_2")] + [("split", f"picture_{i}", "royale", f"picture_{i}") for i in range(1, 10)]
 

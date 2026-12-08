@@ -658,7 +658,7 @@ def full_canvas(canvas, job):
     """The workflow a run is saved with, for opening it in Comfy again. Queued from Comfy's page, the canvas came with
     the job whole. Queued another way (an agent's script sends no canvas, or one with only some of the boxes the job
     used), the pack's own H3 Royale workflow, filled from the job: the node's settings, the words, the files picked in
-    the loaders, the media loader's pictures."""
+    the loaders, the media loader's pictures, the RefMods picked in the stack."""
     prompt = job.get("prompt") if isinstance(job, dict) else None
     if not isinstance(prompt, dict):
         return canvas
@@ -704,6 +704,11 @@ def full_canvas(canvas, job):
             vals = [parsed(t["inputs"].get(k)) for k in keys]
             if all(v is not None for v in vals):
                 o["widgets_values"] = vals + list((o.get("widgets_values") or [])[len(vals):])
+    o, t = ours("mods"), theirs("mods")     # the RefMods picked in a stack wired into mods
+    if o is not None and t and t.get("class_type") == o.get("type") == "MiniMaxH3RefModStack":
+        st = (t.get("inputs") or {}).get("stack_state")
+        if isinstance(st, str):
+            o["widgets_values"] = [st] + list((o.get("widgets_values") or [])[1:])
     loader = next((n for n in prompt.values() if isinstance(n, dict) and n.get("class_type") == "MiniMaxH3MediaLoader"), None)
     ml = next((n for n in nodes if n.get("type") == "MiniMaxH3MediaLoader"), None)
     state = loader["inputs"].get("media_state") if loader and isinstance(loader.get("inputs"), dict) else None

@@ -1,8 +1,8 @@
 {
  "id": "00000000-0000-4000-8000-0000000000a1",
  "revision": 0,
- "last_node_id": 9,
- "last_link_id": 18,
+ "last_node_id": 10,
+ "last_link_id": 19,
  "nodes": [
   {
    "id": 1,
@@ -203,22 +203,22 @@
     {
      "name": "ref_video",
      "type": "IMAGE",
-     "link": 7
+     "link": 8
     },
     {
      "name": "ref_audio",
      "type": "AUDIO",
-     "link": 8
+     "link": 9
     },
     {
      "name": "ref_audio_2",
      "type": "AUDIO",
-     "link": 9
+     "link": 10
     },
     {
      "name": "mods",
      "type": "H3_REF_MODS",
-     "link": null
+     "link": 7
     },
     {
      "name": "source_video",
@@ -238,47 +238,47 @@
     {
      "name": "picture_1",
      "type": "IMAGE",
-     "link": 10
+     "link": 11
     },
     {
      "name": "picture_2",
      "type": "IMAGE",
-     "link": 11
+     "link": 12
     },
     {
      "name": "picture_3",
      "type": "IMAGE",
-     "link": 12
+     "link": 13
     },
     {
      "name": "picture_4",
      "type": "IMAGE",
-     "link": 13
+     "link": 14
     },
     {
      "name": "picture_5",
      "type": "IMAGE",
-     "link": 14
+     "link": 15
     },
     {
      "name": "picture_6",
      "type": "IMAGE",
-     "link": 15
+     "link": 16
     },
     {
      "name": "picture_7",
      "type": "IMAGE",
-     "link": 16
+     "link": 17
     },
     {
      "name": "picture_8",
      "type": "IMAGE",
-     "link": 17
+     "link": 18
     },
     {
      "name": "picture_9",
      "type": "IMAGE",
-     "link": 18
+     "link": 19
     }
    ],
    "outputs": [
@@ -410,70 +410,70 @@
      "name": "picture_1",
      "type": "IMAGE",
      "links": [
-      10
+      11
      ]
     },
     {
      "name": "picture_2",
      "type": "IMAGE",
      "links": [
-      11
+      12
      ]
     },
     {
      "name": "picture_3",
      "type": "IMAGE",
      "links": [
-      12
+      13
      ]
     },
     {
      "name": "picture_4",
      "type": "IMAGE",
      "links": [
-      13
+      14
      ]
     },
     {
      "name": "picture_5",
      "type": "IMAGE",
      "links": [
-      14
+      15
      ]
     },
     {
      "name": "picture_6",
      "type": "IMAGE",
      "links": [
-      15
+      16
      ]
     },
     {
      "name": "picture_7",
      "type": "IMAGE",
      "links": [
-      16
+      17
      ]
     },
     {
      "name": "picture_8",
      "type": "IMAGE",
      "links": [
-      17
+      18
      ]
     },
     {
      "name": "picture_9",
      "type": "IMAGE",
      "links": [
-      18
+      19
      ]
     },
     {
      "name": "video_1",
      "type": "IMAGE",
      "links": [
-      7
+      8
      ]
     },
     {
@@ -490,7 +490,7 @@
      "name": "video_audio_1",
      "type": "AUDIO",
      "links": [
-      8
+      9
      ]
     },
     {
@@ -507,7 +507,7 @@
      "name": "audio_1",
      "type": "AUDIO",
      "links": [
-      9
+      10
      ]
     },
     {
@@ -582,6 +582,49 @@
    "properties": {
     "Node name for S&R": "H3StoryboardHowTo"
    }
+  },
+  {
+   "id": 10,
+   "type": "MiniMaxH3RefModStack",
+   "pos": [
+    780,
+    1458
+   ],
+   "size": [
+    600,
+    678
+   ],
+   "flags": {},
+   "order": 9,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mods",
+     "type": "H3_REF_MODS",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mods",
+     "type": "H3_REF_MODS",
+     "links": [
+      7
+     ]
+    },
+    {
+     "name": "labels",
+     "type": "STRING",
+     "links": null
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "MiniMaxH3RefModStack"
+   },
+   "widgets_values": [
+    "{\"picks\":[],\"budget\":0}",
+    ""
+   ]
   }
  ],
  "links": [
@@ -635,6 +678,14 @@
   ],
   [
    7,
+   10,
+   0,
+   5,
+   9,
+   "H3_REF_MODS"
+  ],
+  [
+   8,
    7,
    9,
    5,
@@ -642,7 +693,7 @@
    "IMAGE"
   ],
   [
-   8,
+   9,
    7,
    12,
    5,
@@ -650,7 +701,7 @@
    "AUDIO"
   ],
   [
-   9,
+   10,
    7,
    15,
    5,
@@ -658,7 +709,7 @@
    "AUDIO"
   ],
   [
-   10,
+   11,
    7,
    0,
    5,
@@ -666,7 +717,7 @@
    "IMAGE"
   ],
   [
-   11,
+   12,
    7,
    1,
    5,
@@ -674,7 +725,7 @@
    "IMAGE"
   ],
   [
-   12,
+   13,
    7,
    2,
    5,
@@ -682,7 +733,7 @@
    "IMAGE"
   ],
   [
-   13,
+   14,
    7,
    3,
    5,
@@ -690,7 +741,7 @@
    "IMAGE"
   ],
   [
-   14,
+   15,
    7,
    4,
    5,
@@ -698,7 +749,7 @@
    "IMAGE"
   ],
   [
-   15,
+   16,
    7,
    5,
    5,
@@ -706,7 +757,7 @@
    "IMAGE"
   ],
   [
-   16,
+   17,
    7,
    6,
    5,
@@ -714,7 +765,7 @@
    "IMAGE"
   ],
   [
-   17,
+   18,
    7,
    7,
    5,
@@ -722,7 +773,7 @@
    "IMAGE"
   ],
   [
-   18,
+   19,
    7,
    8,
    5,
