@@ -26,6 +26,50 @@ function quiet(root) {
     root.addEventListener(ev, (e) => { if (ev !== "wheel" || e.target.closest("textarea, select")) e.stopPropagation(); });
 }
 
+// a dropdown that opens as a list with a search box on top: typing narrows it (every word typed must appear),
+// arrows move, Enter picks, Escape closes. Picking sets the select and fires its change as a normal pick would.
+function searchable(sel) {
+  const open = (typed) => {
+    document.querySelector(".h3r-pick")?.remove();
+    const r = sel.getBoundingClientRect(), all = [...sel.options].filter((o) => !o.disabled);
+    const pop = el("div", "h3r-pick"), q = el("input"), list = el("div", "items");
+    q.type = "text"; q.placeholder = "search"; q.value = typed || ""; q.spellcheck = false;
+    pop.style.left = r.left + "px"; pop.style.minWidth = Math.max(r.width, 180) + "px";
+    const below = window.innerHeight - r.bottom;
+    if (below < 220 && r.top > below) pop.style.bottom = (window.innerHeight - r.top + 2) + "px"; else pop.style.top = (r.bottom + 2) + "px";
+    pop.style.maxHeight = Math.max(below, r.top, 160) - 10 + "px";
+    let shown = [], at = 0;
+    const mark = () => list.querySelectorAll(".it").forEach((d, i) => { d.classList.toggle("at", i === at); if (i === at) d.scrollIntoView({ block: "nearest" }); });
+    const fill = () => {
+      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+      shown = all.filter((o) => { const t = (o.text + " " + o.value).toLowerCase(); return words.every((w) => t.includes(w)); });
+      at = Math.max(0, shown.findIndex((o) => o.value === sel.value));
+      list.innerHTML = ""; if (!shown.length) list.appendChild(el("div", "none", "nothing matches"));
+      shown.forEach((o, i) => { const d = el("div", "it" + (o.value === sel.value ? " cur" : "")); d.textContent = o.text;
+        d.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); pick(o); }; d.onmousemove = () => { if (at !== i) { at = i; mark(); } }; list.appendChild(d); });
+      mark();
+    };
+    const close = () => { pop.remove(); document.removeEventListener("pointerdown", away, true); window.removeEventListener("resize", close); sel.focus(); };
+    const away = (e) => { if (!pop.contains(e.target)) close(); };
+    const pick = (o) => { close(); if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); } };
+    q.oninput = fill;
+    q.onkeydown = (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (shown.length) { at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length; mark(); } }
+      else if (e.key === "Enter") { e.preventDefault(); if (shown[at]) pick(shown[at]); }
+      else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); close(); }
+    };
+    for (const ev of ["keydown", "keyup", "keypress", "pointerdown", "mousedown", "wheel", "contextmenu", "paste", "copy", "cut"]) pop.addEventListener(ev, (e) => e.stopPropagation());
+    pop.append(q, list); document.body.appendChild(pop); fill(); q.focus();
+    setTimeout(() => { document.addEventListener("pointerdown", away, true); window.addEventListener("resize", close); });
+  };
+  sel.addEventListener("mousedown", (e) => { if (e.button === 0) { e.preventDefault(); open(); } });
+  sel.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); open(e.key); }
+  });
+  return sel;
+}
+
 // ---------------------------------------------------------------- asking and telling, in Comfy's own dialogs
 const dlg = () => app.extensionManager?.dialog;
 export const ask = async (title, message, def) => dlg()?.prompt ? await dlg().prompt({ title, message, defaultValue: def || "" }) : window.prompt(message, def || "");
@@ -298,7 +342,7 @@ function makePanel(node, panel) {
       armRows.forEach((a, i) => {
         const li = el("div", "li"); let s;
         if (a.free || (a.setting && !names.includes(a.setting))) { s = el("input", "setting"); s.type = "text"; s.value = a.setting; s.placeholder = "a setting, or a slot letter"; s.oninput = () => { a.setting = s.value.trim().toLowerCase(); sync(); }; }
-        else { s = el("select", "setting"); s.innerHTML = opts(names, a.setting, (o) => o.length === 1 ? `slot {${o}}` : o) + `<option value="\u0000">(type it)</option>`;
+        else { s = searchable(el("select", "setting")); s.innerHTML = opts(names, a.setting, (o) => o.length === 1 ? `slot {${o}}` : o) + `<option value="\u0000">(type it)</option>`;
           s.onchange = () => { if (s.value === "\u0000") { a.free = true; a.setting = ""; } else a.setting = s.value; sync(); draw(); }; }
         const v = el("input", "vals"); v.type = "text"; v.value = a.vals; v.disabled = a.setting === "control"; v.title = panel.arms_tip || "";
         v.placeholder = a.setting === "control" ? "the baseline again, cache off" : "6 | 9 | 12"; v.oninput = () => { a.vals = v.value; sync(); };
