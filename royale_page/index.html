@@ -95,7 +95,9 @@
   #grid { display:grid; gap:8px; align-items:end; width:max-content; user-select:none; }
   #grid .ch { font-size:12px; line-height:1.25; color:var(--text); width:var(--cw); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
   #grid .ch .s, #grid .rh .s { color:var(--dim); display:block; font-size:11px; }
-  #grid .rh { font-size:12px; color:var(--text); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; width:100px; overflow:hidden; text-overflow:ellipsis; }
+  #grid .rh { font-size:12px; color:var(--text); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; width:100px; overflow:hidden; }
+  #grid .rh .ln { display:block; overflow:hidden; text-overflow:ellipsis; }
+  #grid .rh .ln.v { white-space:normal; overflow-wrap:anywhere; }      /* a value is never cut: a long one wraps */
   #grid .corner0 { align-self:end; font-size:11px; color:var(--dim); text-align:right; padding-right:4px; width:100px; }
   #grid.wrapped { display:flex; flex-wrap:wrap; width:auto; align-items:flex-start; }
   #gtools select { max-width:150px; }
@@ -840,13 +842,13 @@ function computeLayout() {
     // an arm that only asks for more seeds repeats the baseline's first takes: the same take is put in the grid once
     const same = x.arm.control ? null : JSON.stringify(Object.assign({}, x.arm.settings, { seeds: 0 })) + ":" + x.seed;
     if (same) { if (seen.has(same)) continue; seen.add(same); }
-    const parts = [], label = [];
-    const at = (g, vals) => { const i = vals.findIndex((v) => v.key === JSON.stringify(g.val(x.arm))); parts.push(i); label.push(rowPart(g, vals[i])); };
+    const parts = [], label = [], shown = [];      // shown: each setting as a name over its value, as the column heads have it
+    const at = (g, vals) => { const i = vals.findIndex((v) => v.key === JSON.stringify(g.val(x.arm))); parts.push(i); label.push(rowPart(g, vals[i])); shown.push({ name: g.members.length === 1 ? g.name : "", value: vals[i].head }); };
     if (gD) at(gD, dVals);
     rest.forEach((g, j) => at(g, rVals[j]));
     parts.push(x.r); label.push(`seed ${x.r + 1}`);
     const c = !gA ? -1 : cols.findIndex((q) => q.key === (x.arm.control ? "control" : JSON.stringify(gA.val(x.arm))));
-    placed.push({ k: x.key, n: x.arm.n, r: x.r, seed: x.seed, ctl: !!x.arm.control, parts, label, c });
+    placed.push({ k: x.key, n: x.arm.n, r: x.r, seed: x.seed, ctl: !!x.arm.control, parts, label, shown, c });
   }
   if (!gA) {      // nothing differs between the arms but the seed: every take in one row
     placed.sort((a, b) => a.ctl - b.ctl || a.r - b.r);
@@ -857,9 +859,9 @@ function computeLayout() {
   placed.sort((a, b) => { for (let i = 0; i < a.parts.length; i++) if (a.parts[i] !== b.parts[i]) return a.parts[i] - b.parts[i]; return a.c - b.c; });
   const rows = [], cells = [], byKey = new Map();
   for (const p of placed) {
-    let key = p.parts.join(","), head = p.label.join(" · "), ri = byKey.get(key);
-    while (ri !== undefined && cells[ri][p.c]) { key += "|" + p.n; head += ` · arm ${p.n}`; ri = byKey.get(key); }      // two arms that differ only in something not listed
-    if (ri === undefined) { ri = rows.length; byKey.set(key, ri); rows.push({ head, sub: String(p.seed) }); cells.push(cols.map(() => null)); }
+    let key = p.parts.join(","), head = p.label.join(" · "), shown = p.shown.slice(), ri = byKey.get(key);
+    while (ri !== undefined && cells[ri][p.c]) { key += "|" + p.n; head += ` · arm ${p.n}`; shown.push({ name: "", value: `arm ${p.n}` }); ri = byKey.get(key); }      // two arms that differ only in something not listed
+    if (ri === undefined) { ri = rows.length; byKey.set(key, ri); rows.push({ head, sub: String(p.seed), shown, seedName: `seed ${p.r + 1}` }); cells.push(cols.map(() => null)); }
     cells[ri][p.c] = p.k; pos[p.k] = { r: ri, c: p.c };
   }
   const list = cells.flat().filter(Boolean), R = rows.length, C = cols.length, wrapped = R === 1 && C > 6;
@@ -989,7 +991,8 @@ function renderGrid() {
     for (const c of layout.cols) { const h = document.createElement("div"); h.className = "ch"; h.title = c.head + (c.sub ? ` (${c.sub})` : ""); h.innerHTML = `${c.sub ? `<span class="s">${esc(c.sub)}</span>` : ""}${esc(c.head)}`; M.appendChild(h); }
     for (let r = 0; r < R; r++) {
       const row = layout.rows[r], rh = document.createElement("div"); rh.className = "rh"; rh.title = `${row.head} (seed ${row.sub})`;
-      rh.innerHTML = `${esc(row.head)}<span class="s">${esc(row.sub)}</span>`; M.appendChild(rh);
+      rh.innerHTML = row.shown.map((q) => `${q.name ? `<span class="ln s">${esc(q.name)}</span>` : ""}<span class="ln v">${esc(q.value)}</span>`).join("") + `<span class="ln">${esc(row.seedName)}</span><span class="ln s">${esc(row.sub)}</span>`;
+      M.appendChild(rh);
       for (let c = 0; c < C; c++) { const k = layout.cells[r][c]; M.appendChild(k ? makeCell(k, false) : document.createElement("div")); }
     }
     if (hopen && fit) {      // open headers take room: fit again to what they take now
