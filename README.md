@@ -42,9 +42,9 @@ https://github.com/user-attachments/assets/0ee637ae-1e98-4204-a992-8fc59c5cca1a
 
 Three lines of storyboard, 35 seconds: she writes on the board, and the picture of the room changes twice along the way.
 
-And the part about nothing building up, as one run: four 10-second clips and the three stretches between them, 63 seconds. The last second looks like the first.
+And the part about nothing building up, as one run: 16 clips and the 15 stretches between them, two and a half minutes. The last second looks like the first.
 
-[![A run in four 10-second shots and three bridges, 63 seconds](https://img.youtube.com/vi/tmJ6Kr12E8k/hqdefault.jpg)](https://youtube.com/shorts/tmJ6Kr12E8k)
+[![A run in 16 shots and 15 bridges, 2 minutes 34 seconds](https://img.youtube.com/vi/4NjcilVhwvI/hqdefault.jpg)](https://youtube.com/shorts/4NjcilVhwvI)
 
 [Read more: long scenes and storyboards](docs/long-scenes.md)
 
