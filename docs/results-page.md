@@ -56,6 +56,8 @@ Delete run              the run and its takes; not while it is rendering
 
 A progress strip shows how many takes are done, rendering and failed, and about how long is left.
 
+https://github.com/user-attachments/assets/e111bee1-0181-4967-970f-2596fbe4a603
+
 
 ```
 Pause run        finish the take that is rendering, then stop and free Comfy; click again to undo
