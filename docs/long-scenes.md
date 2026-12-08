@@ -41,6 +41,24 @@ https://github.com/user-attachments/assets/0ee637ae-1e98-4204-a992-8fc59c5cca1a
 
 Left: preview size, with a label on every piece. Right: the same run through the upscale pass. Both open on YouTube.
 
+**How much a bridge holds: 5 frames, then 22.** The same four shots of a run. First clip: bridges holding 5 frames. Second clip: only the bridges rendered again, each holding 22. Shots 1, 2 and 4 are the same footage in both; shot 3 was re-rolled for the second, because the original ran slow on its own from its first frame. For continuous movement like this, 22 is the one to use.
+
+https://github.com/user-attachments/assets/62d54fe1-e925-4860-9c72-f95f684e1957
+
+https://github.com/user-attachments/assets/850a3040-8ac4-43b3-b3c5-6fea8c98048a
+
+**Where a bridge lands in the next shot.** One join, side by side: on the left the bridge arrives on the next shot's first frame, on the right it arrives 17 frames in. Normal speed, then quarter speed. Arriving on the first frame jumped on about a third of joins with a moving subject, which is why a bridge now arrives 17 frames in.
+
+https://github.com/user-attachments/assets/406c9ef6-9f9d-4e9b-b216-98f544d8d3b2
+
+**A motion reference, with 5-frame holds** (5 pieces, 25 seconds). Before the 22-frame holds, the way to steady the pace was a short looping clip of a plain mannequin running, given to every piece as `<Video 1>`. It took most of the pace change out, not all of it, and a reference video makes every piece slower to render. The 22-frame holds do more of this job for less.
+
+https://github.com/user-attachments/assets/47e4372d-9444-4cbc-a911-220240a6fd14
+
+**A motion reference on top of the 22-frame holds** (4 shots, 3 bridges, 28 seconds). The two stacked: the holds carry the pace across each join, and the reference gives every piece the same stride to follow.
+
+https://github.com/user-attachments/assets/0f1075dc-0db4-4c43-9941-6660f2996585
+
 ## How it works
 
 The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.
