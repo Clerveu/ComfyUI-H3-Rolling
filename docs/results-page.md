@@ -19,6 +19,8 @@ The page is served by Comfy itself, so there is nothing else to install or start
 Open `/h3royale` on your Comfy's address, for example `http://127.0.0.1:8188/h3royale`. Each run's report on the box ends with the address of its own page.
 
 
+![The results page on one run: the runs list on the left, the toolbar and the grid of takes](media/results-page.png)
+
 What you can do with it:
 
 - **Watch a run fill in** while it renders, and pause, stop, reorder or continue it.
@@ -95,6 +97,8 @@ Hover a finished take in the grid (or tap it on a phone) and a card hangs below 
 - the 0-10 row; click the same number again to clear it;
 - a `+` and a `−` for each of your thumbs; click the same one again to clear it;
 - a note on the take.
+
+https://github.com/user-attachments/assets/97b21125-9320-42f2-a75e-b17b140d0799
 
 In compare, the keys rate the side that moves, so you can rate while stepping through the run:
 
@@ -219,6 +223,8 @@ The panel (I) shows, for the picked takes:
 ## A places run
 
 A run made with `mode = places only` has no takes (see [a place H3 draws for itself](long-scenes.md#a-place-h3-draws-for-itself)). Its page shows the four candidate places with their seeds.
+
+![Four candidate places, each with a Use this place button under it](media/places.png)
 
 
 ```

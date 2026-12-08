@@ -17,6 +17,8 @@ A ComfyUI node pack for MiniMax H3 video. It does two things:
 
 One box in ComfyUI. You set a scene up once, the way you normally would. Then you list what you want to try, one row each: a different number of steps, a LoRA on and off, a LoRA at five strengths, another model, different words in the prompt. Press Run once and it renders every version on the same seeds, so the only difference between any two of them is the thing you changed. It tells you what it is about to do and roughly how long it will take before it renders anything.
 
+<img src="docs/media/royale-box.png" alt="The H3 Royale box with its panel open: every setting for the render on the left, what to compare on the right" width="640">
+
 [Read more: the Royale box](docs/royale.md)
 
 ### [The results page](docs/results-page.md): look at what came back

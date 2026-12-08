@@ -29,6 +29,8 @@ Each take is saved as its own video, and the [results page](results-page.md) sho
 - **H3 Royale Words**: two text areas, the prompt and the storyboard, wired into the Royale box. The storyboard is optional: empty, a take is one shot (or `shots` of them). Any box that outputs text can be wired there instead.
 - **H3 Royale How To** and **H3 Storyboard How To**: boxes that show the two cheat sheets inside the workflow.
 
+<img src="media/royale-box.png" alt="The H3 Royale box with its panel open: every setting for the render on the left, what to compare on the right" width="720">
+
 The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack, which has to be installed for that workflow. The Royale box itself takes ordinary picture, video and audio wires from any box.
 
 Pictures go into `picture_1` to `picture_9`; `picture_1` is `<Picture 1>` in the prompt. A new socket shows when the last one is wired.
@@ -36,6 +38,8 @@ Pictures go into `picture_1` to `picture_9`; `picture_1` is `<Picture 1>` in the
 ## The baseline and the arms
 
 Whatever the box is set to is the baseline, arm 0. The **Arms** section lists the others. It can be typed as text or filled in as a table; the two are the same thing, and switching from one to the other carries over what is there.
+
+<table><tr><td><img src="media/arms-table.png" alt="Two arms as table rows: steps 6 | 10 and mp 0.5 | 0.8"></td><td><img src="media/arms-text.png" alt="The same two arms as typed lines"></td></tr></table>
 
 As text:
 
