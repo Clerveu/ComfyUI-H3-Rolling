@@ -38,7 +38,7 @@
   .run { display:flex; gap:8px; padding:6px 10px; cursor:pointer; border-left:3px solid transparent; }
   .run:hover { background:#1a1c20; }
   .run.active { background:var(--panel); border-left-color:var(--accent); }
-  .run img, .run .ph { width:64px; height:36px; border-radius:3px; flex:none; object-fit:cover; background:var(--deep); border:1px solid var(--line); }
+  .run img, .run .ph { width:64px; height:36px; border-radius:3px; flex:none; object-fit:contain; background:var(--deep); border:1px solid var(--line); }
   .run .ph { display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--dim); }
   .run .rt { min-width:0; flex:1; }
   .run .rn { display:flex; align-items:center; gap:4px; }
@@ -111,14 +111,14 @@
   #gmaptog { font-size:12px; padding:0 7px; }
   #gmap { max-height:24vh; max-width:100%; overflow:auto; }
   #gmapgrid { display:grid; gap:2px; width:max-content; user-select:none; }
-  #gmapgrid i { display:block; width:22px; height:13px; border-radius:2px; background:#3a3e47; cursor:pointer; }
+  #gmapgrid i { display:block; width:22px; height:var(--bh, 13px); border-radius:2px; background:#3a3e47; cursor:pointer; }
   #gmapgrid i.un { visibility:hidden; cursor:default; }
   #gmapgrid i.pend { background:transparent; border:1px dashed #4a4f5a; }
   #gmapgrid i:hover { outline:1px solid var(--text); }
 
   .cell { width:var(--cw); position:relative; cursor:pointer; border-radius:6px; border:2px solid var(--line); background:#121317; }
-  .cell .im { position:relative; aspect-ratio:16/9; border-radius:4px 4px 0 0; overflow:hidden; background:#000; }
-  .cell .media, .cell .media img, .cell .media video { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; }
+  .cell .im { position:relative; aspect-ratio:var(--ar, 16/9); border-radius:4px 4px 0 0; overflow:hidden; background:#000; }
+  .cell .media, .cell .media img, .cell .media video { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:contain; }
   .cell .stt { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:12px; color:var(--dim); padding:8px; text-align:center; }
   .cell:not(.done) .stt { display:flex; }
   .cell.waiting { border-style:dashed; }
@@ -170,7 +170,7 @@
 
   .gplaces { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:12px; }
   .gplaces figure { margin:0; display:flex; flex-direction:column; gap:4px; }
-  .gplaces img { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:6px; border:2px solid var(--line); cursor:pointer; display:block; }
+  .gplaces img { width:100%; aspect-ratio:var(--ar, 16/9); object-fit:contain; background:#000; border-radius:6px; border:2px solid var(--line); cursor:pointer; display:block; }
   .gplaces figure.used img { border-color:var(--accent); }
   .gplaces figcaption { display:flex; gap:8px; align-items:center; font-size:12px; color:var(--dim); }
   .gplaces figcaption button { margin-left:auto; font-size:12px; padding:0 8px; }
@@ -243,8 +243,8 @@
   #cmap .mh { font-size:12px; color:var(--dim); margin-bottom:6px; }
   #cmapgrid { display:grid; gap:5px; align-items:end; width:max-content; user-select:none; }
   #cmapgrid.wrapped { display:flex; flex-wrap:wrap; width:auto; }
-  #cmapgrid .mc { width:112px; position:relative; aspect-ratio:16/9; border:2px solid var(--line); border-radius:4px; overflow:hidden; cursor:pointer; background:#15161a; }
-  #cmapgrid .mc img { width:100%; height:100%; object-fit:cover; display:block; }
+  #cmapgrid .mc { width:112px; position:relative; aspect-ratio:var(--ar, 16/9); border:2px solid var(--line); border-radius:4px; overflow:hidden; cursor:pointer; background:#15161a; }
+  #cmapgrid .mc img { width:100%; height:100%; object-fit:contain; display:block; background:#000; }
   #cmapgrid .mc .s { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:10.5px; color:var(--dim); }
   #cmapgrid .mc.failed .s { color:var(--bad); } #cmapgrid .mc.rendering .s { color:var(--accent); }
   #cmapgrid .mc.waiting { border-style:dashed; }
@@ -253,7 +253,7 @@
   #cmapgrid .rh { font-size:11px; color:var(--dim); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; }
   #cmapgrid .mm { display:flex; gap:2px; width:112px; }
   #cmapgrid .mm .mc { flex:1; width:auto; }
-  #cmapgrid .me { width:112px; aspect-ratio:16/9; border:1px dashed #2a2d34; border-radius:4px; }
+  #cmapgrid .me { width:112px; aspect-ratio:var(--ar, 16/9); border:1px dashed #2a2d34; border-radius:4px; }
   #cmapgrid .lbl2 { font-size:10.5px; color:var(--dim); width:112px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #cbottom { flex:none; background:#0b0c0e; border-top:1px solid var(--line); padding:5px 12px 6px; display:flex; flex-direction:column; gap:4px; }
   .crow { display:flex; align-items:center; gap:10px; font-size:12.5px; min-height:26px; padding:3px 6px; border-radius:6px; }
@@ -298,7 +298,7 @@
   .scrub .lb { pointer-events:auto; cursor:pointer; } .scrub .lb:hover { color:var(--text); }
   #info .joins { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 6px; }
   #info .join { display:grid; grid-template-columns:1fr 1fr; gap:2px; width:100%; }
-  #info .join img { width:100%; aspect-ratio:16/9; object-fit:cover; background:var(--deep); border:1px solid var(--line); border-radius:3px; cursor:pointer; display:block; margin:0; }
+  #info .join img { width:100%; aspect-ratio:var(--ar, 16/9); object-fit:contain; background:var(--deep); border:1px solid var(--line); border-radius:3px; cursor:pointer; display:block; margin:0; }
   #info .join span { grid-column:1 / 3; font-size:11px; color:var(--dim); }
   #info details pre { margin-bottom:4px; }
   #info .pics { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 5px; }
@@ -323,7 +323,7 @@
   .bkp .pickb { flex:none; font-size:16px; font-weight:700; padding:8px; border-color:var(--accent); color:var(--accent); background:#2a2214; }
   .bkrank { flex:1; overflow:auto; padding:14px 18px; max-width:900px; width:100%; margin:0 auto; }
   .bkrank .rk { display:flex; gap:10px; align-items:center; padding:5px 6px; border-bottom:1px solid var(--line); cursor:pointer; }
-  .bkrank .rk:hover { background:#16181d; } .bkrank .rk b { width:28px; text-align:right; color:var(--accent); } .bkrank .rk img { width:96px; aspect-ratio:16/9; object-fit:cover; border-radius:3px; }
+  .bkrank .rk:hover { background:#16181d; } .bkrank .rk b { width:28px; text-align:right; color:var(--accent); } .bkrank .rk img { width:96px; aspect-ratio:var(--ar, 16/9); object-fit:contain; background:#000; border-radius:3px; }
 
   /* ---------------- a narrow window (a phone): the same controls, laid out to fit */
   @media (max-width: 760px) {
@@ -777,7 +777,14 @@ function axisName(id) { const g = axisGroups().find((q) => q.id === id); return 
 function axisVals(id) {
   const g = axisGroups().find((q) => q.id === id); if (!g) return [];
   const raw = [...new Map(man.arms.filter((a) => !a.control).map((a) => [JSON.stringify(g.val(a)), g.val(a)])).values()];
-  const cmp = (a, b) => typeof a === "number" && typeof b === "number" ? a - b : dispVal(a).localeCompare(dispVal(b), undefined, { numeric: true });
+  // off, none and a setting the baseline doesn't have come first, then numbers in order, then other words
+  const word = (v) => v == null || v === false || v === "" || ["off", "none", "(baseline)", "(not set)", "(empty)"].includes(String(v).trim().toLowerCase());
+  const num = (v) => typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" && isFinite(+v) ? +v : NaN;
+  const cmp = (a, b) => {
+    const wa = word(a), wb = word(b); if (wa || wb) return wa === wb ? 0 : wa ? -1 : 1;
+    const na = num(a), nb = num(b); if (!isNaN(na) || !isNaN(nb)) return isNaN(na) ? 1 : isNaN(nb) ? -1 : na - nb;
+    return dispVal(a).localeCompare(dispVal(b), undefined, { numeric: true });
+  };
   raw.sort((a, b) => cmp(a[0], b[0]));
   const solo = g.members.length === 1;
   return raw.map((v) => ({ head: solo ? dispVal(v[0]) : g.members.map((m, i) => `${m.name} ${dispVal(v[i])}`).join(" · "), sub: solo ? g.name : "", key: JSON.stringify(v) }));
@@ -795,7 +802,17 @@ function cellColour(key) {
 }
 // one take per cell: the across setting's values as columns (the control arm beside the baseline's), and a row
 // for each mix of the down setting, every other setting that differs, and the seed; nothing is drawn for what wasn't rendered
+// a run is one shape: the baseline's, from the size recorded for its first finished take, or the size it was set to
+let AR = 16 / 9;
+function runShape() {
+  const t = man.arms[0].takes.find((q) => q.width > 0 && q.height > 0) || RY.takes(man).find((q) => q.width > 0 && q.height > 0), s = man.arms[0].settings || {};
+  const w = t ? t.width : s.width, h = t ? t.height : s.height;
+  AR = w > 0 && h > 0 ? w / h : 16 / 9;
+  document.documentElement.style.setProperty("--ar", String(AR));
+  document.documentElement.style.setProperty("--bh", Math.round(Math.min(40, Math.max(8, 22 / AR))) + "px");
+}
 function computeLayout() {
+  runShape();
   const pos = {}, labels = {}, keep = layout && layout.wrapped ? layout.perRow : 1;
   const finish = (o) => { layout = Object.assign({ pos, labels, perRow: keep, rest: [] }, o); };
   if (blind) {
@@ -849,10 +866,10 @@ function cellSize(hdrH = 40, rhW = 108) {
   const H = $("#gwrap").clientHeight - 30 - placesH, META = metaH() + 4, GAP = 8;
   const { R, C, wrapped, list } = layout;
   if (wrapped) {
-    for (let cw = 720; cw >= 110; cw -= 5) { const per = Math.max(1, Math.floor((W + GAP) / (cw + GAP))); const rows = Math.ceil(list.length / per); if (rows * (cw * 9 / 16 + META + GAP) <= H) return cw; }
+    for (let cw = 720; cw >= 110; cw -= 5) { const per = Math.max(1, Math.floor((W + GAP) / (cw + GAP))); const rows = Math.ceil(list.length / per); if (rows * (cw / AR + META + GAP) <= H) return cw; }
     return 110;
   }
-  const cwW = (W - rhW - GAP * C) / C, cwH = ((H - hdrH - GAP * R) / R - META) * 16 / 9;
+  const cwW = (W - rhW - GAP * C) / C, cwH = ((H - hdrH - GAP * R) / R - META) * AR;
   return Math.max(110, Math.min(900, Math.floor(Math.min(cwW, cwH))));
 }
 function thumbsHTML(key) {
@@ -930,7 +947,7 @@ function renderGrid() {
   const placesOnly = man.mode === "places only";
   if (placesOnly) {
     const why = noJobWhy();
-    P.innerHTML = `<div class="dim sm" style="margin-bottom:6px">This run only made places: empty rooms for a scene to happen in. Pick the one the scene should be built in, and the run starts in it.${man.places.length ? "" : " None is drawn yet."}</div><div class="gplaces" style="width:min(100%, ${Math.round(($("#gwrap").clientHeight - 260) * 16 / 9)}px)">${man.places.map((p, i) => `<figure class="${p.used ? "used" : ""}"><img src="${esc(p.src)}" data-pi="${i}" alt="place ${i + 1}" title="${why ? esc(why) : "Click to start the run in this place"}">
+    P.innerHTML = `<div class="dim sm" style="margin-bottom:6px">This run only made places: empty rooms for a scene to happen in. Pick the one the scene should be built in, and the run starts in it.${man.places.length ? "" : " None is drawn yet."}</div><div class="gplaces" style="width:min(100%, ${Math.round(($("#gwrap").clientHeight - 260) * AR)}px)">${man.places.map((p, i) => `<figure class="${p.used ? "used" : ""}"><img src="${esc(p.src)}" data-pi="${i}" alt="place ${i + 1}" title="${why ? esc(why) : "Click to start the run in this place"}">
       <figcaption><b style="color:var(--text)">place ${i + 1}</b> seed ${p.seed} &middot; made in ${RY.fmt(p.seconds)}<button data-pi="${i}" ${why ? `disabled title="${esc(why)}"` : ""}>${p.used ? "Started in this place" : "Use this place"}</button></figcaption></figure>`).join("")}</div>
       <div class="gpmore"><span title="${esc(why) || "Draw four more candidates on the next four seeds. They come as a new places run in the run list; these four stay here."}"><button id="fourmore" ${why ? "disabled" : ""}>Four more</button></span></div>`;
     M.className = ""; M.innerHTML = ""; $("#mcap").textContent = ""; $("#axoffer").classList.remove("on");
@@ -1372,9 +1389,9 @@ function fitFrames() {
     const p = cpanes[s]; if (!p || !p.frame) continue;
     const capH = p.el.querySelector(".ccap").offsetHeight;
     const W = p.el.clientWidth, H = p.el.clientHeight - capH;
-    fits.push({ p, h: Math.max(60, Math.floor(Math.min(H, W * 9 / 16))) });
+    fits.push({ p, h: Math.max(60, Math.floor(Math.min(H, W / AR))) });
   }
-  const h = Math.min(...fits.map((f) => f.h)), w = Math.floor(h * 16 / 9);
+  const h = Math.min(...fits.map((f) => f.h)), w = Math.floor(h * AR);
   for (const f of fits) { f.p.wrap.style.width = w + "px"; Object.assign(f.p.frame.style, { width: w + "px", height: h + "px" }); }
 }
 function renderRows() {
