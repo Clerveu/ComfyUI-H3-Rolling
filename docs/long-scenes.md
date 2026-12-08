@@ -36,6 +36,8 @@ https://github.com/user-attachments/assets/0ee637ae-1e98-4204-a992-8fc59c5cca1a
 
 Through the upscale pass, with a label on every piece. Opens on YouTube.
 
+Everything on this page was made with `Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8` and the 4-step turbo LoRA at strength 1: er_sde, beta, 6 steps, 864x480 or 480x864 for the first pass, and the 3D latent upscaler to 1.5 MP with 2 steps at 0.4 denoise where a clip says upscaled. On an RTX 5090 the 35-second chalkboard scene took about 7 minutes, and about 12 more for the upscale pass.
+
 ## How it works
 
 The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.
@@ -44,11 +46,13 @@ The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.
 - A **bridge** is rendered afterwards, between two finished shots. Its first frames are the real last frames of the shot before it and its last frames are real frames of the shot after it, locked in place. H3 fills in everything between. So it leaves one shot and arrives in the next without a cut.
 - **A bridge is only rendered once both of its shots exist, and nothing is ever rendered from a bridge.** That is what stops degradation: no render is ever copied forward a second time, so nothing builds up. The order is shot 1, shot 2, bridge 1, shot 3, bridge 2 and so on, so the finished video fills in from the front.
 - Both kinds are real stretches of video with their own action. In the chalkboard clip the writing happens in the bridges.
+- **How a bridge holds a shot's frames.** With `bridge method` on `mask`, the shot's own latent frames, and the matching stretch of its sound, are written straight into the bridge's starting latent and masked off, so the sampler leaves them alone. They decode as very nearly the same frames (within a couple of brightness levels in my test), which is why the joins can be plain cuts. On `keyframe` they are handed to H3 as guides instead, and each join is a 5-frame crossfade.
+- **Lengths come in H3's steps**: 17 frames at a time plus 5, at 24 frames a second. So a piece is 22, 39, 56 frames and so on, and 22 is the shortest. A length you type is moved onto one of those, and the plan says so when it does.
 
 Two things H3 does at a join, and what the pack does about each:
 
-- **A bridge arrives 17 frames into the next shot, not on its first frame.** H3 does not always start a clip in motion: the first few frames of a fresh render can hesitate. Nobody sees that at the head of a clip watched by itself, but a bridge that has to arrive on those frames slows into them and then jumps. So every shot after the first renders 17 extra frames at its start that are never shown, and the bridge arrives on the frames after them, where the shot is in full motion (`lead-in on later shots`, on by default).
-- **A bridge's colours are eased onto its two shots** (`bridge colour easing`, on by default). Inside a bridge, where the frames H3 drew meet the frames locked in from a shot, there is a small step in brightness. The easing takes it out. If one end of a bridge shows a clearly different picture from its shot, that end is left alone.
+- **A bridge arrives 17 frames into the next shot, not on its first frame.** H3 does not always start a clip in motion: the first few frames of a fresh render can hesitate. Nobody sees that at the head of a clip watched by itself, but a bridge that has to arrive on those frames slows into them and then jumps. So every shot after the first renders 17 extra frames at its start that are never shown, and the bridge arrives on the frames after them, where the shot is in full motion (`lead-in on later shots`, on by default). The number behind it: across the 15 joins of one run, the first frame-to-frame step of a freshly rendered shot was often a held frame, moving as little as 0.08 of the normal amount, sometimes with a second one at frames 5 to 6.
+- **A bridge's colours are eased onto its two shots** (`bridge colour easing`, on by default). Inside a bridge, where the frames H3 drew meet the frames locked in from a shot, there is a small step in brightness: 2.95 levels out of 255 at the arriving end, measured on one join. The easing fits a colour curve at each end of the bridge and blends between them, which took that step to 0.6. If one end of a bridge shows a clearly different picture from its shot, that end is left alone.
 
 ## The simplest use
 
@@ -141,7 +145,7 @@ Not chaining has a cost: every shot is drawn fresh from its pictures and words a
 
 - **A picture of the place.** Wire it in and say what it is in the prompt. Every piece gets it.
 - **A place H3 draws for itself.** No picture needed: the box draws the empty place from your words before any take and hands that picture to every piece of every arm. Described in full below.
-- **`{still}`.** Write a line like `{still} shows the place and how the camera frames <Subject 1> in it.` in the prompt. Shot 1 renders without that line, a frame is cut from its middle, and every later piece is handed that frame as one more picture. `{still 2}` does the same starting from a photo: `picture_2` goes to shot 1 only, and after that the frame of shot 1 stands in under the same tag.
+- **`{still}`.** Write a line like `{still} shows the place and how the camera frames <Subject 1> in it.` in the prompt. Shot 1 renders without that line, a frame is cut from its middle, and every later piece is handed that frame as one more picture. `{still 2}` does the same starting from a photo: `picture_2` goes to shot 1 only, and after that the frame of shot 1 stands in under the same tag. That is the one to use when you have a picture of the place but don't want every shot copying the picture's framing: the picture shapes shot 1, and the later shots follow shot 1, camera and all.
 - **`keystone`.** Shot 1's first frame is locked into the hidden start of every later shot, so each shot opens the way shot 1 did. One shot can say `keystone on` or `keystone off` on its line. It relies on `lead-in on later shots` being on: with that off, the locked frame is in view.
 
 The still counts as one of H3's nine pictures, and so does a place. On the results page, the per-piece view shows which pictures each piece was handed, the still and the place included.
@@ -197,7 +201,7 @@ https://github.com/user-attachments/assets/62d54fe1-e925-4860-9c72-f95f684e1957
 
 https://github.com/user-attachments/assets/850a3040-8ac4-43b3-b3c5-6fea8c98048a
 
-**Where a bridge lands in the next shot.** One join, side by side: on the left the bridge arrives on the next shot's first frame, on the right it arrives 17 frames in. Normal speed, then quarter speed. Arriving on the first frame jumped on about a third of joins with a moving subject, which is why a bridge now arrives 17 frames in.
+**Where a bridge lands in the next shot.** One join, side by side: on the left the bridge arrives on the next shot's first frame, on the right it arrives 17 frames in. Normal speed, then quarter speed. This was the main thing that broke. Arriving on the first frame jumped on about a third of joins with a moving subject, and only ever where a bridge arrived, never where it left. My first fix was rendering the bridge again on new seeds until one landed well, which was a lottery. Arriving 17 frames in ended it with no re-rolling, and the pack now always does that.
 
 https://github.com/user-attachments/assets/406c9ef6-9f9d-4e9b-b216-98f544d8d3b2
 
