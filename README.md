@@ -5,7 +5,7 @@ I made this for myself. I'm not a maintainer and I don't want to be one.
 
 The only reason it's public: I went looking for what other people use to compare MiniMax H3 renders side by side, and I couldn't find a single tool that does it. So here's mine. Take whatever is useful.
 
-<!-- MEDIA hero: the results grid of one LoRA at eight strengths on two seeds (the golden age animation run) -->
+https://github.com/user-attachments/assets/c3762447-741b-470a-849b-a8b4cd83c1fe
 
 A ComfyUI node pack for MiniMax H3 video. It does two things:
 
@@ -26,11 +26,11 @@ One box in ComfyUI. You set a scene up once, the way you normally would. Then yo
 
 A page in your browser, served by ComfyUI, that fills in while the run renders. Every take sits in a grid. Pick any two and watch them side by side on one playhead, or flip between them in place. As you watch, give each take a score out of ten, a thumbs up or down on whatever you care about, and a note.
 
-<!-- MEDIA grading: rating a take, and two takes in compare -->
+https://github.com/user-attachments/assets/ae1175cc-4ec1-40c9-9682-415f15778a5c
 
 Then lay the grid out by the settings you changed and colour it by your ratings. Now the whole run is one picture: a setting that helps shows up as a row of green, a setting that hurts as a row of red, and a setting that makes no difference as a patchwork. That is the part built for how people actually see things.
 
-<!-- MEDIA heatmap: the steps-against-turbo-strength run, graded, with the map showing -->
+https://github.com/user-attachments/assets/97b21125-9320-42f2-a75e-b17b140d0799
 
 [Read more: the results page](docs/results-page.md)
 

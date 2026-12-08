@@ -116,6 +116,8 @@ Two ways to keep your own expectations out of it:
 - **Blind Rating** puts the finished takes in a shuffled order that stays put, numbers them, and hides which arm each one is everywhere on the page, the settings panel included. Rate them, then untick blind: the grid goes back to its layout with the ratings in place.
 - **Bracket Rating** shuffles the finished takes and shows two at a time. Pick the better one (left / right arrow) and it goes on to the next round, until one is left. The result is a ranking of every take, kept with the run, which can be copied as text. It needs at least two finished takes.
 
+https://github.com/user-attachments/assets/72fdbf25-8370-4add-89ce-b16b3ce9fd87
+
 ### 3. Lay the grid out by what the run changed
 
 ```
@@ -125,6 +127,8 @@ swap (G)          swap across and down, when down is a setting
 ```
 
 `across` and `down` offer only the settings that differ between this run's arms (steps, a LoRA's strength, the words in a slot, and so on), never arms or seeds, in the order they were typed into the arms box. Across starts on the first, down on the second. A LoRA is named by its file.
+
+https://github.com/user-attachments/assets/455d8be7-5d01-4341-8939-7c8f1c53cf64
 
 - Everything else that differs between the takes becomes more rows, under the down setting: `steps 8 · seed 1`, `steps 8 · seed 2`. Each cell is one take.
 - Settings that always change together count as one choice, named for both (`steps + shift`).
@@ -151,7 +155,7 @@ the score     red at 0, through orange and yellow to about 7, then green, teal a
 
 Hover a block for its setting, score and note. Clicking a block does what clicking its clip does. Switch `Heatmap Color` from one thumb to the next to look at the same run through each of your judgements in turn.
 
-<!-- MEDIA heatmap: the steps-against-turbo-strength run coloured by score -->
+https://github.com/user-attachments/assets/97b21125-9320-42f2-a75e-b17b140d0799
 
 <!-- MEDIA thumbs: the same run, adding a thumb name and switching Heatmap Color to it -->
 
@@ -175,7 +179,7 @@ The map shows the whole run as colour at once, whatever the size of the cells.
 
 Enter, or the Compare button, opens the picked takes full window. One take alone, or two.
 
-<!-- MEDIA compare: two takes on one playhead, side by side and then flipped in place -->
+https://github.com/user-attachments/assets/ae1175cc-4ec1-40c9-9682-415f15778a5c
 
 
 ```
