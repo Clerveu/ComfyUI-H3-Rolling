@@ -214,7 +214,7 @@ function makePanel(node, panel) {
     r.title = f.tip || ""; r.dataset.key = key;
     const why = need(f); if (why) { r.classList.add("off"); r.title = why + ". " + r.title; }
     if (f.t === "bool") { const t = el("span", "tog" + (S[key] ? " on" : "")); t.onclick = () => { S[key] = !S[key]; t.classList.toggle("on", S[key]); changed(); }; v.appendChild(t); }
-    else if (f.t === "combo") { const s = key === "model" ? searchable(el("select")) : el("select"); const list = f.opts.includes(S[key]) || S[key] === "" ? f.opts : [S[key], ...f.opts];
+    else if (f.t === "combo") { const s = key === "model" || key === "sampler_name" ? searchable(el("select")) : el("select"); const list = f.opts.includes(S[key]) || S[key] === "" ? f.opts : [S[key], ...f.opts];
       s.innerHTML = opts(list, S[key], key === "model" ? short : null); s.onchange = () => { S[key] = s.value; gone(); changed(); }; v.appendChild(s);
       const tip = r.title, gone = () => { const g = key === "model" && S[key] !== "" && !f.opts.includes(S[key]); r.classList.toggle("missing", g); r.title = g ? `This model file isn't on this Comfy: ${S[key]}. Pick another, or the run won't start.` : tip; }; gone(); }
     else if (f.t === "text") { const i = el("input"); i.type = "text"; i.value = S[key]; i.placeholder = f.ph || ""; i.oninput = () => { S[key] = i.value; changed(); }; v.appendChild(i); }
