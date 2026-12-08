@@ -100,10 +100,6 @@
   #grid.wrapped { display:flex; flex-wrap:wrap; width:auto; align-items:flex-start; }
   #gtools select { max-width:150px; }
   #axswap { padding:1px 7px; }
-  #axoffer { display:none; align-items:center; gap:10px; font-size:12.5px; color:var(--text); background:#1a1c21; border:1px solid #3a3f4a; border-radius:6px; padding:4px 10px; margin:0 0 6px; width:max-content; }
-  #axoffer.on { display:flex; }
-  #axoffer button { font-size:12px; padding:1px 9px; border-color:#6a4f25; color:var(--accent); }
-  #axoffer .x { border:0; background:none; color:var(--dim); padding:0 4px; }
   #hdrtog { font-size:11px; padding:0 5px; margin-right:6px; line-height:16px; color:var(--dim); }
   #grid .corner0 #hdrtog { margin-right:0; }
   #grid.hopen .ch { display:block; -webkit-line-clamp:unset; overflow:visible; }
@@ -115,7 +111,6 @@
   #gmapgrid i.un { visibility:hidden; cursor:default; }
   #gmapgrid i.pend { background:transparent; border:1px dashed #4a4f5a; }
   #gmapgrid i:hover { outline:1px solid var(--text); }
-
   .cell { width:var(--cw); position:relative; cursor:pointer; border-radius:6px; border:2px solid var(--line); background:#121317; }
   .cell .im { position:relative; aspect-ratio:var(--ar, 16/9); border-radius:4px 4px 0 0; overflow:hidden; background:#000; }
   .cell .media, .cell .media img, .cell .media video { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:contain; }
@@ -396,7 +391,7 @@
         <button id="clearpicks" title="Unpick A and B">Clear picks</button>
       </div>
     </div>
-    <div id="gwrap"><div id="axoffer"></div><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
+    <div id="gwrap"><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
     <div class="tbar" id="gbar">
       <button id="gplay" title="Play every take on screen together (space)">Play all</button>
       <button data-act="fback" title="One frame back (,)">&#9664; frame</button>
@@ -691,7 +686,7 @@ function closeRun(words) {      // the open run is gone: the next one in the lis
   man = null; runId = null; Object.assign(st, { A: null, B: null });
   const rest = RY.runs();
   if (rest.length) return openRun(rest[0].id);
-  renderList(true); $("#grid").innerHTML = ""; $("#gplaces").innerHTML = ""; $("#top").innerHTML = ""; $("#axoffer").classList.remove("on"); $("#mcap").textContent = words; $("#runprog").classList.remove("on");
+  renderList(true); $("#grid").innerHTML = ""; $("#gplaces").innerHTML = ""; $("#top").innerHTML = ""; $("#mcap").textContent = words; $("#runprog").classList.remove("on");
 }
 async function openRun(id) {
   const mine = ++opening; busy = true;
@@ -706,7 +701,7 @@ async function openRun(id) {
   runId = id; man = m; fresh.delete(id);
   try { history.replaceState(null, "", "?run=" + id); } catch (err) {}
   const pa = RY.pref("axes." + id), ids = axisGroups().map((g) => g.id);
-  const dflt = { across: ids.length ? [...axisGroups()].sort((a, b) => axisVals(b.id).length - axisVals(a.id).length)[0].id : "", down: "" };
+  const dflt = { across: ids[0] || "", down: ids[1] || "" };      // the first two settings the run was given
   axes = pa && ids.includes(pa.across) && (pa.down === "" || ids.includes(pa.down)) && pa.across !== pa.down ? { across: pa.across, down: pa.down } : dflt;
   Object.assign(st, { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A" });
   focusKey = null; clock.t = 0; openPiece = null;
@@ -745,11 +740,14 @@ function runDims() {
   const nl = Math.max(0, ...A.map((a) => (a.settings.loras || []).length));
   for (let i = 0; i < nl; i++) {
     const row = (a) => (a.settings.loras || [])[i];
-    add("l:" + i, `lora ${i + 1}`, (a) => { const l = row(a); return l && l.on ? l.strength : "off"; });
+    const fileOf = (l) => String(l.file || "").split(/[\\/]/).pop().replace(/\.safetensors$/i, "");
+    const files = new Set(A.map(row).filter((l) => l && l.on && l.file && l.file !== "none").map(fileOf));
+    const nm = files.size === 1 ? [...files][0] : `lora ${i + 1}`;      // one file in this slot: called by it; several: each value names its file
+    add("l:" + i, nm, (a) => { const l = row(a); return l && l.on ? (files.size > 1 ? `${fileOf(l)} @ ${l.strength}` : l.strength) : "off"; });
     // a part counts only where it differs between arms that have this LoRA on; turning it on is the strength's change
     for (const part of ["picture", "sound", "words", "blocks"]) {
       const val = (a) => { const l = row(a); return l && l.on ? (l[part] ?? (part === "blocks" ? "all" : 1)) || (part === "blocks" ? "all" : 0) : "off"; };
-      if (new Set(A.filter((a) => { const l = row(a); return l && l.on; }).map((a) => JSON.stringify(val(a)))).size > 1) add(`l:${i}:${part}`, `lora ${i + 1} ${part}`, val);
+      if (new Set(A.filter((a) => { const l = row(a); return l && l.on; }).map((a) => JSON.stringify(val(a)))).size > 1) add(`l:${i}:${part}`, `${nm} ${part}`, val);
     }
   }
   const sk = [...new Set(A.flatMap((a) => Object.keys(a.settings.slots || {})))].sort();
@@ -771,6 +769,16 @@ function axisGroups() {
     }
     out.push({ id: d.id, name: members.map((m) => m.name).join(" + "), members, val: (a) => members.map((m) => m.val(a)) });
   }
+  // in the order they were typed into the arms box (recorded by runs since 12-07); for an older run, the order of
+  // the first arm that changes each
+  const typed = [];
+  for (const a of man.arms) for (const id of a.axes || []) if (!typed.includes(id)) typed.push(id);
+  const at = (d) => {
+    const i = typed.indexOf(d.id); if (i >= 0) return i;
+    const first = man.arms.findIndex((a) => !a.control && JSON.stringify(d.val(a)) !== JSON.stringify(d.val(man.arms[0])));
+    return 1e6 + (first < 0 ? 1e4 : first) * 100 + dims.indexOf(d);
+  };
+  out.sort((x, y) => Math.min(...x.members.map(at)) - Math.min(...y.members.map(at)));
   return (man._groups = out);
 }
 function axisName(id) { const g = axisGroups().find((q) => q.id === id); return g ? g.name : "(nothing)"; }
@@ -950,7 +958,7 @@ function renderGrid() {
     P.innerHTML = `<div class="dim sm" style="margin-bottom:6px">This run only made places: empty rooms for a scene to happen in. Pick the one the scene should be built in, and the run starts in it.${man.places.length ? "" : " None is drawn yet."}</div><div class="gplaces" style="width:min(100%, ${Math.round(($("#gwrap").clientHeight - 260) * AR)}px)">${man.places.map((p, i) => `<figure class="${p.used ? "used" : ""}"><img src="${esc(p.src)}" data-pi="${i}" alt="place ${i + 1}" title="${why ? esc(why) : "Click to start the run in this place"}">
       <figcaption><b style="color:var(--text)">place ${i + 1}</b> seed ${p.seed} &middot; made in ${RY.fmt(p.seconds)}<button data-pi="${i}" ${why ? `disabled title="${esc(why)}"` : ""}>${p.used ? "Started in this place" : "Use this place"}</button></figcaption></figure>`).join("")}</div>
       <div class="gpmore"><span title="${esc(why) || "Draw four more candidates on the next four seeds. They come as a new places run in the run list; these four stay here."}"><button id="fourmore" ${why ? "disabled" : ""}>Four more</button></span></div>`;
-    M.className = ""; M.innerHTML = ""; $("#mcap").textContent = ""; $("#axoffer").classList.remove("on");
+    M.className = ""; M.innerHTML = ""; $("#mcap").textContent = "";
     renderScrubs(); renderMini(); return;
   }
   P.innerHTML = "";
@@ -960,7 +968,6 @@ function renderGrid() {
   const cw = cellSize();
   document.documentElement.style.setProperty("--cw", cw + "px");
   if (fit) $("#cw").value = cw;
-  renderOffer();
   const { R, C, wrapped } = layout;
   M.innerHTML = "";
   const tog = `<button id="hdrtog" title="${hopen ? "Cut the headers back to fit" : "Open the headers to show every setting in full"}">${hopen ? "&#9662;" : "&#9656;"}</button>`;
@@ -997,17 +1004,6 @@ function renderGrid() {
   renderScrubs(); renderMini();
 }
 document.addEventListener("click", (e) => { if (e.target.closest("#hdrtog")) { RY.pref("hdropen", !RY.pref("hdropen")); renderGrid(); } });
-function crossDims() { const d = axisGroups(); return d.length === 2 && axisVals(d[0].id).length > 1 && axisVals(d[1].id).length > 1 ? d : null; }
-function renderOffer() {
-  const o = $("#axoffer"), d = crossDims(), dismissed = RY.pref("axoffer." + runId);
-  const already = d && ((axes.across === d[1].id && axes.down === d[0].id) || (axes.across === d[0].id && axes.down === d[1].id));
-  if (!d || already || dismissed || blind) { o.classList.remove("on"); o.innerHTML = ""; return; }
-  const a = axisVals(d[1].id).length, b = axisVals(d[0].id).length;
-  o.innerHTML = `<span>This run is a ${a} x ${b} cross.</span><button id="axgo" title="Put ${esc(d[1].name)} across and ${esc(d[0].name)} down; nothing else changes">Arrange it by ${esc(d[0].name)} and ${esc(d[1].name)}</button><button class="x" title="Don't offer this again for this run">&times;</button>`;
-  o.classList.add("on");
-  $("#axgo").onclick = () => setAxes({ across: d[1].id, down: d[0].id });
-  o.querySelector(".x").onclick = () => { RY.pref("axoffer." + runId, true); renderGrid(); };
-}
 function setAxes(a) {
   axes = { across: a.across, down: a.down }; RY.pref("axes." + runId, axes);
   renderTools(); renderGrid();

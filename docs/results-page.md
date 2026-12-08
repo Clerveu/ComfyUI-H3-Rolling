@@ -116,14 +116,14 @@ down              (nothing), or another of those settings
 swap (G)          swap across and down, when down is a setting
 ```
 
-`across` and `down` offer only the settings that differ between this run's arms (steps, a LoRA's strength, the words in a slot, and so on), never arms or seeds. Across starts on the one with the most values, down on (nothing).
+`across` and `down` offer only the settings that differ between this run's arms (steps, a LoRA's strength, the words in a slot, and so on), never arms or seeds, in the order they were typed into the arms box. Across starts on the first, down on the second. A LoRA is named by its file.
 
 - Everything else that differs between the takes becomes more rows, under the down setting: `steps 8 · seed 1`, `steps 8 · seed 2`. Each cell is one take.
 - Settings that always change together count as one choice, named for both (`steps + shift`).
 - A control arm is its own column, beside the baseline's.
 - A combination that wasn't rendered is left empty; nothing is drawn for it.
+- On an axis, off, none and a setting the baseline doesn't have come first, then numbers in order.
 - A run with one row of more than six takes wraps it to fit; each cell then says its value.
-- A run that crosses two settings (`cross: steps = 6 | 10; shift = 6 | 12`) is offered as a table of one against the other: "Arrange it by steps and shift".
 - The line under the toolbar says what is across and what the rows are split by.
 - The layout is remembered for the run, in this browser.
 

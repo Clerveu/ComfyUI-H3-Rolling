@@ -754,6 +754,29 @@ def probe_patch(model, file, block=10):
               f"the layer's own output is {float(y0.norm()):.1f}; what is left over, patch minus LoRA: {float((got - want).norm()):.3f}")
 
 
+def _touched(b, a):
+    """Which settings one change moved, named as the results page names them: s:<key>, l:<i>, l:<i>:<part>, w:<slot>, s:size."""
+    out = []
+    for k in a:
+        if k in ("seeds", "seeds_set"):
+            continue
+        if k == "loras":
+            bl, al = b.get("loras") or [], a.get("loras") or []
+            for i, y in enumerate(al):
+                x = bl[i] if i < len(bl) else {}
+                if any(x.get(f) != y.get(f) for f in ("on", "file", "strength")):
+                    out.append(f"l:{i}")
+                out += [f"l:{i}:{f}" for f in ("picture", "sound", "words", "blocks") if x.get(f) != y.get(f)]
+        elif k == "slots":
+            out += [f"w:{w}" for w in (a.get("slots") or {}) if (b.get("slots") or {}).get(w) != a["slots"][w]]
+        elif k in ("width", "height", "exact"):
+            if b.get(k) != a.get(k) and "s:size" not in out:
+                out.append("s:size")
+        elif b.get(k) != a.get(k):
+            out.append(f"s:{k}")
+    return out
+
+
 def diff_lines(S, base):
     """What differs from the baseline, as short words for a column header."""
     out = []
@@ -1036,12 +1059,15 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             l["on"] = False
 
     # ---- the arms: baseline first, then the box
-    arms = [{"n": 0, "label": "baseline", "changes": [], "control": False, "S": base}]
+    arms = [{"n": 0, "label": "baseline", "changes": [], "control": False, "S": base, "touched": []}]
     for a in parse_arms(arms_text):
         S = copy.deepcopy(base)
+        touched = []      # the settings this arm changes, in the order they were typed: the results page lays the grid out by it
         try:
             for key, value in a["changes"]:
+                before = copy.deepcopy(S)
                 apply_change(S, key, value, unets, loras, slots)
+                touched += [t for t in _touched(before, S) if t not in touched]
         except ValueError as e:
             raise ValueError(f"arms line {a['line']} ({a['label']}): {e}")
         try:
@@ -1049,7 +1075,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         except ValueError as e:
             raise ValueError(f"arms line {a['line']} ({a['label']}): {e}")
         resolve_size(S)
-        arms.append({"n": len(arms), "label": a["label"], "changes": a["changes"], "control": a["control"], "S": S})
+        arms.append({"n": len(arms), "label": a["label"], "changes": a["changes"], "control": a["control"], "S": S, "touched": touched})
     by_pack = set_live(arms)
     if by_pack:
         modality_pack()  # not installed: said here, before anything renders
@@ -1330,7 +1356,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
            "status": "running", "started": time.time(), "finished": None, "fps": rolling_core.FPS, "seed": seed,
            "seed_step": SEED_STEP, "prompt": prompt if keep else "", "storyboard": storyboard if keep else "",
            "arms_box": arms_text if keep else "", "plan": plan if keep else "", "baseline": shown_base,
-           "arms": [{"n": a["n"], "label": a["label"], "diff": a["diff"], "control": a["control"],
+           "arms": [{"n": a["n"], "label": a["label"], "diff": a["diff"], "control": a["control"], "axes": a.get("touched", []),
                      "units": round(_units(a["S"], a["frames_list"]), 4), "n_pieces": len(a["frames_list"]),
                      "chain": chains.index(a["chain"]),   # arms with the same number share a loaded model
                      "settings": a["shown"],
