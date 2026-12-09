@@ -242,15 +242,20 @@ With `place` on, the box draws an empty location from `place_prompt` before any 
 
 ## Caches and privacy
 
-One file, `h3_royale.json` in Comfy's user folder, made with its defaults the first time the pack loads:
+The first time Run is pressed with the box in the workflow, a note says what is kept and where before anything is queued; OK queues the run and the note isn't shown again on that Comfy.
+
+One file, `h3_royale.json` in Comfy's user folder, made with its defaults the first time the pack loads (the results page's **settings** edit it):
 
 ```
 keep_words        true     false: no prompt, storyboard, arm words, place words or plan text is written anywhere; every setting still is
 cache_dir         ""       where rendered pieces, masks and places are kept; empty = <user folder>/h3_royale_cache
-cache_gb          8        rendered pieces; the oldest go first
-mask_cache_gb     4
-places_keep_days  30
+cache_gb          8        rendered pieces; the oldest go first; 0 = off, every piece renders fresh
+mask_cache_gb     4        0 = off
+places_keep_days  30       0 = a place is kept only in its run folder
+keep_transcripts  true     the Rolling box's dialogue transcripts
 ```
+
+A run writes nothing outside its own folder and the cache: deleting it on the results page removes everything it made.
 
 With `keep_words` off, a run's page shows its settings and takes but not its words, slot words are shown as `(words 1)`, `(words 2)`, and the run cannot be upscaled or continued from the page.
 

@@ -833,9 +833,10 @@ def check_lock(lk, upscaler, upscale_pass):
                          "squeezed into each tile: use 3d or 2d with a lock, or lock = off")
 
 
-def lock_control(lk, control_video, source_video):
+def lock_control(lk, control_video, source_video, preview_dir=None):
     """The control video a lock steers by -> (frames [N, H, W, 3], uint8 or float; the tracking's check list; the
-    preview file). The last four drawn are kept, so the arms and takes of a run share them."""
+    preview file, written in preview_dir, or output/h3_rolling). The last four drawn are kept, so the arms and takes
+    of a run share them."""
     if lk["from"] == "wire":
         return control_video, "", None
     from . import rolling_core
@@ -844,7 +845,7 @@ def lock_control(lk, control_video, source_video):
     if key not in drawn:
         while len(drawn) >= 4:  # the last few, so arms that draw it differently don't redraw it take by take
             drawn.pop(next(iter(drawn)))
-        spec = {"track": lk["track"], "grow": lk["grow"], "max_objects": lk["people"]}
+        spec = {"track": lk["track"], "grow": lk["grow"], "max_objects": lk["people"], "preview_dir": preview_dir}
         ctrl, checks = rolling_core._build_control(source_video, spec)
         drawn[key] = ((ctrl[..., :3].clamp(0, 1) * 255).round().to(torch.uint8), checks, spec.get("preview_file"))
     return drawn[key]
@@ -1340,9 +1341,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
                  model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
-                 control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True):
+                 control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True, keep_still=True):
     # runup: frames every shot after the first renders ahead of the ones that are shown (0 or a multiple of 17).
     # bridge_color: ease each bridge's free frames onto the colours of its two shots, after decoding.
+    # keep_still: also save the still cut from shot 1 as a picture in output/h3_rolling (the Royale doesn't).
     # pin_mode: how a bridge holds its shots, mask or keyframe (read_bridge_method).
     # control_video, lock: a control video for Comfy's Fun ControlNet, and its setting. See "the structure lock" above.
     # eta, s_noise, pin_hold, pin_hold_sound, upscaler: see "the dials" above. None = nothing said.
@@ -1666,7 +1668,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         up_sigmas = comfy.samplers.calculate_sigmas(model_sampling, "linear_quadratic", total).cpu()[-(upscale_steps + 1):]
 
     # ---- fingerprints (see "the piece cache" above)
-    use_cache = True if piece_cache is None else bool(piece_cache)
+    use_cache = royale_config.size("cache_gb") > 0 if piece_cache is None else bool(piece_cache)
     common = None
     if use_cache:
         try:
@@ -2293,12 +2295,16 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         still = src[mid:mid + 1].clone()
         del src
         try:
+            if not keep_still:
+                raise StopIteration
             from PIL import Image
             d = os.path.join(folder_paths.get_output_directory(), "h3_rolling")
             os.makedirs(d, exist_ok=True)
             path = os.path.join(d, time.strftime("timeline_%Y%m%d_%H%M%S_still.png"))
             Image.fromarray((still[0].clamp(0, 1) * 255).round().byte().numpy()).save(path)
             plan += f"\n  the still = frame {mid} of shot 1, saved as {path}"
+        except StopIteration:
+            plan += f"\n  the still = frame {mid} of shot 1"
         except Exception as e:
             print(f"{tag} couldn't save the still ({e})")
     place(0, prev, dec0)
@@ -2419,7 +2425,7 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
         print(f"{tag} place: couldn't fingerprint the inputs ({e}); drawing it fresh, and it won't be found again")
         key = _fp("place, not fingerprinted", time.time(), words, int(seed))
     d = royale_config.cache_dir("places")
-    royale_config.trim_days(d, royale_config.load()["places_keep_days"])
+    royale_config.trim_days(d, royale_config.size("places_keep_days"))
     path = os.path.join(d, key + ".png")
     info = {"cached": os.path.exists(path), "seconds": None, "file": path}
     if not info["cached"]:

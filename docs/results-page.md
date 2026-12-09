@@ -260,7 +260,7 @@ An export holds 12 takes at most. The video is downloaded and also kept in the r
 
 - Whether words are kept with each run.
 - The size of the cache, with **clear**: empties the cache of rendered pieces, masks and places, so every piece renders again the next time it is needed.
-- **settings**: keep words, the cache folder, the sizes of the two caches and how many days places are kept. Saved to `h3_royale.json` in Comfy's user folder; they count from the next thing that runs. The old page is still at `/h3royale/old`.
+- **settings**: keep words, the cache folder, the sizes of the two caches and how many days places are kept (0 turns each off), and whether dialogue transcripts are kept. Saved to `h3_royale.json` in Comfy's user folder; they count from the next thing that runs. The old page is still at `/h3royale/old`.
 
 A run made with words not kept shows its settings and takes but not its prompt, storyboard or what its pieces were sent, and cannot be upscaled, continued or re-run from the page. Load into workflow still opens it, with the prompt and storyboard empty.
 

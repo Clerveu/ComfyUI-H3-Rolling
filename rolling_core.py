@@ -293,9 +293,10 @@ def transcribe(audio, language="en"):
         raise RuntimeError(f"WhisperX failed (exit {r.returncode}):\n{tail}")
     with open(out, encoding="utf-8") as f:
         data = json.load(f)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:  # temp dir may be on another drive: write, don't move
-        json.dump(data, f)
-    os.replace(path + ".tmp", path)
+    if royale_config.flag("keep_transcripts"):
+        with open(path + ".tmp", "w", encoding="utf-8") as f:  # temp dir may be on another drive: write, don't move
+            json.dump(data, f)
+        os.replace(path + ".tmp", path)
     import shutil
     shutil.rmtree(tmp, ignore_errors=True)
     print(f"[H3 Rolling] dialogue: {len(data['words'])} words, "
@@ -667,7 +668,8 @@ def _build_control(frames, lock):
             key = _mask_key(frames[a - 1:a + win], f"{settings}|carry {ckey}")
         else:
             key = _mask_key(clip, settings)
-        m = _mask_cache_get(key, clip.shape[:3])
+        keep = royale_config.size("mask_cache_gb") > 0
+        m = _mask_cache_get(key, clip.shape[:3]) if keep else None
         nxt = _carry_cache_get(key) if m is not None else None
         if m is not None and (nxt is not None or not carry_on):
             hits += 1
@@ -687,8 +689,9 @@ def _build_control(frames, lock):
                 m[e:] = torch.where(empty[e:].view(-1, 1, 1), fm, m[e:])
                 nxt = fnxt
                 refilled += 1
-            _mask_cache_put(key, m)
-            _carry_cache_put(key, nxt)
+            if keep:
+                _mask_cache_put(key, m)
+                _carry_cache_put(key, nxt)
         carry = nxt
         masks.append(m)
     n_win = len(masks)
@@ -711,7 +714,7 @@ def _build_control(frames, lock):
     covered = float(m.mean())
     print(f"[H3 Rolling] structure lock: tracked '{lock.get('track', 'person')}', person mask covers "
           f"{covered * 100:.1f}% of the frame on average (grown {lock.get('grow', 40)} px)")
-    lock["preview_file"] = _write_lock_preview(frames, m, ctrl, flagged, checks)
+    lock["preview_file"] = _write_lock_preview(frames, m, ctrl, flagged, checks, lock.get("preview_dir"))
     return ctrl, checks
 
 
@@ -853,7 +856,7 @@ def _mask_checks(mask, win):
     return text, flagged
 
 
-def _write_lock_preview(frames, mask, ctrl, flagged=(), checks=""):
+def _write_lock_preview(frames, mask, ctrl, flagged=(), checks="", folder=None):
     """Side-by-side check video: source with the tracked person tinted red | the edge drawing H3 gets.
     Frames flagged by _mask_checks get a yellow border on the left half."""
     import os
@@ -865,7 +868,7 @@ def _write_lock_preview(frames, mask, ctrl, flagged=(), checks=""):
     if exe is None:
         print("[H3 Rolling] no ffmpeg on PATH; skipping the structure-lock preview")
         return
-    d = os.path.join(folder_paths.get_output_directory(), "h3_rolling")
+    d = folder or os.path.join(folder_paths.get_output_directory(), "h3_rolling")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, time.strftime("lock_preview_%Y%m%d_%H%M%S.mp4"))
     n, h, w = frames.shape[0], frames.shape[1], frames.shape[2]

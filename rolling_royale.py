@@ -1337,7 +1337,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                     if lk else "structure lock off")
             seen.append(words)
             if lk and lk["from"] == "source":
-                _, checks, preview = rolling_timeline.lock_control(lk, control_video, source_video)
+                # written in Comfy's temp folder (Comfy empties it); a run copies it into its own folder
+                _, checks, preview = rolling_timeline.lock_control(lk, control_video, source_video,
+                                                                   folder_paths.get_temp_directory())
                 if preview and preview not in lock_previews:
                     lock_previews.append(preview)
                     plan += "\n    " + checks.replace("\n", "\n    ") + f"\n    lock preview: {preview}"
@@ -1578,6 +1580,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         name = f"place_{s}.png" if pl["n"] == 1 else f"place{pl['n']}_{s}.png"
         try:
             shutil.copyfile(info["file"], os.path.join(folder, name))
+            if royale_config.size("places_keep_days") <= 0:  # places aren't kept: only the run folder's copy stays
+                os.remove(info["file"])
         except OSError as e:
             print(f"{TAG} couldn't copy the place picture into the run folder ({e})")
         if pl["n"] == 1:
@@ -1684,7 +1688,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                     upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
                     frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
                     solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
-                    piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep,
+                    piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep, keep_still=False,
                     keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
                     source_video=source_video, source_mask=source_mask, source=S["source"],
                     control_video=control_video, lock=S["lock"],

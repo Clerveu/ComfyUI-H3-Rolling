@@ -535,7 +535,8 @@ def register(routes):
 
     @routes.get("/h3royale/settings")
     async def settings_get(request):
-        return _json({"settings": royale_config.load(), "defaults": royale_config.DEFAULTS})
+        return _json({"settings": royale_config.load(), "defaults": royale_config.DEFAULTS, "cache_path": royale_config.cache_dir(),
+                      "runs_path": _root()})
 
     @routes.post("/h3royale/settings")
     async def settings_set(request):

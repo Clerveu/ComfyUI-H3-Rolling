@@ -3,15 +3,18 @@
     keep_words        true     false = no prompt, storyboard, arm words, place words or plan text is written
                                anywhere (run folders, saved jobs, the console); every setting still is
     cache_dir         ""       where rendered pieces, masks and places are kept; empty = <user folder>/h3_royale_cache
-    cache_gb          8        rendered pieces; the oldest go first
-    mask_cache_gb     4
-    places_keep_days  30
+    cache_gb          8        rendered pieces; the oldest go first. 0 = off: nothing is kept, every piece renders fresh
+    mask_cache_gb     4        0 = off
+    places_keep_days  30       0 = off: a place is kept only in its run folder
+    keep_transcripts  true     the Rolling box's dialogue transcripts
+    told_cache        false    the first Run in Comfy has shown what is kept where, and it was acknowledged
 """
 import json
 import os
 import time
 
-DEFAULTS = {"keep_words": True, "cache_dir": "", "cache_gb": 8, "mask_cache_gb": 4, "places_keep_days": 30}
+DEFAULTS = {"keep_words": True, "cache_dir": "", "cache_gb": 8, "mask_cache_gb": 4, "places_keep_days": 30,
+            "keep_transcripts": True, "told_cache": False}
 _state = {"at": 0.0, "cfg": None}
 
 
@@ -51,7 +54,7 @@ def save(values):
     for k, v in (values or {}).items():
         if k not in DEFAULTS:
             continue
-        if k == "keep_words":
+        if k in ("keep_words", "keep_transcripts", "told_cache"):
             v = bool(v)
         elif k == "cache_dir":
             v = str(v or "").strip()
@@ -64,12 +67,12 @@ def save(values):
                     raise ValueError(f"The cache folder can't be made there: {e.strerror or e}")
         elif k == "places_keep_days":
             v = int(float(v))
-            if v < 1:
-                raise ValueError("Places have to be kept at least one day.")
+            if v < 0:
+                raise ValueError("Days to keep places can't be below 0 (0 = don't keep them).")
         else:
             v = float(v)
-            if v <= 0:
-                raise ValueError("A cache size has to be more than 0 GB.")
+            if v < 0:
+                raise ValueError("A cache size can't be below 0 GB (0 = off).")
             v = int(v) if v == int(v) else v
         cur[k] = v
     with open(path(), "w", encoding="utf-8") as f:
@@ -79,11 +82,23 @@ def save(values):
 
 
 def keep_words():
+    return flag("keep_words")
+
+
+def flag(k):
     """Off is false, 0, or the text false / off / no / 0, however the file has it written."""
-    v = load()["keep_words"]
+    v = load()[k]
     if isinstance(v, str):
         return v.strip().lower() not in ("false", "off", "no", "0", "")
     return bool(v)
+
+
+def size(k):
+    """A cache's size or days as a number; anything unreadable counts as off."""
+    try:
+        return max(0.0, float(load()[k]))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def cache_dir(sub=""):

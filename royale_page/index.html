@@ -1800,13 +1800,15 @@ async function renderFoot() {
 async function settingsModal() {
   let got; try { got = await RY.settings(); } catch (err) { return toast(`Comfy didn't send the settings: ${esc(err.message)}`); }
   const v = got.settings, d = got.defaults;
-  const num = (k, label, unit, hint) => `<label class="opt">${label} <input type="number" min="1" step="any" data-k="${k}" value="${esc(v[k])}" style="width:80px"> ${unit} <span class="dim">(${hint}; ${d[k]} at first)</span></label>`;
+  const num = (k, label, unit, hint) => `<label class="opt">${label} <input type="number" min="0" step="any" data-k="${k}" value="${esc(v[k])}" style="width:80px"> ${unit} <span class="dim">(${hint}; ${d[k]} at first)</span></label>`;
   modal(`<h3>Settings</h3>
     <label class="opt"><input type="checkbox" data-k="keep_words" ${v.keep_words && !/^(false|off|no|0)$/i.test(String(v.keep_words)) ? "checked" : ""}> keep words <span class="dim">(off: no prompt, storyboard or arm words are saved anywhere, and runs already saved show without their words)</span></label>
     <label class="opt">cache folder <input type="text" data-k="cache_dir" value="${esc(v.cache_dir)}" placeholder="the default, in Comfy's user folder" style="width:320px"><br><span class="dim">A new folder starts empty: what is cached now stays where it is, and those pieces render again.</span></label>
-    ${num("cache_gb", "rendered pieces", "GB", "the oldest go first")}
-    ${num("mask_cache_gb", "masks", "GB", "the oldest go first")}
-    ${num("places_keep_days", "keep places", "days", "unused ones go after that")}
+    ${num("cache_gb", "rendered pieces", "GB", "the oldest go first; 0 = off, every piece renders fresh")}
+    ${num("mask_cache_gb", "masks", "GB", "the oldest go first; 0 = off")}
+    ${num("places_keep_days", "keep places", "days", "unused ones go after that; 0 = only in their run folder")}
+    <label class="opt"><input type="checkbox" data-k="keep_transcripts" ${v.keep_transcripts && !/^(false|off|no|0)$/i.test(String(v.keep_transcripts)) ? "checked" : ""}> keep dialogue transcripts <span class="dim">(the Rolling box's; off: each one is made again when needed)</span></label>
+    <div class="dim" style="margin-top:6px">The cache is in ${esc(got.cache_path || "")}. Runs are in ${esc(got.runs_path || "")}; deleting a run here removes its folder.</div>
     <div class="row"><button id="setsave">Save</button><button id="setcancel">Cancel</button><span id="seterr" style="color:var(--bad)"></span></div>`);
   $("#setcancel").onclick = closeModal;
   $("#setsave").onclick = async () => {
@@ -1894,6 +1896,7 @@ const wanted = new URLSearchParams(location.search).get("run");
   if (RY.pref("sideCollapsed") ?? narrow()) { $("#side").classList.add("collapsed"); $("#sidetog").innerHTML = "&rsaquo;"; }
   RY.onTrouble((msg) => { $("#trouble").textContent = msg || ""; $("#trouble").classList.toggle("on", !!msg); });
   RY.start(); renderFoot();
+  if (location.hash === "#settings") settingsModal();   // Comfy's first-run note opens the page here
 })();
 // a note still being typed when the page is closed is saved on the way out
 addEventListener("pagehide", () => { const a = document.activeElement; if (a && a.classList && a.classList.contains("note")) a.blur(); });
