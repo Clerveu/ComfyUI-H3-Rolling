@@ -21,6 +21,16 @@ What you can do with it:
 - **Make a long scene.** A take can be one shot or a storyboard of many, joined without the wear that chaining clips causes. That has its own page: [Long scenes and storyboards](long-scenes.md).
 - **Keep the whole setup as a template** and load it into any workflow.
 
+Some of what an arm can change takes extra boxes and careful wiring in a plain H3 workflow. Here each is one line, so it can be tried against the baseline like anything else:
+
+- **A LoRA on only some of H3's 50 blocks** (`lora 2 blocks = 0-24 | 25-49`), to find which part of the model it does its work in.
+- **A LoRA's picture, sound and words apart** (`lora 2 sound = 0`). A style LoRA can change the picture and leave every seed its own voice.
+- **RefMods**: characters saved in the Fantastic H3 pack as a set of pictures and a voice. An arm sets one's look and voice separately (`refmod 1 look = 0.6 | 1.0`, `refmod 1 voice = 0`) or switches it off by name (`refmod anna = off`).
+- **Pins**: a picture, a stretch of video or a sound held at a frame you choose, first, last or any in between, and how hard it holds.
+- **Structure lock**: a control video steers the take while the prompt and pictures draw it. With none wired, the box can draw one from the source video and leave one tracked person free.
+- **A source video**, carried on from its last frames, or edited under a mask.
+- **The upscale pass**, on or off, and its size, steps and denoise.
+
 Each take is saved as its own video, and the [results page](results-page.md) shows them in a grid as they finish.
 
 ## The boxes

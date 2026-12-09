@@ -15,7 +15,7 @@ A ComfyUI node pack for MiniMax H3 video. It does two things:
 
 ### [H3 Royale](docs/royale.md): set up the comparison
 
-One box in ComfyUI. You set a scene up once, the way you normally would. Then you list what you want to try, one row each: a different number of steps, a LoRA on and off, a LoRA at five strengths, another model, different words in the prompt. Press Run once and it renders every version on the same seeds, so the only difference between any two of them is the thing you changed. It tells you what it is about to do and roughly how long it will take before it renders anything.
+One box in ComfyUI. You set a scene up once, the way you normally would. Then you list what you want to try, one row each: a different number of steps, a LoRA on and off, a LoRA at five strengths, another model, different words in the prompt. The same goes for things a plain H3 workflow makes awkward: a LoRA on only some of the model's blocks, or kept off the sound; a saved character's look and voice at separate strengths; a picture held on a chosen frame; a control video; a video carried on or edited. Press Run once and it renders every version on the same seeds, so the only difference between any two of them is the thing you changed. It tells you what it is about to do and roughly how long it will take before it renders anything.
 
 <img src="docs/media/royale-box.png" alt="The H3 Royale box with its panel open: every setting for the render on the left, what to compare on the right" width="640">
 
@@ -97,9 +97,9 @@ The boxes show up under **MiniMax H3/rolling**. The starter workflow is `workflo
 
 | Pack | Needed for |
 |---|---|
-| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) | The starter workflow, and RefMods. The Royale box itself takes ordinary picture, video and audio wires from any box. |
+| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) | The starter workflow's loaders, and RefMods: saved characters, pictures and a voice, whose look and voice an arm can turn up, down or off. The Royale box itself takes ordinary picture, video and audio wires from any box. |
 | [Minimax H3 Latent Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) (optional) | The upscale pass. Its [model files](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) go in `models/latent_upscale_models`. |
-| [H3 Modality LoRA Loader](https://github.com/Dantemss/ComfyUI-H3-Modality-Lora-Loader) (optional) | Setting how much of a LoRA reaches the picture, the sound and the words. |
+| [H3 Modality LoRA Loader](https://github.com/Dantemss/ComfyUI-H3-Modality-Lora-Loader) (optional) | Setting how much of a LoRA reaches the picture, the sound and the words, each on its own number. A style LoRA can stay off the voice. |
 
 Without an optional pack, a run that asks for what it does is refused before anything renders, with the pack named.
 
