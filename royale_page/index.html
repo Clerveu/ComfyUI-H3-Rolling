@@ -177,7 +177,7 @@
   .tbar button { padding:1px 8px; font-size:12.5px; }
   .tbar button.on { border-color:var(--accent); color:var(--accent); }
   .tbar select { padding:1px 5px; font-size:12.5px; }
-  .readout { font:12px ui-monospace, Consolas, monospace; color:var(--dim); white-space:nowrap; }
+  .readout { flex:none; font:12px ui-monospace, Consolas, monospace; color:var(--dim); white-space:pre; overflow:hidden; }
   .scrub { position:relative; flex:1; min-width:120px; height:16px; background:var(--shot); border-radius:3px; cursor:pointer; overflow:hidden; user-select:none; }
   .scrub .seg { position:absolute; top:0; bottom:0; }
   .scrub .seg.shot { background:var(--shot); } .scrub .seg.bridge { background:var(--bridge); } .scrub .seg.held { background:var(--held); }
@@ -399,6 +399,7 @@
       <button data-act="ffwd" title="One frame forward (.)">frame &#9654;</button>
       <select class="speed" title="Playback speed"><option value="1">1x</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select>
       <button class="mutebtn" title="Mute / unmute. Only the take picked as A is ever heard here.">Mute</button>
+      <input class="vol" type="range" min="0" max="1" step="0.02" value="0.8" title="Volume" style="width:70px">
       <span class="readout" id="greadout"></span>
       <div class="scrub" id="gscrub" title="Click or drag to move every take."></div>
     </div>
@@ -1256,12 +1257,11 @@ for (const id of ["#gscrub", "#cscrub"]) {
   const q = pieceInfo();
   if (q && man) {
     const f = clock.t / D, fr = Math.min(q.total - 1, Math.floor(f * q.total));
-    const piece = [...q.P].reverse().find((p) => fr >= p.start) || q.P[0];
-    const base = `frame ${String(fr + 1).padStart(3)} / ${q.total} · ${(fr / (man.fps || 24)).toFixed(2)} s · ${piece.name}`;
-    if (view === "grid") {
-      const vis = layout ? layout.list.filter((k) => visible.has(k) && getTake(k).t.status === "done").length : 0;
-      $("#greadout").textContent = !gridLive ? (vis ? `stills · Play sets ${vis > MAXLIVE ? `the first ${MAXLIVE} of ${vis} (player limit)` : `all ${vis}`} on screen moving` : "stills · nothing finished on screen to play") : `${base} · ${live.size} of ${vis} on screen live${vis > MAXLIVE ? ` (limit ${MAXLIVE} players; the rest stay still)` : ""}`;
-    } else $("#creadout").textContent = base;
+    const fps = man.fps || 24, n = String(q.total).length, sw = ((q.total - 1) / fps).toFixed(2).length;
+    const base = `frame ${String(fr + 1).padStart(n)} / ${q.total} · ${(fr / fps).toFixed(2).padStart(sw)} s`;
+    const ro = $(view === "grid" ? "#greadout" : "#creadout"), w = base.length + "ch";
+    if (ro.textContent !== base) ro.textContent = base;
+    if (ro.style.width !== w) ro.style.width = w;
     for (const hd of $$(".scrub .head")) hd.style.left = (f * 100) + "%";
   }
   requestAnimationFrame(loop);
@@ -1275,7 +1275,7 @@ $("#gplay").onclick = togglePlay; $("#cplay").onclick = togglePlay;
 for (const b of $$("[data-act]")) b.onclick = () => ({ fback: () => stepFrames(-1), ffwd: () => stepFrames(1), jback: () => jump(-1), jfwd: () => jump(1) })[b.dataset.act]();
 for (const s of $$(".speed")) s.onchange = (e) => { clock.rate = +e.target.value; $$(".speed").forEach((x) => x.value = e.target.value); for (const v of activeVideos()) v.playbackRate = clock.rate; };
 for (const b of $$(".mutebtn")) b.onclick = () => { muted = !muted; applyAudio(); };
-$(".vol").oninput = (e) => { vol = +e.target.value; if (vol > 0 && muted) muted = false; applyAudio(); };
+for (const el of $$(".vol")) el.oninput = (e) => { vol = +e.target.value; for (const o of $$(".vol")) if (o !== e.target) o.value = vol; if (vol > 0 && muted) muted = false; applyAudio(); };
 
 // ------------------------------------------------------------ compare view
 function enterCompare() {
