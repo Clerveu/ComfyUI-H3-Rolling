@@ -1238,7 +1238,7 @@ for (const id of ["#gscrub", "#cscrub"]) {
   const at = (e) => { const r = sc.getBoundingClientRect(); seekT((e.clientX - r.left) / r.width * dur()); };
   sc.addEventListener("pointerdown", (e) => {
     if (view === "grid" && !gridLive) { gridLive = true; updateLive(); }
-    down = true; sc.setPointerCapture(e.pointerId); setPlaying(false); at(e); });
+    down = true; sc.setPointerCapture(e.pointerId); at(e); });
   sc.addEventListener("pointermove", (e) => { if (down) at(e); });
   sc.addEventListener("pointerup", () => { down = false; });
 }
