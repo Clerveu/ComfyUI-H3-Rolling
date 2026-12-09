@@ -292,7 +292,6 @@
   .cell.stopped .im { background:#22201a; } #top .chip.stopped { color:var(--bad); border-color:#5a2a2a; }
 
   #runprog .grow { flex:1; } #rctl { display:flex; gap:6px; } #rctl button { font-size:12px; padding:1px 8px; } #rctl button.on { border-color:var(--accent); color:var(--accent); }
-  .scrub .lb { pointer-events:auto; cursor:pointer; } .scrub .lb:hover { color:var(--text); }
   #info .joins { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 6px; }
   #info .join { display:grid; grid-template-columns:1fr 1fr; gap:2px; width:100%; }
   #info .join img { width:100%; aspect-ratio:var(--ar, 16/9); object-fit:contain; background:var(--deep); border:1px solid var(--line); border-radius:3px; cursor:pointer; display:block; margin:0; }
@@ -1198,7 +1197,7 @@ function lead() {
   if (view === "compare") { const p = cpanes[st.mode === "flip" && st.A && st.B ? st.show : st.A ? "A" : "B"]; return (p && p.video) || activeVideos()[0] || null; }
   return live.get(one()) || activeVideos()[0] || null;
 }
-function dur() { const l = lead(); return l && l.duration ? l.duration : 5; }
+function dur() { const l = lead(); if (l && l.duration) return l.duration; const q = pieceInfo(); return q && man ? q.total / (man.fps || 24) : 5; }
 function setPlaying(on) {
   clock.playing = on;
   if (on && view === "grid" && !gridLive) { gridLive = true; updateLive(); }
@@ -1228,7 +1227,7 @@ function scrubHTML() {
     const l = p.start / q.total * 100, w = p.frames / q.total * 100;
     h += `<div class="seg ${p.kind}" style="left:${l}%;width:${w}%" title="${esc(p.name)}: ${p.frames} frames"></div>`;
     if (p.kind === "bridge" && hold) { const hw = Math.min(p.frames / 2, hold) / q.total * 100; h += `<div class="seg held" style="left:${l}%;width:${hw}%" title="frames this bridge holds from the shot before"></div><div class="seg held" style="left:${l + w - hw}%;width:${hw}%" title="frames this bridge holds from the shot after"></div>`; }
-    h += `<div class="lb" data-pi="${q.P.indexOf(p)}" style="left:calc(${l}% + 5px)" title="What this piece was sent">${esc(p.name)}</div>`;
+    h += `<div class="lb" data-pi="${q.P.indexOf(p)}" style="left:calc(${l}% + 5px)">${esc(p.name)}</div>`;
   }
   return h + `<div class="head"></div>`;
 }
@@ -1237,8 +1236,7 @@ for (const id of ["#gscrub", "#cscrub"]) {
   const sc = $(id); let down = false;
   const at = (e) => { const r = sc.getBoundingClientRect(); seekT((e.clientX - r.left) / r.width * dur()); };
   sc.addEventListener("pointerdown", (e) => {
-    const lb = e.target.closest(".lb");
-    if (lb && !blind) { openPiece = +lb.dataset.pi; if (!$("#info").classList.contains("on")) toggleInfo(); else renderInfo(); const d = $(`#info details[data-pi="${openPiece}"]`); if (d) d.scrollIntoView({ block: "nearest" }); return; }
+    if (view === "grid" && !gridLive) { gridLive = true; updateLive(); }
     down = true; sc.setPointerCapture(e.pointerId); setPlaying(false); at(e); });
   sc.addEventListener("pointermove", (e) => { if (down) at(e); });
   sc.addEventListener("pointerup", () => { down = false; });
