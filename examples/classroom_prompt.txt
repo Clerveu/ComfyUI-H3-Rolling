@@ -1,7 +1,7 @@
 subject_definitions:
 
 summary:
-[reference generation] {beat}
+[reference generation] A woman gives a lecture at the front of a home lecture hall.
 
 retention_analysis:
 

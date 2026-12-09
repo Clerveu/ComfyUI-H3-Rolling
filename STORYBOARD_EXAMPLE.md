@@ -47,13 +47,13 @@ Pictures 2, 3 and 4 are the same image apart from the chalk. That matters: the r
 
 ## The prompt box
 
-Everything that is true of every piece goes here, once. `{beat}` is where each piece's own text lands.
+Everything that is true of every piece goes here, once. `{beat}` is where each piece's own text lands, and it goes in once: every `{beat}` gets the whole line, so a second one sends H3 every line twice. The summary is a plain sentence of framing.
 
 ```
 subject_definitions:
 
 summary:
-[reference generation] {beat}
+[reference generation] A woman gives a lecture at the front of a home lecture hall.
 
 retention_analysis:
 
@@ -188,7 +188,7 @@ subject_definitions:
 <Subject 2> is the lecture room in <Picture 2>.
 
 summary:
-[reference generation] <Subject 1> puts the eraser back in the chalk tray and claps the chalk dust from her hands.
+[reference generation] A woman gives a lecture at the front of a home lecture hall.
 
 retention_analysis:
 <Subject 1> (throughout [Shot 1]): fully_preserved - her appearance and clothing from <Picture 1>.
