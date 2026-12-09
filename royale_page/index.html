@@ -1227,7 +1227,7 @@ function scrubHTML() {
   for (const p of q.P) {
     const l = p.start / q.total * 100, w = p.frames / q.total * 100;
     h += `<div class="seg ${p.kind}" style="left:${l}%;width:${w}%" title="${esc(p.name)}: ${p.frames} frames"></div>`;
-    if (p.kind === "bridge" && hold) { const hw = Math.min(p.frames / 2, hold) / q.total * 100; h += `<div class="seg held" style="left:${l}%;width:${hw}%" title="frames this bridge holds from the shot before"></div><div class="seg held" style="left:${l + w - hw}%;width:${hw}%" title="frames this bridge holds from the shot after"></div>`; }
+    if (p.kind === "bridge") { const hw = (n) => Math.min(p.frames / 2, n == null ? (p.hold || hold) : n) / q.total * 100, a = hw(p.hin), b = hw(p.hout); if (a) h += `<div class="seg held" style="left:${l}%;width:${a}%" title="frames this bridge holds from the shot before"></div>`; if (b) h += `<div class="seg held" style="left:${l + w - b}%;width:${b}%" title="frames this bridge holds from the shot after"></div>`; }
     h += `<div class="lb" data-pi="${q.P.indexOf(p)}" style="left:calc(${l}% + 5px)">${esc(p.name)}</div>`;
   }
   return h + `<div class="head"></div>`;
@@ -1611,7 +1611,7 @@ function piecesHTML(x) {
       got.push(`rendered as ${s.rendered} frames${s.runup ? ` (${s.runup} of them a run-up that isn't shown)` : ""}`);
     }
     for (const g of p.pins || []) locked.push(`frame ${g.frame + 1}: ${g.picture != null ? `<Picture ${g.picture + 1}>` : g.source ? `${g.source[1]} frames of the source video from its frame ${g.source[0] + 1}` : `the sound ${g.sound}`}`);
-    if (p.kind === "bridge" && p.hold) locked.push(`${p.hold} frames held from the shot before and from the shot after`);
+    if (p.kind === "bridge" && p.hold) { const a = p.hin == null ? p.hold : p.hin, b = p.hout == null ? p.hold : p.hout; locked.push(a && b ? `${p.hold} frames held from the shot before and from the shot after` : a ? `${a} frames held from the shot before; a hard cut to the shot after` : `a hard cut in from the shot before; ${b} frames held from the shot after`); }
     return `<details data-pi="${i}"${openPiece === i ? " open" : ""}><summary>${esc(p.name)} &middot; ${p.frames} frames</summary>
       ${s ? `<pre>${esc(s.words)}</pre>` + (figs.length ? `<div class="ln">handed:</div><div class="pics">${figs.join("")}</div><div class="ln">${esc(got.join("; "))}</div>` : `<div class="ln">handed: ${esc(got.join("; "))}</div>`) : `<div class="ln same">${man.words ? "What this piece was sent wasn't written down for this run." : "words not kept"}</div>`}
       <div class="ln">locked into it: ${locked.length ? esc(locked.join("; ")) : "nothing"}</div></details>`;

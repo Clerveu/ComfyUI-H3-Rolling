@@ -191,7 +191,7 @@ A single render is one shot. A take can also be several pieces joined into one c
 cached and reviewed exactly as in Part 1; this part is what is added.
 
 ## Layout
-- A take goes shot, bridge, shot, bridge, shot. Each shot is rendered by itself from the pictures and its own words.
+- A take goes shot, bridge, shot, bridge, shot; a shot straight after a shot is a hard cut (picture and sound). Each shot is rendered by itself from the pictures and its own words.
   Each bridge is rendered once both of its shots exist: it holds the last frames of the shot before it and frames of
   the shot after it, and draws what happens between. Nothing is rendered from a bridge.
 - Pieces render in this order: shot 1, shot 2, bridge 1, shot 3, bridge 2 …
@@ -204,7 +204,7 @@ cached and reviewed exactly as in Part 1; this part is what is added.
   the prompt if it has no `{beat}`.
 - **Per-piece settings** are bare lowercase words right after the marker: a length (`7s`, `158f`), `image N` /
   `-image N` (start / stop handing over `picture_N`, from this piece on), `take N`, `seed N`, `solo`, `hold 5` /
-  `hold 22` on a bridge, `keystone on` / `keystone off` on a shot after the first, and on a shot, pins
+  `hold 22` and `hold start` / `hold end` (hold one shot only, a hard cut on the other side) on a bridge, `keystone on` / `keystone off` on a shot after the first, and on a shot, pins
   (`pin image 3 first`, `pin source first`, `pin audio frame 48`). Optional `image N: …` descriptions above the first
   piece let the node write each piece's subject and retention lines from the pictures that piece has.
   `STORYBOARD_GUIDE.md` lists every one; `storyboard.py`'s docstring is the grammar itself; `STORYBOARD_EXAMPLE.md` and

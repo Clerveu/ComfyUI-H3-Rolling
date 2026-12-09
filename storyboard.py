@@ -5,7 +5,8 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
 
 1. Just a prompt (the prompt box). Sent as typed, with every loaded picture, to every piece.
 
-2. Pieces, in the storyboard box.  >  starts a shot,  ~  starts a bridge. Everything up to the next marker is
+2. Pieces, in the storyboard box.  >  starts a shot,  ~  starts a bridge. A shot straight after a shot is a
+   hard cut, in picture and sound. A bridge sits between two shots. Everything up to the next marker is
    that piece's text, line breaks or not. If the prompt has {beat} in it the text goes there; if it doesn't,
    the text goes on the end; with no prompt at all the text is the prompt.
 
@@ -32,6 +33,9 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      hold 22         ... 22 frames of each neighbour, starting 17 frames before the shot's end and drawing
                      that ending itself (carries pace across the join)
    Without it a bridge uses the node's bridge_hold setting. It applies to that one bridge only.
+     hold start      this bridge holds the shot before it only, and ends on a hard cut to the next shot
+     hold end        ... the shot after it only: a hard cut in from the shot before
+   Without either a bridge holds both. Goes with hold 5 / hold 22 (hold 22 hold end).
    On a shot after the first only:
      keystone on     this shot gets the keystone (shot 1's first frame locked into its hidden first frame)
      keystone off    this shot doesn't
@@ -76,6 +80,7 @@ SETTINGS = [
     ("seed", re.compile(r"\[?seed\s+(\d+)\]?(?=[\s,]|$)")),
     ("solo", re.compile(r"\[?solo\]?(?=[\s,]|$)")),
     ("hold", re.compile(r"\[?hold\s+(5|22)\]?(?=[\s,]|$)")),
+    ("ends", re.compile(r"\[?hold\s+(start|end)\]?(?=[\s,]|$)")),
     ("keystone", re.compile(r"\[?keystone\s+(on|off)\]?(?=[\s,]|$)")),
 ]
 IMAGE_LINE = re.compile(r"(?i)^\s*images?\s+(\d+(?:\s*,\s*(?:images?\s+)?\d+)*)\s*:\s*(.*)$")
@@ -145,6 +150,8 @@ def parse(text):
                     p["solo"] = True
                 elif key == "hold":
                     p["hold"] = [22, 17] if s.group(1) == "22" else [5, 0]
+                elif key == "ends":
+                    p["ends"] = s.group(1)
                 elif key == "seconds":
                     p["seconds"] = float(s.group(1))
                 elif key == "keystone":
@@ -369,19 +376,26 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
                 raw.append({"kind": "bridge", "add": [], "remove": [], "text": ""})
             raw.append({"kind": "shot", "add": [], "remove": [], "text": ""})
     for i, p in enumerate(raw):
-        want = "shot" if i % 2 == 0 else "bridge"
-        if p["kind"] != want:
-            sym = {"shot": ">", "bridge": "~"}
+        if p["kind"] == "bridge" and (i == 0 or raw[i - 1]["kind"] == "bridge"):
             raise ValueError(
-                f"storyboard, piece {i + 1}: a {p['kind']} ({sym[p['kind']]}) where a {want} ({sym[want]}) belongs. "
-                "Pieces go shot, bridge, shot ... and start and end on a shot. It begins: "
-                f"{p['text'][:50]!r}")
-    if len(raw) % 2 == 0:
+                f"storyboard, piece {i + 1}: a bridge (~) " + ("opens the storyboard" if i == 0 else "straight after a bridge")
+                + f". A bridge sits between two shots (>). It begins: {p['text'][:50]!r}")
+    if raw[-1]["kind"] == "bridge":
         raise ValueError("storyboard: it ends on a bridge (~). A bridge needs a shot (>) after it to arrive at.")
+    # names and seeds: shots count 1, 2, 3 ...; so do bridges. A piece's seed goes by the shots before it, so a
+    # bridge turned into a hard cut (or back) leaves every other piece on the seed it had
+    n_shots = n_bridges = 0
+    for p in raw:
+        if p["kind"] == "shot":
+            n_shots += 1
+            p["where"], p["si"] = f"shot {n_shots}", n_shots - 1
+        else:
+            n_bridges += 1
+            p["where"], p["si"] = f"bridge {n_bridges}", n_shots - 1
     if not (prompt or "").strip() and not (beat or "").strip() and not any(p["text"] for p in raw) and not images:
         raise ValueError("there is nothing to send H3: the prompt box and the storyboard are both empty")
 
-    run_pins = pins_by_shot(pins, (len(raw) + 1) // 2)
+    run_pins = pins_by_shot(pins, n_shots)
 
     have = set(loaded)
     if sb["start"] is not None:
@@ -417,7 +431,7 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
 
     pieces, solo = [], None
     for i, p in enumerate(raw):
-        where = f"shot {i // 2 + 1}" if i % 2 == 0 else f"bridge {(i + 1) // 2}"
+        where = p["where"]
         for n in p["add"]:
             if n in loaded:
                 have.add(n)
@@ -431,7 +445,7 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
         my_pins = []
         if p["kind"] == "shot":
             try:
-                my_pins = list(run_pins.get(i // 2, [])) + read_pins(p.get("pins"))
+                my_pins = list(run_pins.get(p["si"], [])) + read_pins(p.get("pins"))
             except ValueError as e:
                 raise ValueError(f"{where}: {e}")
             for g in my_pins:
@@ -464,7 +478,7 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
         if "seed" in p:
             out["seed"] = p["seed"]
         elif p.get("take", 1) > 1:
-            base = seed + i // 2 if i % 2 == 0 else seed + 50000 + (i - 1) // 2
+            base = seed + p["si"] if p["kind"] == "shot" else seed + 50000 + p["si"]
             out["seed"] = base + (p["take"] - 1) * TAKE_STEP
         if "hold" in p:
             if p["kind"] == "bridge":
@@ -472,6 +486,12 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
             else:
                 notes.append(f"{where}: \"hold\" is a bridge setting (it says how a ~ line grips its two shots); "
                              "on a shot it does nothing")
+        if "ends" in p:
+            if p["kind"] == "bridge":
+                out["ends"] = p["ends"]
+            else:
+                notes.append(f"{where}: \"hold {p['ends']}\" is a bridge setting (which of its two shots a ~ line "
+                             "holds); on a shot it does nothing")
         if "keystone" in p:
             if p["kind"] == "shot" and i > 0:
                 out["keystone"] = p["keystone"]

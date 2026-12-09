@@ -1263,14 +1263,14 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             rolling_timeline.check_lock(a["lk"], S["upscaler"], S["upscale"])
             if S["upscale"]:  # the upscaler's own model file is there; a solo shot is a single shot
                 rolling_timeline.pick_upscaler(S["upscaler"])
-                rolling_timeline.check_tiled(S["upscaler"], 1 if solo_i is not None and solo_i % 2 == 0 else len(pieces), edit)
-            solo_first = None if solo_i is None else solo_i - solo_i % 2  # a solo run without shot 1 drops the keystone
+                rolling_timeline.check_tiled(S["upscaler"], 1 if solo_i is not None and pieces[solo_i]["kind"] == "shot" else len(pieces), edit)
+            solo_first = None if solo_i is None else solo_i - (pieces[solo_i]["kind"] == "bridge")  # a solo run without shot 1 drops the keystone
             if solo_first or edit:
                 for p in pieces:
                     p["key"] = False
             rolling_timeline.keystone_clash(pieces, runup)
             if any(p["key_set"] is not None for p in pieces):  # a storyboard line said keystone on / off for its shot
-                got = [str(i // 2 + 1) for i, p in enumerate(pieces) if p["key"]]
+                got = [str(p["no"]) for p in pieces if p["key"]]
                 a["pin_lines"] = a["pin_lines"] + ["keystone: " + ("shot " + ", ".join(got) if got else "no shot") + " (as the storyboard's lines say)"]
             # a sound tag in a piece's words for a sound that piece won't be handed
             if not image:
@@ -1289,7 +1289,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 {kk: sum(1 for m, _ in bundle if m.kind == kk) for kk in ("image", "video")}, False)[0]
         except ValueError as e:
             raise ValueError(f"arm {a['n']} ({a['label']}): {e}")
-        a["frames_list"] = [p["frames"] + (runup if (i % 2 == 0 and i > 0) else 0) for i, p in enumerate(pieces)]
+        a["frames_list"] = [p["frames"] + (runup if (p["kind"] == "shot" and i > 0) else 0) for i, p in enumerate(pieces)]
         a["est"] = _units(S, a["frames_list"]) * k + PIECE_OVERHEAD * len(pieces)
         takes_total += S["seeds"]
         est_total += a["est"] * S["seeds"]

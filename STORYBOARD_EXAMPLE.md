@@ -146,6 +146,7 @@ start: image 1, image 2
 | `take 2` | A different roll of this piece. | No. |
 | `seed 5001` | This exact seed for this piece. | No. |
 | `hold 5` / `hold 22` | Bridges only: how this bridge grips its two shots. | No. |
+| `hold start` / `hold end` | Bridges only: it holds just the shot before it, or just the shot after it; the other side is a hard cut. | No. |
 | `solo` | Render only this piece. | No. |
 
 The rule behind the last column: pictures are part of the scene, so they stay until something changes them. Everything else is a decision about one piece.
@@ -243,7 +244,7 @@ You would not render all nineteen pieces and hope. The order that wastes the lea
 
 Stops with a message naming the piece:
 
-- Two shots or two bridges in a row, or a storyboard that ends on a bridge.
+- Two bridges in a row, or a storyboard that starts or ends on a bridge. (Two shots in a row are a hard cut.)
 - A piece too short for its holds. With `hold 22` a shot or bridge needs about 3 seconds.
 
 Carries on, with a `note:` line in the plan:

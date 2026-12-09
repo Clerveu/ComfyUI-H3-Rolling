@@ -40,7 +40,8 @@ Everything on this page was made with `Minimax-h3_Singularity_ref2va_Pruned_v1.3
 
 ## How it works
 
-The video is a list of pieces that alternate: shot, bridge, shot, bridge, shot.
+The video is a list of pieces: shots, with a bridge between two of them wherever one should flow into the next.
+A shot straight after a shot (`>` then `>`) is a hard cut, in picture and sound.
 
 - A **shot** is an ordinary H3 render from your pictures and its own words. It knows nothing about the pieces around it.
 - A **bridge** is rendered afterwards, between two finished shots. Its first frames are the real last frames of the shot before it and its last frames are real frames of the shot after it, locked in place. H3 fills in everything between. So it leaves one shot and arrives in the next without a cut.
@@ -103,6 +104,8 @@ take 2                    another roll of this piece only (a shot or a bridge)
 seed 5001                 this exact seed for this piece
 solo                      render only this piece (a bridge brings its two shots)
 hold 5 / hold 22          on a bridge: how much of its two shots it holds
+hold start                on a bridge: it holds the shot before only, and ends on a hard cut to the next shot
+hold end                  on a bridge: a hard cut in from the shot before; it holds the shot after only
 image 2                   start handing picture_2 over, from this piece on
 -image 1                  stop handing picture_1 over, from this piece on
 keystone on / off         on a shot: open the way shot 1 opened, or not
