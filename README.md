@@ -103,6 +103,16 @@ The boxes show up under **MiniMax H3/rolling**. The starter workflow is `workflo
 
 Without an optional pack, a run that asks for what it does is refused before anything renders, with the pack named.
 
+### What it keeps on disk
+
+The first time you press Run with the Royale box in a workflow, a note says this before anything is queued. In short:
+
+- **A cache of rendered pieces**, so the same piece is never rendered twice: up to 8 GB, plus up to 4 GB of masks, the oldest going first, and places for 30 days. It lives in `h3_royale_cache` in Comfy's user folder unless you point it somewhere else.
+- **A folder for each run** in `output/h3_royale`: the takes, small copies for the results page, and what is needed to reopen the run. A run writes nothing outside its folder and the cache, and deleting it on the results page removes everything it made.
+- **Your prompts and storyboards**, saved with each run so the page can show them. Turn `keep words` off and none of them is written anywhere.
+
+All of it is changed under **settings** at the bottom of the results page: each size (0 turns that cache off), where the cache lives, and whether words are kept. More in [Caches and privacy](docs/royale.md#caches-and-privacy).
+
 ## Reference
 
 - [The Royale box](docs/royale.md)
