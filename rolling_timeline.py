@@ -24,7 +24,7 @@ import numpy as np
 import torch
 
 from . import rolling_refmods, royale_config
-from .rolling_core import FPS, FrameSink, _mark, _stream_path, _T, align, video_latent_t
+from .rolling_core import FPS, FrameSink, _mark, _stream_path, _T, align, read_volume, video_latent_t
 from .storyboard import nearest_length
 
 PIN = 5       # frames a bridge shares with the shot on each side (one 1-frame latent + one 4-frame latent)
@@ -2433,7 +2433,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     settle(F)
     final_audio = {"waveform": st["audio"], "sample_rate": st["sr"]} if sound else None
-    frames_out = st["sink"].finish(final_audio, rolling_core.read_volume(volume))
+    frames_out = st["sink"].finish(final_audio, read_volume(volume))
     if st["sink"].path:
         plan += f"\n  full video: {st['sink'].path}"
     if use_cache:
