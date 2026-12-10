@@ -333,6 +333,7 @@
      "audio": "auto",
      "audio_2": "auto",
      "sound": true,
+     "volume": "off",
      "source": "",
      "lock": "",
      "shots": 1,
