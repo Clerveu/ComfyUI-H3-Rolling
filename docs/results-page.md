@@ -199,7 +199,7 @@ info (I)                             settings and prompt, beside the picture
 ```
 
 - Both sides run on one playhead: play, one frame back and forward (`,` `.`), speed, volume and a scrub bar.
-- **Joins.** For a take made of several pieces, `[` and `]` jump to where the pieces join, and the scrub bar shows each piece and the frames a bridge holds from the shot on each side.
+- **Joins.** For a take made of several pieces, `[` and `]` jump to where the pieces join, and the scrub bar shows each piece and the frames a bridge holds from the shots it holds (one side only for a `hold start` or `hold end` bridge).
 - In side by side, click a picture to hear that side.
 - Number keys score the side that moves and `+` / `-` set its first thumb (see "Rate the takes" above).
 

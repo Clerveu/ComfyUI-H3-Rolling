@@ -195,7 +195,8 @@ cached and reviewed exactly as in Part 1; this part is what is added.
   Each bridge is rendered once both of its shots exist: it holds the last frames of the shot before it and frames of
   the shot after it, and draws what happens between. Nothing is rendered from a bridge.
 - Pieces render in this order: shot 1, shot 2, bridge 1, shot 3, bridge 2 …
-- Pieces must alternate and start and end on a shot. Anything else is refused with the piece named.
+- A bridge sits between two shots, and the list starts and ends on a shot; anything else is refused with the piece named.
+  Two shots in a row are a hard cut, and the plan's row for the second says so.
 
 ## Asking for it
 - **No storyboard.** `"shots": N` in `settings` sends the prompt to N shots with a bridge between each pair.

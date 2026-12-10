@@ -13,7 +13,7 @@ A woman at the front of a lecture room. She says a line, writes two lines on the
 ## How to think about it before typing anything
 
 1. **Write the beats first, in order.** One action or one small group of actions per beat. Don't think about shots and bridges yet.
-2. **Alternate them: shot, bridge, shot.** Every piece is a real clip with its own action, so nothing is "just a transition". But the two kinds behave differently:
+2. **Alternate them: shot, bridge, shot.** That gives one video with no cuts. For a hard cut, put two shots in a row, or let a bridge hold one side only (`hold start`, `hold end`). Every piece is a real clip with its own action, so nothing is "just a transition". But the two kinds behave differently:
    - A **shot** is rendered from the pictures and its words, knowing nothing about its neighbours.
    - A **bridge** is rendered afterwards, locked at its start to the shot before it and at its end to the shot after it.
 3. **Put anything that changes the scene in a bridge.** A bridge knows where it has to end up. If the board has to go from blank to written, the bridge is the piece that can get there. The small actions around it (turning, picking up the chalk, putting it down) go in the shots on either side.
@@ -133,7 +133,7 @@ start: image 1, image 2
 - `image 2, 3, 4: ...` gives three pictures the same description. They are three states of one room, so they are all `<Subject 2>`.
 - `start: image 1, image 2` is what the first piece is handed. Left off, every loaded picture is handed over.
 
-**Each piece starts with a marker.** `>` is a shot, `~` is a bridge. They must alternate and the storyboard must begin and end on a shot; the node stops with a message if two of the same kind are in a row, which is how a missing line gets caught.
+**Each piece starts with a marker.** `>` is a shot, `~` is a bridge. A bridge goes between two shots and the storyboard must begin and end on a shot; the node stops with a message if two bridges are in a row. Two shots in a row are a hard cut, so a bridge line left out by mistake shows as "a hard cut" in the plan.
 
 **Settings come right after the marker, as bare lowercase words, before the text:**
 

@@ -13,7 +13,7 @@ This pack exists to avoid that. You write the video down as a list of moments, p
 What you can do with it:
 
 - **Make a video of any length without degradation**, from pictures and words: one repeating action held for minutes, or a scene with twenty different moments.
-- **Write a scene as a storyboard**, one line per moment, each with its own length, and get it back with no cuts.
+- **Write a scene as a storyboard**, one line per moment, each with its own length, and get it back with no cuts, or with hard cuts where you ask for them.
 - **Change one moment and re-run.** Only that piece and the two joins touching it render again. Everything else comes back from the cache.
 - **Change what is in the scene partway through**: a prop appears, an outfit changes, writing arrives on a board. Pictures are switched on and off per line.
 - **Keep one place across every shot**, with a picture of the place, without one, or with one H3 draws for you.
@@ -48,6 +48,7 @@ A shot straight after a shot (`>` then `>`) is a hard cut, in picture and sound.
 - **A bridge is only rendered once both of its shots exist, and nothing is ever rendered from a bridge.** That is what stops degradation: no render is ever copied forward a second time, so nothing builds up. The order is shot 1, shot 2, bridge 1, shot 3, bridge 2 and so on, so the finished video fills in from the front.
 - Both kinds are real stretches of video with their own action. In the chalkboard clip the writing happens in the bridges.
 - **How a bridge holds a shot's frames.** With `bridge method` on `mask`, the shot's own latent frames, and the matching stretch of its sound, are written straight into the bridge's starting latent and masked off, so the sampler leaves them alone. They decode as very nearly the same frames (within a couple of brightness levels in my test), which is why the joins can be plain cuts. On `keyframe` they are handed to H3 as guides instead, and each join is a 5-frame crossfade.
+- **Hard cuts.** Two shots in a row share nothing: the second starts on the frame after the first ends, and the sound cuts with the picture. A bridge can also hold one of its shots only (`hold start`, `hold end` on its line): the other side is a hard cut, with no shared frames, no crossfade and no colour easing at that end, and that shot plays to its last frame.
 - **Lengths come in H3's steps**: 17 frames at a time plus 5, at 24 frames a second. So a piece is 22, 39, 56 frames and so on, and 22 is the shortest. A length you type is moved onto one of those, and the plan says so when it does.
 
 Two things H3 does at a join, and what the pack does about each:
@@ -80,7 +81,7 @@ Storyboard:
 > She pours the hot water into the mug and stirs it.
 ```
 
-`>` starts a shot and `~` starts a bridge. They alternate, and the list starts and ends on a shot; anything else is refused with the piece named. What comes back is one video of about 15 seconds with no cut in it.
+`>` starts a shot and `~` starts a bridge. A bridge goes between two shots and the list starts and ends on a shot; anything else is refused with the piece named. What comes back is one video of about 15 seconds with no cut in it. A shot straight after a shot is a hard cut.
 
 What each kind is given:
 
@@ -120,7 +121,7 @@ The full list, with the lines for describing your pictures once so the box write
 
 ### Change one piece without rendering the rest
 
-Every piece is kept in a cache. A shot depends on its own words, length, pictures and seed, and on the model and settings it was rendered with; a bridge on those plus its two shots. Change one shot and run again: that shot and its two bridges render, the rest comes back at once. The box's report says, for each take, how many pieces were rendered and how many came from the cache; the results page shows the same on the take.
+Every piece is kept in a cache. A shot depends on its own words, length, pictures and seed, and on the model and settings it was rendered with; a bridge on those plus the shots it holds (both, unless its line says `hold start` or `hold end`). Change one shot and run again: that shot and the bridges that hold it render, the rest comes back at once. The box's report says, for each take, how many pieces were rendered and how many came from the cache; the results page shows the same on the take.
 
 The same cache serves every arm: a piece two arms share renders once.
 

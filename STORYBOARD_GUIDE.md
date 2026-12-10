@@ -4,6 +4,7 @@ A single render needs none of this. Use it when you want one continuous video th
 
 ## What you can do with it
 - Write a scene as a list of moments, one line each, and get them back as one video with no cuts.
+- Cut hard from one moment to the next where you want a cut, and flow everywhere else.
 - Give each moment its own length, its own pictures and its own seed.
 - Re-roll one moment without rendering the rest again.
 - Change what is in the scene partway through, such as a prop, an outfit or the room.
@@ -32,7 +33,7 @@ The storyboard:
 > She pours the hot water into the mug and stirs it.
 ```
 
-Each line starts with a marker: `>` is a **shot** and `~` is a **bridge**. They alternate, starting and ending on a shot.
+Each line starts with a marker: `>` is a **shot** and `~` is a **bridge**. A bridge goes between two shots, and the list starts and ends on a shot. A shot straight after a shot is a hard cut.
 
 What H3 is sent for the first piece:
 ```
@@ -46,6 +47,7 @@ What comes back is one video of about 15 seconds: she fills the kettle, gets the
 - A **shot** is rendered by itself, from the pictures and its own words. It knows nothing about the pieces around it.
 - A **bridge** is rendered afterwards, between two finished shots. It starts on the last frames of the shot before it and has to arrive at the first frames of the shot after it, so it joins them without a cut.
 - Both are real stretches of video with their own action. A bridge is not a quick transition.
+- Two shots in a row, with no bridge between them, are a **hard cut**: the picture and the sound change on one frame.
 - Nothing is ever made from a bridge, so a long video doesn't wear down as it goes.
 
 What that means when you write:
@@ -69,8 +71,22 @@ Settings go right after the marker, in lowercase, before the words.
 - `seed 5001` this exact seed for this piece
 - `solo` render only this piece, to try it by itself. A bridge brings its two shots
 - `hold 5` / `hold 22` on a bridge: how much of its two shots it holds on to. 22 when a movement has to keep its pace across the join
-- `hold start` / `hold end` on a bridge: it holds only the shot before it (and ends on a hard cut to the next shot), or only the shot after it (a hard cut in). Goes with `hold 22`
-- `>` straight after `>`: a hard cut between two shots, in picture and sound, with no bridge
+
+## Hard cuts
+A bridge flows one shot into the next. Where you want a cut instead, leave the bridge out, or let it hold one side only.
+
+```
+> She fills the kettle at the tap and sets it on the stove.
+> A close view of the kettle on the stove as it starts to steam.
+~ hold end She takes a mug down from the shelf and spoons coffee into it.
+> She pours the hot water into the mug and stirs it.
+```
+- `>` straight after `>` a hard cut between the two shots, in picture and sound
+- `hold start` on a bridge: it flows out of the shot before it and ends on a hard cut to the next shot
+- `hold end` on a bridge: a hard cut in from the shot before it, then it flows into the next shot
+- `hold 22 hold end` either one goes with `hold 5` / `hold 22`
+- A side that is cut shares no frames: the pieces follow each other, and changing the shot on that side doesn't render the bridge again.
+- A bridge that is cut into (`hold end`) starts fresh, as a shot does: say where the person is and what they are doing.
 
 ## Changing pictures along the way
 Pictures stay in play from piece to piece until you say otherwise.
@@ -118,7 +134,7 @@ Each shot is drawn fresh, so a room that is only described in words can come out
 - `keystone on` / `keystone off` on a storyboard line: for that shot only
 
 ## When a piece comes out wrong
-- Put `take 2` on its line and queue again. Only that piece and the bridges touching it render.
+- Put `take 2` on its line and queue again. Only that piece and the bridges that hold it render.
 - To look at it alone first, add `solo`.
 - If a bridge jumps into the next shot, check that its words end where that shot's words begin.
 - A full scene with every setting in use and the reason for each: `STORYBOARD_EXAMPLE.md` in the pack.
