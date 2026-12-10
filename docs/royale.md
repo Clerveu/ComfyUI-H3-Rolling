@@ -155,6 +155,7 @@ pin hold sound = 0.9 | 1
 audio = generate | copy | reference | source
 audio 2 = off | copy | reference | source
 sound = on | off
+volume = off | level | match
 source = off | pins | continue 22 | edit
 lock = off | on | strength 0.6
 refmod 1 look = 0.6 | 1.0
@@ -178,7 +179,7 @@ Reference pictures    picture size, refmod_pictures
 For review            frame_labels
 What to compare       Arms, seeds_per_arm, mode
 Pins: lock a frame    pin rows, how hard a pin holds (picture / sound)
-Audio                 audio (ref_audio), audio 2 (ref_audio_2), the file gets sound
+Audio                 audio (ref_audio), audio 2 (ref_audio_2), the file gets sound, volume
 Source video          source video, structure lock
 Long scenes           shots, bridge_seconds, bridge_hold, keystone, same_seed, lead-in, bridge colour easing, bridge method
 The place             place, place_prompt, place_seed, more places

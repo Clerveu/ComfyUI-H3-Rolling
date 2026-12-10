@@ -308,6 +308,7 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   lora 2 sound = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); loras sound = 0 is every row
   audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
   sound = on | off                              whether the file gets sound (changes nothing that is rendered)
+  volume = off | level | match                  the saved file's volume: level rides it to one level like a livestream, match is one gain for the file
   lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. An arm that sets one off 1 puts that LoRA on through the H3 Modality LoRA Loader's node
   lora 2 blocks = 0-24 | 25-49 | all            which of H3's 50 blocks that LoRA goes onto
   eta = 0 | 0.5; s noise = 0.8                  the sampler's own two numbers (er_sde: 1 and 1)
@@ -321,7 +322,7 @@ Settings: model, lora N (on / off / a strength; 0 is off), lora N strength, lora
 mp (megapixels), aspect (9:16), size (an exact 1024x576), shot seconds, bridge seconds, hold (5 / 22), upscale (on / off), upscale mp, upscale steps,
 upscale denoise, upscaler, pictures (match / max), keystone, same seed, lead in (on / off), bridge colour (on / off),
 bridge method (mask / keyframe), attention, sparse attention, shift, audio shift, eta, s noise,
-pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, audio 2, sound, encoder (the text encoder file),
+pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, audio 2, sound, volume, encoder (the text encoder file),
 refmod pictures (every 4th / all), refmod N (on / off / a weight), refmod N look, refmod N voice,
 seeds, and any slot letter.
 

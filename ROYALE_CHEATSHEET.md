@@ -105,6 +105,9 @@ Needs the Minimax H3 Latent Upscaler pack.
   - `source` a video's own soundtrack: it goes with the source video if one is wired, otherwise with the reference video
 - `audio 2 = off | copy | reference | source` the same for ref_audio_2. One copy and one source at most between the two
 - `sound = on | off` whether the file gets sound. Off renders nothing new
+- `volume = off | level | match` the saved file's volume. Renders nothing new
+  - `level` rides the volume so every shot sits at one level, like a livestream, then sets the file to online loudness (-14). Applause comes up to the voice's level
+  - `match` one gain for the whole file to -14. Loud and quiet parts keep their distance
 - Audio tags count in this order: the video's own sound, then reference and copied sounds (ref_audio before ref_audio_2), then RefMod voices. The plan says which is which.
 
 ## A source video: carry on from it, or edit it

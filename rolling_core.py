@@ -559,7 +559,7 @@ class FrameSink:
         self.frames = self.frames[n:]
         self.p0 = upto
 
-    def finish(self, audio):
+    def finish(self, audio, volume="off"):
         if self.path is None:
             return self.buf
         import subprocess
@@ -576,8 +576,10 @@ class FrameSink:
                 w.setsampwidth(2)
                 w.setframerate(int(audio["sample_rate"]))
                 w.writeframes((wf.t() * 32767).round().to(torch.int16).numpy().tobytes())
-            r = subprocess.run([self.exe, "-v", "error", "-y", "-i", self.tmp, "-i", wav, "-c:v", "copy",
-                                "-c:a", "aac", "-b:a", "192k", "-shortest", self.path])
+            af = volume_filter(self.exe, wav, volume)
+            r = subprocess.run([self.exe, "-v", "error", "-y", "-i", self.tmp, "-i", wav, "-c:v", "copy"]
+                               + (["-af", af] if af else [])
+                               + ["-c:a", "aac", "-b:a", "192k", "-shortest", self.path])
             if r.returncode == 0:
                 import os
                 os.remove(self.tmp)
@@ -589,6 +591,46 @@ class FrameSink:
             os.replace(self.tmp, self.path)
         print(f"[H3 Rolling] full-resolution video written to {self.path}")
         return torch.cat(self.proxy).float() / 255
+
+
+# ---------------------------------------------------------------- the file's volume
+#   off     the sound as it was made.
+#   level   the volume is ridden, about a second at a time, toward one level (a quiet shot comes up, a loud one
+#           comes down), then the whole file is set to VOLUME_LOUD with its peaks under VOLUME_PEAK.
+#   match   one gain for the whole file to VOLUME_LOUD, peaks under VOLUME_PEAK; loud and quiet parts keep their distance.
+# Only the saved file: no piece and no cache name changes. A file that is all but silent is left as it is.
+VOLUMES = ("off", "level", "match")
+VOLUME_LOUD, VOLUME_PEAK, VOLUME_FLOOR = -14.0, -1.0, -50.0  # LUFS, dB, LUFS (quieter than the floor: left alone)
+VOLUME_RIDE = "dynaudnorm=f=250:g=5:m=8:r=0.08:t=0.003"  # 250 ms frames smoothed over 5, at most 18 dB up, near-silence not lifted
+
+
+def read_volume(value):
+    v = str("off" if value in (None, "", False) else value).strip().lower()
+    if v not in VOLUMES:
+        raise ValueError(f"volume = {value}: it is one of {', '.join(VOLUMES)}")
+    return v
+
+
+def volume_filter(exe, wav, how):
+    """The ffmpeg audio filter that gives this sound file the asked volume, or None to leave it as it is."""
+    import json
+    import subprocess
+    if how not in ("level", "match"):
+        return None
+    ride = VOLUME_RIDE + "," if how == "level" else ""
+    r = subprocess.run([exe, "-hide_banner", "-nostats", "-i", wav, "-af", ride + "loudnorm=print_format=json",
+                        "-f", "null", "-"], capture_output=True, text=True, errors="replace")
+    try:
+        loud = float(json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])["input_i"])
+    except (ValueError, KeyError):
+        print("[H3 Rolling] volume: the sound couldn't be measured; it is saved as it is")
+        return None
+    if not loud > VOLUME_FLOOR:  # -inf too
+        print(f"[H3 Rolling] volume: the sound is all but silent ({loud:g} LUFS); it is saved as it is")
+        return None
+    print(f"[H3 Rolling] volume {how}: {loud:.1f} LUFS -> {VOLUME_LOUD:g} ({VOLUME_LOUD - loud:+.1f} dB)")
+    return (f"{ride}volume={VOLUME_LOUD - loud:.2f}dB,"
+            f"alimiter=limit={10 ** (VOLUME_PEAK / 20):.4f}:level=disabled:attack=5:release=50")
 
 
 def _stream_path(lab, F, H, W):

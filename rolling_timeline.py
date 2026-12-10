@@ -1372,7 +1372,7 @@ def sound_slice(sound, f0, n, loop_frames=None):
 
 def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frames, bridge_frames, width, height,
                  steps, sampler_name, scheduler, seed, ref_image_size, pin_mode="mask", audio="generate",
-                 audio_2=None, ref_audio_2=None, sound=None,
+                 audio_2=None, ref_audio_2=None, sound=None, volume=None,
                  upscale_pass=False, upscale_megapixels=1.5, upscale_steps=2, upscale_denoise=0.4,
                  frame_labels=False, pictures=(), ref_video=None, ref_audio=None, sampler=None, sigmas=None,
                  solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
@@ -2433,7 +2433,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
 
     settle(F)
     final_audio = {"waveform": st["audio"], "sample_rate": st["sr"]} if sound else None
-    frames_out = st["sink"].finish(final_audio)
+    frames_out = st["sink"].finish(final_audio, rolling_core.read_volume(volume))
     if st["sink"].path:
         plan += f"\n  full video: {st['sink'].path}"
     if use_cache:

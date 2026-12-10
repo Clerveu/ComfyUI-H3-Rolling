@@ -131,6 +131,11 @@ FIELDS = [
        opts=[AUTO, "off", "reference", "copy", "source"], timeline=True),
     _f("sound", "bool", "the file gets sound", True, "audio",
        "Off changes nothing that is rendered: the same pieces, from the cache if they are there, saved without sound.", timeline=True),
+    _f("volume", "combo", "volume", "off", "audio",
+       "The saved file's volume. off: as it was made. level: the volume is ridden so every shot sits at one level, "
+       "the way a livestream sounds (applause comes up to the voice's level), then set to online loudness (-14). "
+       "match: one gain for the whole file to -14; loud and quiet parts keep their distance. Changes nothing that "
+       "is rendered.", opts=["off", "level", "match"]),
     _f("source", "source", "source video", "", "source",
        "What the source video is for. pins: used only where a pin names it. continue: the take carries on from it, "
        "its last frames pinned from the first frame (5, 22, 39 ... work). edit: video to video; each piece starts "
@@ -293,7 +298,7 @@ def base_of(st):
         "ref_image_size": st["ref_image_size"], "seeds": st["seeds_per_arm"], "keystone": st["keystone"],
         "attention": st["attention"], "shift": st["shift"], "audio_shift": st["audio_shift"],
         "refmod_pictures": st["refmod_pictures"], "same_seed": st["same_seed"], "pins": st["pins"],
-        "audio": said(st["audio"]), "audio_2": said(st["audio_2"]), "sound": st["sound"],
+        "audio": said(st["audio"]), "audio_2": said(st["audio_2"]), "sound": st["sound"], "volume": st["volume"],
         "source": said(st["source"]), "lock": said(st["lock"]), "model_kind": said(st["model_kind"]),
         "eta": said(st["eta"]), "s_noise": said(st["s_noise"]), "pin_hold": said(st["pin_hold"]),
         "pin_hold_sound": said(st["pin_hold_sound"]), "sparse": said(st["sparse_attention"]),
@@ -319,7 +324,7 @@ def settings_of(S, take_seed=None):
         "attention": S.get("attention", "default"), "shift": float(S.get("shift", 12.0)),
         "audio_shift": float(S.get("audio_shift", 3.0)), "refmod_pictures": S.get("refmod_pictures", "every 4th"),
         "pins": S.get("pins") or [], "audio": S.get("audio") or AUTO, "audio_2": S.get("audio_2") or AUTO,
-        "sound": bool(S.get("sound", True)), "source": S.get("source") or "", "lock": S.get("lock") or "",
+        "sound": bool(S.get("sound", True)), "volume": S.get("volume") or "off", "source": S.get("source") or "", "lock": S.get("lock") or "",
         "model_kind": S.get("model_kind") or "reference", "sparse_attention": S.get("sparse") or "",
         "lead_in": bool(S.get("lead_in", True)), "bridge_color": bool(S.get("bridge_color", True)),
         "bridge_method": S.get("bridge_method") or "mask",

@@ -195,7 +195,7 @@
         `${s.width}x${s.height}, ${s.exact ? "exact size" : `${s.mp} MP, ${s.aspect}`}`,
         `shots ${s.shot_seconds}s, bridges ${s.bridge_seconds}s, hold ${s.hold}`,
         `upscale: ${s.upscale ? `${s.upscale_mp} MP, ${s.upscale_steps} steps, denoise ${s.upscale_denoise}, ${s.upscaler}${s.upscale_model ? ", " + s.upscale_model : ""}` : "off"}`,
-        `audio: ${s.audio}${s.audio_2 && s.audio_2 !== "off" ? `, second ${s.audio_2}` : ""}, sound ${s.sound === false ? "off" : "on"}`,
+        `audio: ${s.audio}${s.audio_2 && s.audio_2 !== "off" ? `, second ${s.audio_2}` : ""}, sound ${s.sound === false ? "off" : "on"}${s.volume && s.volume !== "off" ? `, volume ${s.volume}` : ""}`,
         `attention ${s.attention}${s.sparse ? `, sparse ${s.sparse}` : ""}, reference pictures ${s.ref_image_size}, RefMod pictures ${s.refmod_pictures}`,
         `keystone ${s.keystone ? "on" : "off"}, same seed ${s.same_seed ? "on" : "off"}${s.source ? `, source ${s.source}` : ""}${s.lock ? `, lock ${s.lock}` : ""}${(s.pins || []).length ? `, ${s.pins.length} pinned` : ""}`];
     },

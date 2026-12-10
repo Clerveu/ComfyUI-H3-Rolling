@@ -48,6 +48,8 @@ What a line can change
                                            seed + N - 1 and bridge N seed + 50000 + N - 1)
   attention = kitchen | default           (kitchen = Comfy's INT8 attention, as Seed Hunter runs; default = the model as loaded)
   shift = 6 | 12          audio shift = 3 | 6     (where the steps are spent; 12 and 3 are H3's own and leave the model untouched)
+  volume = off | level | match            (the saved file's volume. level: ridden to one level all the way through, like
+                                           a livestream; match: one gain for the whole file. Nothing is rendered again)
   refmod 1 look = 0.6     refmod 1 voice = 0      refmod 1 = off | on | 0.8
                                           (a RefMod from the stack wired into mods, by its place in the stack or by
                                            name: refmod mira look = 0.6. Up to 1 is strength, above 1 adds copies,
@@ -333,6 +335,8 @@ def apply_change(S, key, value, unets, loras, slots):
         S["audio_2"] = rolling_timeline.read_audio_2(value)
     elif key == "sound":
         S["sound"] = rolling_timeline.read_onoff(value)
+    elif key == "volume":
+        S["volume"] = rolling_core.read_volume(value)
     elif key == "model kind":
         S["model_kind"] = rolling_timeline.read_kind(value)
     elif key == "eta":
@@ -917,6 +921,8 @@ def diff_lines(S, base):
         out.append(f"audio 2 {S.get('audio_2', 'off')}")
     if S.get("sound", True) != base.get("sound", True):
         out.append("sound on" if S.get("sound", True) else "sound off")
+    if S.get("volume", "off") != base.get("volume", "off"):
+        out.append(f"volume {S.get('volume', 'off')}")
     if (S.get("source") or "") != (base.get("source") or ""):
         out.append(f"source {S.get('source') or 'as wired'}")
     if (S.get("lock") or "") != (base.get("lock") or ""):
@@ -1098,6 +1104,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     # what each wired sound is for, and whether the file gets sound: rolling_timeline, "sound"
     base["audio"], base["sound"] = rolling_timeline.read_sound_setting(base.get("audio"), base.get("sound"))
     base["audio_2"] = rolling_timeline.read_audio_2(base.get("audio_2"), ref_audio_2 is not None)
+    base["volume"] = rolling_core.read_volume(base.get("volume"))
     sounds = [ref_audio, ref_audio_2]
     wired = [x is not None for x in sounds]
 
@@ -1684,7 +1691,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                     S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode=S["bridge_method"],
                     runup=17 if S["lead_in"] else 0, bridge_color=S["bridge_color"],
                     audio=S["audio"], audio_2=S["audio_2"], ref_audio_2=ref_audio_2, sound=S["sound"],
-                    upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
+                    volume=S["volume"], upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
                     upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
                     frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
                     solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
