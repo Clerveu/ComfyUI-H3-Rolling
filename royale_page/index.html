@@ -684,7 +684,7 @@ function renderProgress() {
   }
   const all = man.arms.flatMap((a) => a.takes), n = all.length;
   const d = all.filter((t) => t.status === "done").length, r = all.filter((t) => t.status === "rendering").length, f = all.filter((t) => t.status === "failed").length;
-  const tl = !halted && RY.left(man), left = tl ? tl.run : null, spent = Math.max(0, Date.now() / 1000 - man.started);
+  const tl = !halted && RY.left(man), left = tl ? tl.run : null, spent = Math.max(0, RY.now() - man.started);
   const word = man.paused ? "Paused" : "Stopped";
   if (!n) { $("#runprog .track").innerHTML = ""; $("#cprog").innerHTML = ""; $("#runprog span").textContent = halted ? `${word} with ${pl(man.places.length, "place")} drawn` : man.places.length ? `${pl(man.places.length, "place")} drawn so far` : "drawing the places"; return; }
   const bars = `<i style="width:${d / n * 100}%"></i><i class="r" style="width:${r / n * 100}%"></i><i class="f" style="width:${f / n * 100}%"></i>`;
@@ -922,7 +922,7 @@ function patchCell(el) {
   if (t.status === "done") { if (!media.firstChild) media.innerHTML = `<img src="${esc(t.still)}" alt="" loading="lazy">`; }
   else { if (live.has(key)) dropLive(key); media.innerHTML = ""; }
   const tl = t.status === "rendering" && man.status === "running" && RY.left(man), tleft = tl && tl.takes[key];
-  const sh = t.status === "rendering" ? `rendering${tleft != null ? ` - about ${RY.fmt(tleft)} left` : ""}${stripHTML(t.progress.pieces)}`
+  const sh = t.status === "rendering" ? `rendering${tleft != null ? ` - about ${RY.fmt(tleft)} left` : ""}${stripHTML(RY.pieces(t) || [])}`
     : t.status === "waiting" && t.expect ? `waiting${fromCache(t.expect.pieces)}${stripHTML(t.expect.pieces)}`
     : t.status === "failed" ? `failed<div class="err">${esc(t.error)}</div>` : t.status === "done" ? "" : esc(t.status);
   const stt = el.querySelector(".stt"); if (stt._h !== sh) { stt.innerHTML = sh; stt._h = sh; }
@@ -1396,7 +1396,7 @@ function buildCPane(s, x) {
   if (t.status === "done") inner = `<video src="${esc(t.video)}" poster="${esc(t.still)}" preload="auto" loop playsinline></video>`;
   else if (t.status === "failed") inner = `<div class="state err"><div class="big">This take failed</div><div>${esc(t.error)}</div></div>`;
   else if (t.status === "stopped") inner = `<div class="state"><div class="big">Stopped</div><div class="sm">The run was stopped before this take finished.</div></div>`;
-  else if (t.status === "rendering") inner = `<div class="state"><div class="big">Rendering</div>${stripHTML(t.progress.pieces)}<div class="sm">${t.progress.pieces.map((q) => `${esc(q.name)} ${PWORDS[pstate(q)]}`).join(" &middot; ")}</div><div class="sm">It takes its place here by itself when it finishes.</div></div>`;
+  else if (t.status === "rendering") inner = `<div class="state"><div class="big">Rendering</div>${stripHTML(RY.pieces(t) || [])}<div class="sm">${(RY.pieces(t) || []).map((q) => `${esc(q.name)} ${PWORDS[pstate(q)]}`).join(" &middot; ")}</div><div class="sm">It takes its place here by itself when it finishes.</div></div>`;
   else inner = `<div class="state"><div class="big">Waiting</div>${t.expect ? stripHTML(t.expect.pieces) + `<div class="sm">${t.expect.pieces.map((q) => `${esc(q.name)} ${PWORDS[pstate(q)]}`).join(" &middot; ")}</div>` : ""}<div class="sm">Not started yet. Takes render seed by seed across the arms.</div></div>`;
   p.el.innerHTML = `<div class="cwrap"><div class="ccap"></div><div class="frame">${inner}</div></div>`;
   p.wrap = p.el.querySelector(".cwrap"); p.frame = p.el.querySelector(".frame"); p.video = p.el.querySelector("video");

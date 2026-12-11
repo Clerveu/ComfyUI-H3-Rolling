@@ -70,10 +70,12 @@
   function tell(newRun) { const r = RY.runs(); runFns.forEach((f) => f(r, newRun)); }
 
   // ---- the open run: its manifest and its ratings, asked for again while it renders (and now and then after)
+  let skew = 0;   // Comfy's clock less this one's, from its replies: a run's times are Comfy's
   async function pollRun() {
     const id = openId, seq = openSeq; if (!id) return;
     try {
       const r = await fetch(`${API}/run/${id}/royale.json`, { headers: openTag ? { "If-None-Match": openTag } : {} });
+      const said = Date.parse(r.headers.get("Date") || ""); if (said) skew = said / 1000 + 0.5 - Date.now() / 1000;
       if (seq !== openSeq) return;
       if (r.status === 200) { openTag = r.headers.get("ETag"); openMan = shape(await r.json()); if (seq === openSeq) manFns.forEach((f) => f(openMan)); }
       if (!sending[id]) { const v = await getJSON(`${API}/run/${id}/ratings.json`); if (seq === openSeq && !sending[id] && JSON.stringify(v) !== JSON.stringify(rates[id])) { rates[id] = v; manFns.forEach((f) => f(openMan, true)); } }
@@ -115,6 +117,9 @@
       return openMan;
     },
     title: (r) => r.name || (r.words === false ? "" : (r.what || "").split(/[.,]/)[0].slice(0, 44)) || RY.when(r.started),
+    now: () => Date.now() / 1000 + skew,   // in Comfy's time
+    // a waiting or rendering take's pieces: its own progress once that has come in, else what the run expects of it
+    pieces: (t) => (t.status === "rendering" && t.progress && t.progress.pieces && t.progress.pieces.length ? t.progress.pieces : t.expect && t.expect.pieces) || null,
     fmt: (s) => { s = Math.round(s); return s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m` : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`; },
     when(t) {
       const d = new Date(t * 1000), n = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -182,7 +187,7 @@
     // Only the pieces that will render count. Seconds per unit of work, and per piece for the rest (decode, encode),
     // from this run's own rendered pieces from its first one; before that, from this machine's earlier runs.
     left(man) {
-      const now = Date.now() / 1000, ST = ["lo", "hi"];
+      const now = RY.now(), ST = ["lo", "hi"];
       let s = 0, u = 0, gap = 0, ng = 0;
       for (const a of man.arms) for (const t of a.takes) {
         const ev = [];
@@ -197,7 +202,7 @@
       const takes = {}; let run = 0;
       man.arms.forEach((a) => a.takes.forEach((t, i) => {
         if (t.status !== "rendering" && t.status !== "waiting") return;
-        const P = t.status === "rendering" ? t.progress && t.progress.pieces : t.expect && t.expect.pieces;
+        const P = RY.pieces(t);
         let x = 0;
         if (P && P.length) { for (const p of P) for (const k of ST) if (p[k] != null) x += stage(p[k], p["u_" + k] || 0, p[k + "_t0"]); }
         else x = (a.units || 0) * rate + (a.n_pieces || 0) * over;   // not named yet: every piece counted as a render

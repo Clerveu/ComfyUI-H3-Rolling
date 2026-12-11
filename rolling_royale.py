@@ -1699,13 +1699,12 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
 
     def label_takes(now):
         """Mark each piece of each named waiting take: cached (in the cache now), shared (a take before it in this
-        run renders it) or render. now = the take that is starting, which renders first."""
+        run renders it) or render. now = the take that is starting, which renders first (the page reads its marks
+        until the take's own progress comes in)."""
         will = set()
         for a, t in [now] + todo_in_order():
             nm, entry = names.get((a["n"], t)), man["arms"][a["n"]]["takes"][t]
-            first = (a["n"], t) == (now[0]["n"], now[1])
-            if not first:
-                entry.pop("expect", None)
+            entry.pop("expect", None)
             if nm is None:
                 continue
             out = []
@@ -1724,8 +1723,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                         row[stage], _ = "render", will.add(fp)
                 row.setdefault("hi", None)
                 out.append(row)
-            if not first:
-                entry["expect"] = {"upscale": nm["upscale"], "pieces": out}
+            entry["expect"] = {"upscale": nm["upscale"], "pieces": out}
 
     done = 0
     try:
@@ -1789,7 +1787,6 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 clip_for(S)
                 t0 += name_takes((a, t))   # not part of this take's time
                 label_takes((a, t))
-                take.pop("expect", None)
                 _write(mpath, man, patience=1.0)
                 frames, _, take_plan = take_call(model, a, take_seed, stream_to=os.path.join(folder, name), report=rep,
                                                  progress=on_progress)
