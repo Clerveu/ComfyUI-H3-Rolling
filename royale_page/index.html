@@ -1875,7 +1875,7 @@ document.addEventListener("keydown", (e) => {
   if (typing || e.ctrlKey || e.metaKey || e.altKey || $("#modal").classList.contains("on")) return;
   if (bk.on) { if (e.key === "ArrowLeft") { e.preventDefault(); bracketPick(0); } else if (e.key === "ArrowRight") { e.preventDefault(); bracketPick(1); } return; }
   const k = e.key, handled = () => e.preventDefault();
-  if ((k === "Enter" || k === " ") && ["BUTTON", "SELECT", "A", "SUMMARY"].includes(el.tagName)) return;      // the key belongs to the control that has it
+  if (k === "Enter" && ["BUTTON", "SELECT", "A", "SUMMARY"].includes(el.tagName)) return;      // Enter belongs to the control that has it; space is always play / pause
   if (k === "/") { handled(); if (view === "compare") leaveCompare(); if ($("#side").classList.contains("collapsed")) setSide(false); $("#q").focus(); $("#q").select(); }
   else if (k === "Enter") { if (view === "grid") { handled(); enterCompare(); } }
   else if (k === " ") { handled(); togglePlay(); }
