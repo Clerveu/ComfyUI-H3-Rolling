@@ -7,6 +7,10 @@
     mask_cache_gb     4        0 = off
     places_keep_days  30       0 = off: a place is kept only in its run folder
     keep_transcripts  true     the Rolling box's dialogue transcripts
+    runs_dir          ""       where new runs are saved; empty = <Comfy's output folder>/h3_royale. Runs already in
+                               the output folder stay there and stay in the page's list
+    default_thumbs    ""       the thumbs a run starts with on the results page, separated by commas, four at most
+    blind_new         false    runs started from now on open blind on the results page (blind_new_at: since when)
     told_cache        false    the first Run in Comfy has shown what is kept where, and it was acknowledged
 """
 import json
@@ -14,7 +18,8 @@ import os
 import time
 
 DEFAULTS = {"keep_words": True, "cache_dir": "", "cache_gb": 8, "mask_cache_gb": 4, "places_keep_days": 30,
-            "keep_transcripts": True, "told_cache": False}
+            "keep_transcripts": True, "told_cache": False, "runs_dir": "", "default_thumbs": "", "blind_new": False,
+            "blind_new_at": 0}
 _state = {"at": 0.0, "cfg": None}
 
 
@@ -52,10 +57,25 @@ def save(values):
     """Write the settings the results page sends; only known keys, each checked. -> the settings as now saved."""
     cur = dict(load())
     for k, v in (values or {}).items():
-        if k not in DEFAULTS:
+        if k not in DEFAULTS or k == "blind_new_at":
             continue
         if k in ("keep_words", "keep_transcripts", "told_cache"):
             v = bool(v)
+        elif k == "blind_new":
+            v = bool(v)
+            if v and not flag("blind_new"):
+                cur["blind_new_at"] = time.time()
+        elif k == "default_thumbs":
+            v = ", ".join([x.strip() for x in str(v or "").split(",") if x.strip()][:4])
+        elif k == "runs_dir":
+            v = str(v or "").strip()
+            if v:
+                if not os.path.isabs(v):
+                    raise ValueError("The runs folder has to be a full path, such as D:\\h3_runs.")
+                try:
+                    os.makedirs(v, exist_ok=True)
+                except OSError as e:
+                    raise ValueError(f"The runs folder can't be made there: {e.strerror or e}")
         elif k == "cache_dir":
             v = str(v or "").strip()
             if v:
@@ -99,6 +119,16 @@ def size(k):
         return max(0.0, float(load()[k]))
     except (TypeError, ValueError):
         return 0.0
+
+
+def default_runs_dir():
+    import folder_paths
+    return os.path.join(folder_paths.get_output_directory(), "h3_royale")
+
+
+def runs_dir():
+    """Where a new run's folder is made."""
+    return str(load().get("runs_dir") or "").strip() or default_runs_dir()
 
 
 def cache_dir(sub=""):

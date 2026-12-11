@@ -65,7 +65,7 @@
   #top { flex:none; display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--line); min-height:46px; }
   #top .tblock { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
   #top .tline { display:flex; align-items:center; gap:6px; min-width:0; }
-  #top .ttl { font-size:16px; font-weight:600; line-height:1.25; min-width:0; cursor:text; overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  #top .ttl { font-size:16px; font-weight:600; line-height:1.25; min-width:0; cursor:text; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   #top .ttl.small { font-size:13px; }
   #top .ttl.auto { font-style:italic; font-weight:500; color:#c4c8d0; }
   #top .ttlin { font-size:15px; width:360px; }
@@ -87,8 +87,11 @@
 
   #gtools { flex:none; display:flex; align-items:flex-start; gap:14px; padding:6px 14px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
   #gleft { flex:none; max-width:60%; display:flex; flex-direction:column; gap:5px; min-width:0; }
-  #gaxes { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; }
-  #gright { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+  #gaxes { display:flex; gap:6px 8px; align-items:center; }
+  #gright { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  #gright .grp { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding-left:52px; position:relative; min-height:26px; }
+  #gright .gl { position:absolute; left:0; top:5px; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#6d7380; }
+  #gaxes select { width:140px; } #gtools #by { width:130px; }
   #gtools button { font-size:12.5px; padding:2px 8px; }
   #gtools button.on { border-color:var(--accent); color:var(--accent); }
   #gtools label { display:inline-flex; gap:5px; align-items:center; }
@@ -110,9 +113,9 @@
   #grid.hopen .ch { display:block; -webkit-line-clamp:unset; overflow:visible; }
   #grid.hopen .rh { white-space:normal; width:auto; min-width:100px; max-width:280px; overflow-wrap:anywhere; text-overflow:clip; }
   #gmaptog { font-size:12px; padding:0 7px; }
-  #gmap { max-height:24vh; max-width:100%; overflow:auto; }
+  #gmap { height:62px; max-width:100%; overflow:auto; }
   #gmapgrid { display:grid; gap:2px; width:max-content; user-select:none; }
-  #gmapgrid i { display:block; width:22px; height:var(--bh, 13px); border-radius:2px; background:#3a3e47; cursor:pointer; }
+  #gmapgrid i { display:block; width:var(--mw, 22px); height:var(--mh2, 13px); border-radius:2px; background:#3a3e47; cursor:pointer; }
   #gmapgrid i.un { visibility:hidden; cursor:default; }
   #gmapgrid i.pend { background:transparent; border:1px dashed #4a4f5a; }
   #gmapgrid i:hover { outline:1px solid var(--text); }
@@ -265,14 +268,15 @@
   #cmapgrid .me { width:112px; aspect-ratio:var(--ar, 16/9); border:1px dashed #2a2d34; border-radius:4px; }
   #cmapgrid .lbl2 { font-size:10.5px; color:var(--dim); width:112px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #cbottom { flex:none; background:#0b0c0e; border-top:1px solid var(--line); padding:5px 12px 6px; display:flex; flex-direction:column; gap:4px; }
-  .crow { display:flex; align-items:center; gap:10px; font-size:12.5px; min-height:26px; padding:3px 6px; border-radius:6px; }
-  .crow.st { opacity:.72; } .crow.st:hover, .crow.st:focus-within { opacity:1; }
+  .crow { display:flex; flex-direction:column; gap:6px; font-size:12.5px; padding:3px 6px; border-radius:6px; }
+  .crow .rate, .crow .navrow { display:flex; align-items:center; gap:10px; min-height:26px; }
+  .crow .nav { display:inline-flex; flex:none; }
+  .crow .nav .nv { min-width:104px; border-radius:0; margin-left:-1px; }
+  .crow .nav .nv:first-child { border-radius:6px 0 0 6px; margin-left:0; } .crow .nav .nv:last-child { border-radius:0 6px 6px 0; }
+  .crow .nav .nv:hover:not(:disabled) { position:relative; }
   .crow.mv { background:#16181d; border:1px solid #2c3038; padding:5px 6px; }
-  .crow .nv { padding:0 8px; font-size:12px; line-height:22px; flex:none; }
-  .crow .nextbox { display:flex; flex-direction:column; align-items:center; gap:1px; flex:none; min-width:150px; }
-  .crow .next { font-size:15px; font-weight:700; padding:4px 26px; border-color:var(--accent); color:var(--accent); background:#2a2214; }
-  .crow .next:hover:not(:disabled) { background:#3a2e18; }
-  .crow .dest { font-size:11px; color:var(--dim); white-space:nowrap; }
+  .crow .nv { padding:0 8px; font-size:12.5px; line-height:24px; flex:none; }
+  .crow .dest { font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
   .crow .swap { font-size:11.5px; padding:0 8px; line-height:20px; flex:none; }
   .crow .tag { font-weight:800; font-size:11px; width:18px; height:18px; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#111; flex:none; }
   .crow .note { flex:1; min-width:120px; font-size:12px; padding:1px 7px; }
@@ -300,7 +304,7 @@
   #info video, #info img.place { width:100%; border-radius:6px; border:1px solid var(--line); display:block; margin-bottom:6px; }
   #trouble { position:fixed; left:50%; top:6px; transform:translateX(-50%); z-index:90; display:none; background:#3a2a12; border:1px solid #6a4f25; color:var(--accent); padding:4px 12px; border-radius:6px; font-size:12.5px; }
   #trouble.on { display:block; }
-  #foot button { font-size:11px; padding:0 6px; margin:0 4px; } #foot a { color:var(--dim); }
+  footer { align-items:center; } #foot button { font-size:12.5px; padding:2px 10px; margin:0 8px 0 0; color:var(--text); } #foot a { color:var(--dim); }
   .cell.stopped .im { background:#22201a; } #top .chip.stopped { color:var(--bad); border-color:#5a2a2a; }
 
   #runprog .grow { flex:1; } #rctl { display:flex; gap:6px; } #rctl button { font-size:12px; padding:1px 8px; } #rctl button.on { border-color:var(--accent); color:var(--accent); }
@@ -342,14 +346,14 @@
     button, select { min-height:30px; }
     #top { flex-wrap:wrap; padding:6px 10px 6px 48px; gap:6px; } #top .tblock { flex-basis:100%; } #top .meta { white-space:normal; }
     #runprog { flex-wrap:wrap; } .track { width:100%; } #rctl { flex-wrap:wrap; }
-    #gtools { gap:8px; padding:6px 10px; flex-wrap:wrap; } #gleft { max-width:100%; } #gright { flex:1 1 100%; } #gtools #tnames { width:140px; }
+    #gtools { gap:8px; padding:6px 10px; flex-wrap:wrap; } #gleft { max-width:100%; } #gaxes { flex-wrap:wrap; } #gaxes select { width:110px; } #gright { flex:1 1 100%; } #gright .grp { padding-left:0; } #gright .gl { position:static; flex-basis:100%; } #gtools #tnames { width:140px; }
     #gwrap { padding:6px 8px 10px; }
     .tbar { flex-wrap:wrap; } .tbar .scrub { flex-basis:100%; }
     footer { flex-wrap:wrap; gap:4px 14px; } footer .keys { margin-left:0; white-space:normal; }
     #ctop { flex-wrap:wrap; white-space:normal; gap:6px; } #ctop .grow { display:none; }
     #cstage { flex-direction:column; min-height:0; } .cpane { min-height:0; }
     body.cmp #side.collapsed, body.brk #side.collapsed { display:none; }
-    .crow { flex-wrap:wrap; gap:6px; } .crow .note { flex-basis:100%; order:5; } .crow .nextbox { margin-left:auto; }
+    .crow .rate, .crow .navrow { flex-wrap:wrap; gap:6px; } .crow .note { flex-basis:100%; order:5; } .crow .nav .nv { min-width:70px; }
     .ctrans { flex-wrap:wrap; } .ctrans .scrub { flex-basis:100%; }
     #info, body.cmp #info { position:fixed; inset:0; width:auto; z-index:80; }
     #toast { right:8px; left:8px; align-items:stretch; }
@@ -368,6 +372,24 @@
   #modal pre { white-space:pre-wrap; font:12px ui-monospace, Consolas, monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px; max-height:300px; overflow:auto; margin:8px 0 0; }
   #modal .row { display:flex; gap:8px; align-items:center; margin-top:10px; }
   #modal .hint { color:var(--dim); font-size:12px; }
+  #modal .set { display:grid; grid-template-columns:190px 1fr; gap:11px 18px; align-items:start; margin-top:4px; }
+  #modal .set h4 { grid-column:1 / -1; margin:8px 0 -2px; padding-top:12px; border-top:1px solid var(--line); font-size:10.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:#7c8290; }
+  #modal .set h4:first-child { border-top:0; padding-top:0; margin-top:0; }
+  #modal .set .k { padding-top:4px; }
+  #modal .set .h { color:var(--dim); font-size:12px; margin-top:3px; overflow-wrap:anywhere; }
+  #modal .set input[type=text] { width:100%; } #modal .set input[type=number] { width:80px; padding:4px 8px; }
+  #modal .set input[type=checkbox] { margin:6px 0 0; }
+  #modal h2.big { font-size:17px; margin-bottom:12px; }
+  #modal .box.tall { margin-top:4vh; max-height:90vh; padding-bottom:0; } #modal .box.wide { width:min(900px, 94vw); }
+  #modal .box.tall .row.stick { position:sticky; bottom:0; background:var(--panel); border-top:1px solid var(--line); margin:14px -16px 0; padding:10px 16px; }
+  #exsketch { position:sticky; top:0; }
+  #modal .exwrap { display:flex; gap:18px; align-items:flex-start; } #modal .exwrap .set { flex:1; min-width:0; grid-template-columns:150px 1fr; }
+  #modal .set label.o { display:block; padding:2px 0; } #modal .set label.o input { margin:0 4px 0 0; }
+  #exsketch { flex:none; width:240px; } #exsketch .cv { position:relative; background:#000; border:1px solid var(--line); margin:0 auto; }
+  #exsketch .cv i { position:absolute; background:#3a3f4b; border:1px solid #0e0f12; box-sizing:border-box; font-style:normal; font-size:10px; color:#c9cdd6; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  #exsketch .cv i b { position:absolute; left:0; top:0; right:0; background:#23262d; }
+  #exsketch .cap { text-align:center; color:var(--dim); font-size:12px; margin-top:6px; }
+  @media (max-width:760px) { #modal .set, #modal .exwrap .set { grid-template-columns:1fr; gap:4px 0; } #modal .set .k { padding-top:8px; } #modal .exwrap { flex-direction:column; } }
 </style>
 </head>
 <body>
@@ -385,30 +407,35 @@
     <div id="gtools">
       <div id="gleft">
         <div id="gaxes">
-          <label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run.">across <select id="axA"></select></label>
+          <label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run.">Across <select id="axA"></select></label>
           <button id="axswap" title="Swap across and down (G)">&#8646;</button>
-          <label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run.">down <select id="axD"></select></label>
+          <label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run.">Down <select id="axD"></select></label>
           <button id="gmaptog" title="Fold the map away, or open it"></button>
         </div>
         <div id="gmap"><div id="gmapgrid"></div></div>
       </div>
       <div id="gright">
-        <button id="fitbtn" title="Make the cells as large as fit in the window">Auto-fit</button>
+        <div class="grp"><span class="gl">View</span>
+        <button id="fitbtn" title="Make the cells as large as fit in the window">Auto-Fit</button>
         <label title="Cell size; moving it turns Auto-fit off. The mouse wheel on this slider, or Ctrl and the wheel over the grid, changes it too.">Size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label>
-        <label title="Up to four thumbs, named by you, separated by commas">Custom Thumbs <input id="tnames" type="text" placeholder="separate, by, comma"></label>
+        <label title="Write each take's note in the strip under its clip"><input type="checkbox" id="notesbox"> Display Notes</label>
+        </div>
+        <div class="grp"><span class="gl">Rating</span>
+        <label title="Up to four thumbs, named by you, separated by commas. Settings holds the ones a new run starts with.">Custom Thumbs <input id="tnames" type="text" placeholder="separate, by, comma"></label>
         <label title="What the map's colours show: the score or one of your thumbs">Heatmap Color <select id="by"></select></label>
-        <label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> Heatmap On Clips</label>
-        <label title="Write each take's note in the strip under its clip"><input type="checkbox" id="notesbox"> display notes</label>
+        <label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> Heatmap on Clips</label>
         <label title="The finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> Blind Rating</label>
         <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket Rating</button>
-        <button id="clearrates" title="Clear every rating of this run: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.">Clear ratings</button>
+        <button id="clearrates" title="Clear every rating of this run: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.">Clear Ratings</button>
+        <button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy Ratings</button>
+        </div>
       </div>
     </div>
     <div id="gwrap"><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
     <div class="tbar" id="gbar">
-      <button id="gplay" title="Play every take on screen together (space)">Play all</button>
-      <button data-act="fback" title="One frame back (,)">&#9664; frame</button>
-      <button data-act="ffwd" title="One frame forward (.)">frame &#9654;</button>
+      <button id="gplay" title="Play every take on screen together (space)">Play All</button>
+      <button data-act="fback" title="One frame back (,)">&#9664; Frame</button>
+      <button data-act="ffwd" title="One frame forward (.)">Frame &#9654;</button>
       <select class="speed" title="Playback speed"><option value="1">1x</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select>
       <button class="mutebtn" title="Mute / unmute. Only the take picked as A is ever heard here.">Mute</button>
       <input class="vol" type="range" min="0" max="1" step="0.02" value="0.8" title="Volume" style="width:70px">
@@ -417,7 +444,7 @@
     </div>
     <footer>
       <span id="foot"></span>
-      <span class="keys">click: pick (A, then B) &middot; shift-click: B &middot; double-click: open alone &middot; Enter: compare &middot; space: play all &middot; G flip &middot; / search</span>
+      <span class="keys">Click: pick (A, then B) &middot; Shift-click: B &middot; Double-click: open alone &middot; Enter: compare &middot; Space: play all &middot; G: flip &middot; /: search</span>
     </footer>
   </div>
 </div>
@@ -425,16 +452,16 @@
 <div id="compare">
   <div id="cprog"></div>
   <div id="ctop">
-    <button id="cback" title="Back to the grid (Esc)">&#9664; grid (Esc)</button>
+    <button id="cback" title="Back to the grid (Esc)">&#9664; Grid (Esc)</button>
     <span class="ttl2" id="cttl"></span>
     <span id="chint" title="Where the takes on screen sit in the run"></span>
     <span class="grow"></span>
     <span id="cstatus"></span>
-    <button id="cmapbtn" title="Show the whole run as stills under the picture; click one to put it on the side that moves (M, hold to peek)">map (M)</button>
-    <button id="cinfobtn" title="Settings and prompt for the takes on screen, beside the picture (i)">info (i)</button>
-    <button id="cmode" title="Side by side, or stacked in one place so you flip between them (S)">flip in place (S)</button>
-    <button id="cother" title="Show the other side (F)" style="display:none">show B (F)</button>
-    <label title="On: left and right step through the arms on the seed of the side that stays"><input type="checkbox" id="csame"> same seed</label>
+    <button id="cmapbtn" title="Show the whole run as stills under the picture; click one to put it on the side that moves (M, hold to peek)">Map (M)</button>
+    <button id="cinfobtn" title="Settings and prompt for the takes on screen, beside the picture (I)">Info (I)</button>
+    <button id="cmode" title="Side by side, or stacked in one place so you flip between them (S)">Flip in Place (S)</button>
+    <button id="cother" title="Show the other side (F)" style="display:none">Show B (F)</button>
+    <label title="On: left and right step through the arms on the seed of the side that stays"><input type="checkbox" id="csame"> Same Seed</label>
   </div>
   <div id="cbody"><div id="cstage"></div></div>
   <div id="cmap"><div class="mh">Click a still: it goes on the side that moves. Shift-click: the side that stays. M or Esc closes.</div><div id="cmapgrid"></div></div>
@@ -444,8 +471,8 @@
       <button id="cplay" title="Play / pause (space)">Play</button>
       <button data-act="fback" title="One frame back (,)">&#9664;</button>
       <button data-act="ffwd" title="One frame forward (.)">&#9654;</button>
-      <button data-act="jback" title="Previous join ([)">&#9664; join</button>
-      <button data-act="jfwd" title="Next join (])">join &#9654;</button>
+      <button data-act="jback" class="joinbtn" title="Previous join ([)">&#9664; Join</button>
+      <button data-act="jfwd" class="joinbtn" title="Next join (])">Join &#9654;</button>
       <select class="speed" title="Playback speed"><option value="1">1x</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select>
       <button class="mutebtn" title="Mute / unmute">Mute</button>
       <input class="vol" type="range" min="0" max="1" step="0.02" value="0.8" title="Volume" style="width:70px">
@@ -473,8 +500,9 @@ const MAXLIVE = 100000;   // no cap: every take on screen plays
 let man = null, runId = null, query = "", renaming = false, view = "grid";
 const fresh = new Set();
 let layout = null, axes = { across: "", down: "" };
-const st = { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A", same: false };
-const clock = { t: 0, playing: false, rate: 1, last: performance.now() };
+let CFG = {};      // the saved settings: default_thumbs, blind_new and blind_new_at are used here
+const st = { A: null, B: null, lock: "A", mode: RY.pref("cmode") === "flip" ? "flip" : "side", show: "A", heard: "A", same: !!RY.pref("same") };
+const clock = { t: 0, playing: false, rate: [1, 0.5, 0.25].includes(RY.pref("speed")) ? RY.pref("speed") : 1, last: performance.now() };
 let muted = RY.pref("muted") ?? true, vol = RY.pref("vol") ?? 0.8, gridLive = false, hoverKey = null, focusKey = null;
 let blind = false, blindNo = {}, openPiece = null;
 let bk = { on: false };
@@ -517,7 +545,8 @@ function nameOf(x, how) {
 function thumbs() {
   const v = RY.pref("thumbs." + runId); if (Array.isArray(v)) return v.slice(0, 4);
   const used = new Set(); for (const r of Object.values(RY.votes(runId) || {})) for (const [n, u] of Object.entries((r && r.up) || {})) if (u) used.add(n);
-  return [...used].slice(0, 4);
+  if (used.size) return [...used].slice(0, 4);
+  return String(CFG.default_thumbs || "").split(",").map((n) => n.trim()).filter(Boolean).slice(0, 4);      // the ones Settings gives a new run
 }
 function scoreOn() { return true; }
 function vote(key) { return RY.votes(runId)[key] || { up: {}, score: null, note: "" }; }
@@ -636,18 +665,16 @@ function renderHeader() {
     ${running ? `<span class="chip running">running</span>` : man.status === "stopped" || man.status === "failed" ? `<span class="chip stopped" title="${esc(man.error || "")}">${man.paused ? "paused" : man.status}</span>` : ""}${priv ? `<span class="chip private" title="The prompt and storyboard were not saved with this run">words not kept</span>` : ""}</div>
     <span class="meta">${places ? pl(man.places.length, "place") : `${pl(man.arms.length, "arm")} x ${pl(nSeeds, "seed")}`}${man.mode !== "run" ? " &middot; " + esc(man.mode) : ""} ${origin}</span></div>
     <span title="${places ? "This run made places only; there are no takes to compare" : "Open the picked takes full window (Enter)"}"><button id="gocmp" ${places ? "disabled" : ""}>Compare (Enter)</button></span>
-    <button id="infotog" class="${$("#info").classList.contains("on") ? "on" : ""}" title="Settings and prompt for the picked takes (i)">Settings and prompt</button>
-    <button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy ratings</button>
+    <button id="infotog" class="${$("#info").classList.contains("on") ? "on" : ""}" title="Settings and prompt for the picked takes (I)">Info (I)</button>
     <span title="${places ? "This run made places only; there are no takes to export" : "One video of several takes side by side on one playhead, each under its settings, for posting"}"><button id="exportbtn" ${places ? "disabled" : ""}>Export</button></span>
-    <span title="${noOpenWhy() || "Open this run's workflow in Comfy, in a new browser tab, as a new unsaved workflow. Nothing is saved or queued, and none of your saved workflows is touched" + (priv ? ". Its words aren't kept, so the prompt and storyboard come empty" : "")}"><button id="towf" ${noOpenWhy() ? "disabled" : ""}>Load into workflow</button></span>
-    <span title="${running ? "This run is still rendering. Stop it first." : "Delete this run and its takes"}"><button id="delrun" ${running ? "disabled" : ""}>Delete run</button></span>`;
+    <span title="${noOpenWhy() || "Open this run's workflow in Comfy, in a new browser tab, as a new unsaved workflow. Nothing is saved or queued, and none of your saved workflows is touched" + (priv ? ". Its words aren't kept, so the prompt and storyboard come empty" : "")}"><button id="towf" ${noOpenWhy() ? "disabled" : ""}>Load into Workflow</button></span>
+    <span title="${running ? "This run is still rendering. Stop it first." : "Delete this run and its takes"}"><button id="delrun" ${running ? "disabled" : ""}>Delete Run</button></span>`;
   fitTitle();
   $("#top .ttl").addEventListener("dblclick", startHeaderRename);
   $("#top .pen").addEventListener("click", startHeaderRename);
   const oa = $("#top a[data-open]"); if (oa) oa.addEventListener("click", () => openRun(oa.dataset.open));
   $("#gocmp").addEventListener("click", () => enterCompare());
   $("#infotog").addEventListener("click", toggleInfo);
-  $("#copyrat").addEventListener("click", copyRatings);
   $("#exportbtn").addEventListener("click", exportModal);
   $("#towf").addEventListener("click", () => openInComfy());
   $("#delrun").addEventListener("click", async () => {
@@ -665,7 +692,7 @@ function renderHeader() {
 function fitTitle() {
   const t = $("#top .ttl"); if (!t) return;
   t.classList.remove("small");
-  if (t.scrollHeight > parseFloat(getComputedStyle(t).lineHeight) * 1.5) t.classList.add("small");
+  if (t.scrollWidth > t.clientWidth + 1) t.classList.add("small");
 }
 let topW = 0;   // the bar's width: only a change of width asks again (the size of the name changes its height)
 new ResizeObserver((es) => { const w = es[0].contentRect.width; if (w !== topW) { topW = w; fitTitle(); } }).observe($("#top"));
@@ -683,9 +710,9 @@ function renderProgress() {
   $("#runprog").classList.toggle("on", !!(on || halted)); $("#cprog").classList.toggle("on", !!on);
   if (!on && !halted) { $("#rctl")._h = ""; $("#rctl").innerHTML = ""; return; }
   const c = man.control || {}, why = halted ? noJobWhy() : "";
-  const ctl = on ? `<button id="rstopafter" class="${c.stop_after ? "on" : ""}" title="${c.stop_after ? "Click to let the run go on after all" : "Finish the take that is rendering, then stop and free Comfy. Continue picks the run up again whenever you like."}">${c.stop_after ? "Pausing after this take (undo)" : "Pause run"}</button>
-    <button id="rstop" title="Stop the run now. The take that is rendering is lost; its finished pieces stay in the cache.">Stop now</button>
-    <button id="rorder" title="What renders next, and in what order">Render order</button>`
+  const ctl = on ? `<button id="rstopafter" class="${c.stop_after ? "on" : ""}" title="${c.stop_after ? "Click to let the run go on after all" : "Finish the take that is rendering, then stop and free Comfy. Continue picks the run up again whenever you like."}">${c.stop_after ? "Pausing After This Take (Undo)" : "Pause Run"}</button>
+    <button id="rstop" title="Stop the run now. The take that is rendering is lost; its finished pieces stay in the cache.">Stop Now</button>
+    <button id="rorder" title="What renders next, and in what order">Render Order</button>`
     : `<span title="${esc(why) || "Queue the rest of this run: a new run with the same name. What already finished comes back from the cache, so only the rest renders."}"><button id="rcont" ${why ? "disabled" : ""}>Continue</button></span>`;
   if ($("#rctl")._h !== ctl) {
     $("#rctl")._h = ctl; $("#rctl").innerHTML = ctl;
@@ -738,9 +765,11 @@ async function openRun(id) {
   const pa = RY.pref("axes." + id), ids = axisGroups().map((g) => g.id);
   const dflt = { across: ids[0] || "", down: ids[1] || "" };      // the first two settings the run was given
   axes = pa && ids.includes(pa.across) && (pa.down === "" || ids.includes(pa.down)) && pa.across !== pa.down ? { across: pa.across, down: pa.down } : dflt;
-  Object.assign(st, { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A" });
+  Object.assign(st, { A: null, B: null, lock: "A", show: "A", heard: "A" });
   focusKey = null; clock.t = 0; openPiece = null;
-  blind = !!RY.pref("blind." + id); $("#blind").checked = blind;
+  const pb = RY.pref("blind." + id);      // never set for this run: blind if Settings starts new runs blind and it began after that was ticked
+  blind = pb == null ? !!(CFG.blind_new && m.started >= (CFG.blind_new_at || 0)) : !!pb; $("#blind").checked = blind;
+  saveRoot = null; fetch("/h3royale/where?run=" + id).then((r) => r.ok ? r.json() : null).then((d) => { if (id === runId) saveRoot = d; }).catch(() => {});
   $("#tnames").value = thumbs().join(", ");
   renderHeader(); renderList(true); renderTools(); renderGrid(); renderInfo();
   gridAuto();
@@ -960,7 +989,7 @@ function renderMini() {
   const box = $("#gmap"), tog = $("#gmaptog"), open = RY.pref("gmap") !== false;
   if (!man || !layout || man.mode === "places only") { box.style.display = tog.style.display = "none"; return; }
   tog.style.display = "";
-  $("#gmaptog").innerHTML = open ? "&#9662; map" : "&#9656; map"; $("#gmap").style.display = open ? "" : "none";
+  $("#gmaptog").innerHTML = open ? "&#9662; Map" : "&#9656; Map"; $("#gmap").style.display = open ? "" : "none";
   if (!open) return;
   const G = $("#gmapgrid");
   const blk = (k) => {
@@ -970,7 +999,10 @@ function renderMini() {
     const tip = name + (v.score != null && scoreOn() ? `\nscore ${v.score}` : "") + (v.note ? `\n${v.note}` : "") + (x.t.status !== "done" ? `\n${x.t.status}` : "");
     return `<i data-key="${k}" class="${x.t.status === "done" ? "" : "pend"}" style="${col && x.t.status === "done" ? `background:${col}` : ""}" title="${esc(tip)}"></i>`;
   };
-  G.style.gridTemplateColumns = `repeat(${layout.wrapped ? layout.perRow : layout.C}, 22px)`;
+  const mc = Math.max(1, layout.wrapped ? layout.perRow : layout.C), mr = Math.ceil((layout.wrapped ? layout.list.length : layout.cells.flat().length) / mc);
+  const gap = mr > 6 || mc > 14 ? 1 : 2, mw = Math.max(4, Math.min(22, Math.floor(($("#gaxes").offsetWidth - 2) / mc) - gap)), mh = Math.max(3, Math.min(13, Math.floor(60 / mr) - gap));
+  G.style.gap = gap + "px"; G.style.setProperty("--mw", mw + "px"); G.style.setProperty("--mh2", mh + "px");
+  G.style.gridTemplateColumns = `repeat(${mc}, ${mw}px)`;
   G.innerHTML = (layout.wrapped ? layout.list : layout.cells.flat()).map(blk).join("");
 }
 $("#gmaptog").onclick = () => { RY.pref("gmap", RY.pref("gmap") === false); renderMini(); if ((RY.pref("cw") ?? "fit") === "fit") renderGrid(); };
@@ -997,7 +1029,7 @@ function renderGrid() {
     const why = noJobWhy();
     P.innerHTML = `<div class="dim sm" style="margin-bottom:6px">This run only made places: empty rooms for a scene to happen in. Pick the one the scene should be built in, and the run starts in it.${man.places.length ? "" : " None is drawn yet."}</div><div class="gplaces" style="width:min(100%, ${Math.round(($("#gwrap").clientHeight - 260) * AR)}px)">${man.places.map((p, i) => `<figure class="${p.used ? "used" : ""}"><img src="${esc(p.src)}" data-pi="${i}" alt="place ${i + 1}" title="${why ? esc(why) : "Click to start the run in this place"}">
       <figcaption><b style="color:var(--text)">place ${i + 1}</b> seed ${p.seed} &middot; made in ${RY.fmt(p.seconds)}<button data-pi="${i}" ${why ? `disabled title="${esc(why)}"` : ""}>${p.used ? "Started in this place" : "Use this place"}</button></figcaption></figure>`).join("")}</div>
-      <div class="gpmore"><span title="${esc(why) || "Draw four more candidates on the next four seeds. They come as a new places run in the run list; these four stay here."}"><button id="fourmore" ${why ? "disabled" : ""}>Four more</button></span></div>`;
+      <div class="gpmore"><span title="${esc(why) || "Draw four more candidates on the next four seeds. They come as a new places run in the run list; these four stay here."}"><button id="fourmore" ${why ? "disabled" : ""}>Four More</button></span></div>`;
     M.className = ""; M.innerHTML = ""; $("#mcap").textContent = "";
     renderScrubs(); renderMini(); return;
   }
@@ -1252,7 +1284,7 @@ function dur() { const l = lead(); if (l && l.duration) return l.duration; const
 function setPlaying(on) {
   clock.playing = on;
   if (on && view === "grid" && !gridLive) { gridLive = true; updateLive(); }
-  $("#gplay").textContent = on ? "Pause all" : "Play all"; $("#cplay").textContent = on ? "Pause" : "Play";
+  $("#gplay").textContent = on ? "Pause All" : "Play All"; $("#cplay").textContent = on ? "Pause" : "Play";
   for (const v of activeVideos()) { if (on) v.play().catch(() => {}); else { v.pause(); if (v.duration) v.currentTime = Math.min(clock.t, v.duration - 0.01); } }
   if (view === "grid") for (const el of $$("#grid .cell")) el.classList.toggle("playing-all", on);
 }
@@ -1282,7 +1314,7 @@ function scrubHTML() {
   }
   return h + `<div class="head"></div>`;
 }
-function renderScrubs() { const h = scrubHTML(); $("#gscrub").innerHTML = h; $("#cscrub").innerHTML = h; }
+function renderScrubs() { const h = scrubHTML(); $("#gscrub").innerHTML = h; $("#cscrub").innerHTML = h; const q = pieceInfo(), joins = !!q && q.P.length > 1; for (const b of $$(".joinbtn")) b.style.display = joins ? "" : "none"; }
 for (const id of ["#gscrub", "#cscrub"]) {
   const sc = $(id); let down = false;
   const at = (e) => { const r = sc.getBoundingClientRect(); seekT((e.clientX - r.left) / r.width * dur()); };
@@ -1328,7 +1360,8 @@ function applyAudio() {
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => setTimeout(applyAudio, 0), { once: true, capture: true });
 $("#gplay").onclick = togglePlay; $("#cplay").onclick = togglePlay;
 for (const b of $$("[data-act]")) b.onclick = () => ({ fback: () => stepFrames(-1), ffwd: () => stepFrames(1), jback: () => jump(-1), jfwd: () => jump(1) })[b.dataset.act]();
-for (const s of $$(".speed")) s.onchange = (e) => { clock.rate = +e.target.value; $$(".speed").forEach((x) => x.value = e.target.value); for (const v of activeVideos()) v.playbackRate = clock.rate; };
+for (const s of $$(".speed")) s.value = String(clock.rate);
+for (const s of $$(".speed")) s.onchange = (e) => { clock.rate = +e.target.value; RY.pref("speed", clock.rate); $$(".speed").forEach((x) => x.value = e.target.value); for (const v of activeVideos()) v.playbackRate = clock.rate; };
 for (const b of $$(".mutebtn")) b.onclick = () => { muted = !muted; applyAudio(); };
 for (const el of $$(".vol")) el.oninput = (e) => { vol = +e.target.value; for (const o of $$(".vol")) if (o !== e.target) o.value = vol; if (vol > 0 && muted) muted = false; applyAudio(); };
 for (const el of $$(".vol")) el.value = vol;
@@ -1377,9 +1410,9 @@ function renderCompare() {
   if (cpanes.A && cpanes.B && cpanes.A.el.nextSibling !== cpanes.B.el) S.appendChild(cpanes.B.el);
   if (!st[st.heard] || flip) st.heard = flip ? st.show : (st[st.heard] ? st.heard : st.A ? "A" : "B");
   const two = sides.length === 2;
-  $("#cmode").textContent = st.mode === "side" ? "flip in place (S)" : "side by side (S)";
+  $("#cmode").textContent = st.mode === "side" ? "Flip in Place (S)" : "Side by Side (S)";
   $("#cmode").disabled = !two;
-  $("#cother").style.display = flip ? "" : "none"; $("#cother").textContent = `show ${st.show === "A" ? "B" : "A"} (F)`;
+  $("#cother").style.display = flip ? "" : "none"; $("#cother").textContent = `Show ${st.show === "A" ? "B" : "A"} (F)`;
   $("#csame").checked = st.same; $("#csame").disabled = blind;
   applyAudio(); renderRows(); renderHint(); renderScrubs(); fitFrames(); renderProgress();
 }
@@ -1419,10 +1452,10 @@ function capHTML(s, x) {
     ${two && st.mode === "side" ? `<span class="ear">${st.heard === s ? "heard" : "click picture to hear"}</span>` : ""}
     <span class="dots"><button class="mbtn" title="Download, copy path, upscale, open this take in Comfy as a new baseline">...</button>
       <span class="menu">${t.status === "done" ? `<a href="${esc(t.video)}?dl=1" download="royale_${runId}_${esc(t.file)}">Download</a>
-        <button data-a="path">Copy path</button>
+        <button data-a="path">Copy Path</button>
         <button data-a="up" ${upDis}>Upscale</button>
-        <button data-a="royale" ${noOpen ? `disabled title="${esc(noOpen)}"` : `title="Open Comfy in a new browser tab with this take as the baseline of a new unsaved workflow: its settings and seed, no arms yet. Nothing is queued."`}>Royale from this take</button>${priv ? `<span class="why">${esc(priv)}</span>` : ""}${noOpen && noOpen !== priv ? `<span class="why">${esc(noOpen)}</span>` : ""}` : `<span class="why">Nothing to download yet: this take is ${t.status}.</span>`}
-        <button data-a="drop">Take off the screen</button></span></span>`;
+        <button data-a="royale" ${noOpen ? `disabled title="${esc(noOpen)}"` : `title="Open Comfy in a new browser tab with this take as the baseline of a new unsaved workflow: its settings and seed, no arms yet. Nothing is queued."`}>Royale from This Take</button>${priv ? `<span class="why">${esc(priv)}</span>` : ""}${noOpen && noOpen !== priv ? `<span class="why">${esc(noOpen)}</span>` : ""}` : `<span class="why">Nothing to download yet: this take is ${t.status}.</span>`}
+        <button data-a="drop">Take off the Screen</button></span></span>`;
 }
 function renderCap(s) {
   const p = cpanes[s]; if (!p || !st[s]) return;
@@ -1471,55 +1504,46 @@ function fitFrames() {
   for (const f of fits) { f.p.wrap.style.width = w + "px"; Object.assign(f.p.frame.style, { width: w + "px", height: h + "px" }); }
 }
 function renderRows() {
-  const box = $("#crows"), mvSide = unlocked();
-  const order = ["A", "B"].filter((s) => st[s]).sort((a, b) => (a === mvSide) - (b === mvSide));   // the moving side last
-  for (const s of ["A", "B"]) {
-    let row = box.querySelector(".crow." + s);
-    if (!st[s]) { if (row) row.remove(); continue; }
-    const x = getTake(st[s]), t = x.t, v = vote(x.key), moving = s === mvSide, role = moving ? "mv" : "st";
-    if (!row || row._key !== x.key || row._status !== t.status || row._role !== role) {
-      if (!row) { row = document.createElement("div"); box.appendChild(row); }
-      row.className = `crow ${s} ${role}`; row._key = x.key; row._status = t.status; row._role = role;
-      const T = (d) => `${d}`;
-      row.innerHTML = moving
-        ? `<button class="nv prev" data-dx="-1" data-dy="0">&#9664; prev</button><button class="nv up" data-dx="0" data-dy="-1">&#9650;</button><button class="nv down" data-dx="0" data-dy="1">&#9660;</button>
-           <span class="tag">${s}</span><span class="thz"></span><span class="scz"></span><input class="note" type="text" placeholder="note on this take (Enter saves and goes to the next)"><span class="rt"></span>
-           <span class="nextbox"><button class="nv next" data-dx="1" data-dy="0">next &#9654;</button><span class="dest"></span></span>`
-        : `<span class="tag">${s}</span><span class="thz"></span><span class="scz"></span><input class="note" type="text" placeholder="note on this take"><span class="rt"></span>
-           ${st.A && st.B ? `<button class="swap" title="Make prev / next step this side instead (L)">step this side instead</button>` : ""}`;
-      const n = row.querySelector(".note"), key = x.key;
-      const rid = runId, saveNote = () => { clearTimeout(n._t); n._t = null; if (rid !== runId || n.value === (vote(key).note || "")) return; RY.vote(rid, key, { note: n.value }); const el = cellEl(key); if (el) patchCell(el); renderMini(); };
-      n.oninput = () => { clearTimeout(n._t); n._t = setTimeout(saveNote, 250); };
-      n.onblur = saveNote;
-      if (moving) n.onkeydown = (e) => {
-        if (e.key !== "Enter") return;
-        e.preventDefault(); saveNote();
-        n.blur(); step(1, 0);
-      };
-      row.onclick = (e) => {
-        const b = e.target.closest("button"); if (!b || b.disabled) return;
-        if (b.dataset.dx !== undefined) return step(+b.dataset.dx, +b.dataset.dy);
-        if (b.classList.contains("swap")) { st.lock = s === "A" ? "B" : "A"; return renderCompare(); }
-        if (b.dataset.th) setThumbKey(st[s], b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(st[s], +b.dataset.s);
-      };
-    }
-    const done = t.status === "done";
-    row.querySelector(".thz").innerHTML = done ? thumbsHTML(x.key) : `<span class="dim">${t.status}</span>`;
-    row.querySelector(".scz").innerHTML = done ? scoreHTML(x.key) : "";
-    const n = row.querySelector(".note"); if (document.activeElement !== n) n.value = v.note || ""; n.style.visibility = done || t.status === "failed" ? "" : "hidden";
-    row.querySelector(".rt").textContent = done ? `made in ${RY.fmt(t.seconds)}` : "";
-    if (moving) {
-      const nx = stepTarget(1, 0), pv = stepTarget(-1, 0), up = stepTarget(0, -1), dn = stepTarget(0, 1);
-      const nb = row.querySelector(".next"), pb = row.querySelector(".prev"), ub = row.querySelector(".up"), db = row.querySelector(".down");
-      const sameTxt = st.same && locked() ? " on the other side's seed" : "";
-      nb.disabled = !nx; nb.title = nx ? `Go to the next take${sameTxt}: ${where(nx)} (right arrow, or Enter in the note box)` : "This is the last take in the run";
-      pb.disabled = !pv; pb.title = pv ? `Go to the previous take${sameTxt}: ${where(pv)} (left arrow)` : "This is the first take in the run";
-      ub.disabled = !up; ub.title = up ? `${vertWords(-1)}: ${where(up)} (up arrow)` : `No ${vertWords(-1)} (up arrow)`;
-      db.disabled = !dn; db.title = dn ? `${vertWords(1)}: ${where(dn)} (down arrow)` : `No ${vertWords(1)} (down arrow)`;
-      row.querySelector(".dest").textContent = nx ? "to " + where(nx) : "end of the run";
-    }
+  const box = $("#crows"), s = st.A && st.B ? unlocked() : st.A ? "A" : "B", other = s === "A" ? "B" : "A";
+  for (const r of [...box.children]) if (!r.classList.contains(s) || !st[s]) r.remove();
+  if (!st[s]) return;
+  const x = getTake(st[s]), t = x.t, v = vote(x.key), two = !!(st.A && st.B);
+  let row = box.querySelector(".crow");
+  if (!row || row._key !== x.key || row._status !== t.status || row._two !== two) {
+    if (!row) { row = document.createElement("div"); box.appendChild(row); }
+    row.className = `crow ${s} mv`; row._key = x.key; row._status = t.status; row._two = two;
+    row.innerHTML = `<div class="rate"><span class="tag">${s}</span><span class="scz"></span><span class="thz"></span><input class="note" type="text" placeholder="note on this take (Enter saves and goes to the next)"><span class="rt"></span></div>
+      <div class="navrow"><div class="nav"><button class="nv prev" data-dx="-1" data-dy="0">&#9664; Previous</button><button class="nv up" data-dx="0" data-dy="-1">&#9650; Up</button><button class="nv down" data-dx="0" data-dy="1">&#9660; Down</button><button class="nv next" data-dx="1" data-dy="0">Next &#9654;</button></div>
+      <span class="dest"></span>${two ? `<button class="swap" title="Step and rate ${other} instead, and keep ${s} where it is (L)">Step ${other} Instead (L)</button>` : ""}</div>`;
+    const n = row.querySelector(".note"), key = x.key;
+    const rid = runId, saveNote = () => { clearTimeout(n._t); n._t = null; if (rid !== runId || n.value === (vote(key).note || "")) return; RY.vote(rid, key, { note: n.value }); const el = cellEl(key); if (el) patchCell(el); renderMini(); };
+    n.oninput = () => { clearTimeout(n._t); n._t = setTimeout(saveNote, 250); };
+    n.onblur = saveNote;
+    n.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault(); saveNote();
+      n.blur(); step(1, 0);
+    };
+    row.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b || b.disabled) return;
+      if (b.dataset.dx !== undefined) return step(+b.dataset.dx, +b.dataset.dy);
+      if (b.classList.contains("swap")) return swapLock();
+      if (b.dataset.th) setThumbKey(st[s], b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(st[s], +b.dataset.s);
+    };
   }
-  for (const s of order) box.appendChild(box.querySelector(".crow." + s));
+  const done = t.status === "done";
+  row.querySelector(".scz").innerHTML = done ? scoreHTML(x.key) : `<span class="dim">${t.status}</span>`;
+  row.querySelector(".thz").innerHTML = done ? thumbsHTML(x.key) : "";
+  const n = row.querySelector(".note"); if (document.activeElement !== n) n.value = v.note || ""; n.style.visibility = done || t.status === "failed" ? "" : "hidden";
+  row.querySelector(".rt").textContent = done ? `made in ${RY.fmt(t.seconds)}` : "";
+  const nx = stepTarget(1, 0), pv = stepTarget(-1, 0), up = stepTarget(0, -1), dn = stepTarget(0, 1);
+  const nb = row.querySelector(".nv.next"), pb = row.querySelector(".nv.prev"), ub = row.querySelector(".nv.up"), db = row.querySelector(".nv.down");
+  const sameTxt = st.same && locked() ? " on the other side's seed" : "";
+  nb.disabled = !nx; nb.title = nx ? `Go to the next take${sameTxt}: ${where(nx)} (right arrow, or Enter in the note box)` : "This is the last take in the run";
+  pb.disabled = !pv; pb.title = pv ? `Go to the previous take${sameTxt}: ${where(pv)} (left arrow)` : "This is the first take in the run";
+  ub.disabled = !up; ub.title = up ? `Go to ${vertWords(-1)}: ${where(up)} (up arrow)` : `No ${vertWords(-1)} (up arrow)`;
+  db.disabled = !dn; db.title = dn ? `Go to ${vertWords(1)}: ${where(dn)} (down arrow)` : `No ${vertWords(1)} (down arrow)`;
+  row.querySelector(".dest").textContent = nx ? "Next: " + where(nx) : "End of the run";
 }
 function renderHint() {
   if (!layout || !man) return;
@@ -1561,9 +1585,9 @@ function setMap(on) { $("#cmap").classList.toggle("on", on); setTimeout(fitFrame
 $("#cmapbtn").onclick = () => setMap(!$("#cmap").classList.contains("on"));
 $("#cinfobtn").onclick = toggleInfo;
 $("#cmode").onclick = toggleMode; $("#cother").onclick = showOther;
-$("#csame").onchange = (e) => { st.same = e.target.checked; renderRows(); };
+$("#csame").onchange = (e) => { st.same = e.target.checked; RY.pref("same", st.same); renderRows(); };
 $("#cback").onclick = () => leaveCompare();
-function toggleMode() { if (!(st.A && st.B) || view !== "compare") return; st.mode = st.mode === "side" ? "flip" : "side"; st.show = st.lock === "A" ? "B" : "A"; renderCompare(); }
+function toggleMode() { if (!(st.A && st.B) || view !== "compare") return; st.mode = st.mode === "side" ? "flip" : "side"; RY.pref("cmode", st.mode); st.show = st.lock === "A" ? "B" : "A"; renderCompare(); }
 function showOther() { if (st.mode !== "flip" || !(st.A && st.B) || view !== "compare") return; st.show = st.show === "A" ? "B" : "A"; renderCompare(); }
 function swapLock() { if (!(st.A && st.B)) return; st.lock = st.lock === "A" ? "B" : "A"; if (view === "compare") renderCompare(); }
 new ResizeObserver(() => { if (view === "compare") fitFrames(); }).observe($("#cstage"));
@@ -1706,41 +1730,118 @@ function exportModal() {
   const picked = ["A", "B"].map((s) => st[s]).filter((k) => k && getTake(k).t.status === "done");
   const onSeed = (r) => done.filter((x) => x.r === r).map((x) => x.key);
   const seeds = Array.from({ length: nS }, (_, r) => r).filter((r) => onSeed(r).length);
-  const opt = (v, label, n, checked) => `<label class="opt" title="${n > 12 ? "An export holds 12 takes at most" : ""}"><input type="radio" name="exw" value="${v}" ${n < 1 || n > 12 ? "disabled" : ""} ${checked ? "checked" : ""}> ${label} <span class="dim">(${pl(n, "take")})</span></label>`;
-  const first = picked.length ? "picked" : seeds.length && onSeed(seeds[0]).length <= 12 ? "seed" : "";
-  modal(`<h2>Export one video</h2><div class="src">The takes side by side on one playhead, each under its arm's settings and its seed. The sound is the first take's.</div>
-    ${opt("picked", picked.length === 2 ? "A and B" : "the picked take", picked.length, first === "picked")}
-    ${opt("seed", `every arm on seed <select id="exseed">${seeds.map((r) => `<option value="${r}">${r + 1}</option>`).join("")}</select>`, seeds.length ? onSeed(seeds[0]).length : 0, first === "seed")}
-    ${opt("all", "every finished take of the run", done.length, false)}
-    <div class="row"><button id="exgo">Make the video</button><button id="exx">Close</button><span class="hint" id="exsay"></span></div>`);
+  const shown = layout ? layout.list.filter((k) => { const x = getTake(k); return x && x.t.status === "done"; }) : [];
+  const P = Object.assign({ layout: "auto", across: 3, split: "no", every: 4, size: "auto", width: 1920, labels: true, sound: true }, RY.pref("export") || {});
+  const first = picked.length ? "picked" : seeds.length ? "seed" : "all";
+  const src = (v, label, n) => `<label class="o"><input type="radio" name="exw" value="${v}" ${n < 1 ? "disabled" : ""} ${first === v ? "checked" : ""}> ${label} <span class="dim">(${pl(n, "take")})</span></label>`;
+  const rad = (name, v, label) => `<label class="o"><input type="radio" name="${name}" value="${v}" ${P[name.slice(2)] === v ? "checked" : ""}> ${label}</label>`;
+  const numIn = (id, v, min, max) => `<input type="number" id="${id}" value="${esc(v)}" min="${min}" max="${max}" step="1" style="width:64px;padding:1px 6px">`;
+  modal(`<h2 class="big">Export</h2>
+    <div class="exwrap"><div class="set">
+      <div class="k">Takes</div><div>
+        ${src("picked", picked.length === 2 ? "A and B" : "The picked take", picked.length)}
+        ${src("seed", `Every arm on seed <select id="exseed">${seeds.map((r) => `<option value="${r}">${r + 1}</option>`).join("")}</select>`, seeds.length ? onSeed(seeds[0]).length : 0)}
+        ${src("all", "Every finished take of the run", done.length)}
+        ${src("grid", "What the grid shows now", shown.length)}</div>
+      <div class="k">Layout</div><div>
+        ${rad("exlayout", "auto", "Automatic <span class=\"dim\">(up to four in a row)</span>")}
+        ${rad("exlayout", "row", "Side by side")}
+        ${rad("exlayout", "col", "Stacked")}
+        ${rad("exlayout", "grid", `Grid, ${numIn("exacross", P.across, 1, 12)} across`)}
+        ${rad("exlayout", "page", "As on the page <span class=\"dim\">(the grid's across and down)</span>")}</div>
+      <div class="k">Split into Several Videos</div><div>
+        ${rad("exsplit", "no", "No, one video")}
+        ${rad("exsplit", "seed", "One per seed")}
+        ${rad("exsplit", "arm", "One per arm")}
+        ${rad("exsplit", "every", `Every ${numIn("exevery", P.every, 1, 12)} takes`)}</div>
+      <div class="k">Size</div><div>
+        ${rad("exsize", "auto", "Automatic <span class=\"dim\">(takes up to 960 wide, 4K at most)</span>")}
+        ${rad("exsize", "1080", "1080p <span class=\"dim\">(1920 x 1080)</span>")}
+        ${rad("exsize", "1440", "1440p <span class=\"dim\">(2560 x 1440)</span>")}
+        ${rad("exsize", "2160", "4K <span class=\"dim\">(3840 x 2160)</span>")}
+        ${rad("exsize", "custom", `Custom width ${numIn("exwidth", P.width, 320, 3840)} <span class="dim">pixels</span>`)}
+        <div class="h">A fixed size is the whole video's. The takes shrink to fit inside it and are never stretched.</div></div>
+      <div class="k">Labels</div><div><label class="o"><input type="checkbox" id="exlabels" ${P.labels ? "checked" : ""}> Each take under its arm's settings and its seed</label></div>
+      <div class="k">Sound</div><div><label class="o"><input type="checkbox" id="exsound" ${P.sound ? "checked" : ""}> The first take's</label></div>
+    </div><div id="exsketch"></div></div>
+    <div class="row stick"><button id="exgo">Make the Video</button><button id="exx">Close</button><span class="hint" id="exsay"></span></div>`, "tall wide");
+  const val = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value, int = (id, lo, hi, d) => Math.max(lo, Math.min(hi, Math.round(+$(id).value) || d));
+  const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
+  const read = () => Object.assign(P, { layout: val("exlayout") || "auto", across: int("#exacross", 1, 12, 3), split: val("exsplit") || "no", every: int("#exevery", 1, 12, 4), size: val("exsize") || "auto", width: int("#exwidth", 320, 3840, 1920), labels: $("#exlabels").checked, sound: $("#exsound").checked });
+  // what would be made: one entry per video, its takes, where each sits, and the sizes
+  const plan = () => {
+    const w0 = val("exw"), keys = w0 === "picked" ? picked : w0 === "seed" ? onSeed(+$("#exseed").value) : w0 === "all" ? done.map((x) => x.key) : w0 === "grid" ? shown : [];
+    if (!keys.length) return { error: "Choose what to export." };
+    const by = (f) => { const m = new Map(); for (const k of keys) { const g = f(getTake(k)); if (!m.has(g)) m.set(g, []); m.get(g).push(k); } return [...m.values()]; };
+    const groups = P.split === "seed" ? by((x) => x.r) : P.split === "arm" ? by((x) => x.arm.n) : P.split === "every" ? keys.reduce((a, k, i) => { if (i % P.every === 0) a.push([]); a[a.length - 1].push(k); return a; }, []) : [keys];
+    if (groups.some((g) => g.length > 12)) return { error: "One video holds 12 takes at most. Split into several videos, or choose fewer takes." };
+    const out = [];
+    for (const g of groups) {
+      const n = g.length, auto = n <= 4 ? n : n <= 8 ? Math.ceil(n / 2) : 4;
+      let pos = null;
+      if (P.layout === "row") pos = g.map((_, i) => [i, 0]);
+      else if (P.layout === "col") pos = g.map((_, i) => [0, i]);
+      else if (P.layout === "grid") pos = g.map((_, i) => [i % P.across, Math.floor(i / P.across)]);
+      else if (P.layout === "page" && layout) {
+        const raw = g.map((k) => { const p = !layout.wrapped && layout.pos && layout.pos[k]; if (p) return [p.c, p.r]; const i = layout.list.indexOf(k); return i < 0 ? null : [i % layout.perRow, Math.floor(i / layout.perRow)]; });
+        if (raw.every(Boolean)) { const cs = [...new Set(raw.map((p) => p[0]))].sort((a, b) => a - b), rs = [...new Set(raw.map((p) => p[1]))].sort((a, b) => a - b); pos = raw.map(([c, r]) => [cs.indexOf(c), rs.indexOf(r)]); }
+      }
+      if (!pos) pos = g.map((_, i) => [i % auto, Math.floor(i / auto)]);
+      const cols = 1 + Math.max(...pos.map((p) => p[0])), rows = 1 + Math.max(...pos.map((p) => p[1]));
+      const t0 = getTake(g[0]).t, tw = t0.width || 16, th = t0.height || 9;
+      const cell = (w) => { w = even(w); return { w, h: Math.max(2, Math.round(w * th / tw / 2) * 2), L: P.labels ? even(Math.max(24, Math.min(56, w * 56 / 480))) : 0 }; };
+      const fit = (CW, CH) => { let c = cell(CW / cols); while (rows * (c.h + c.L) > CH && c.w > 16) c = cell(c.w - 2); return c; };
+      let c, canvas = null;
+      if (P.size === "auto") c = fit(Math.min(960, 3840 / cols) * cols, 2160);
+      else if (P.size === "custom") { c = cell(P.width / cols); canvas = [even(P.width), rows * (c.h + c.L)]; }
+      else { canvas = { 1080: [1920, 1080], 1440: [2560, 1440], 2160: [3840, 2160] }[P.size]; c = fit(canvas[0], canvas[1]); }
+      if (c.w < 64 || c.h < 64) return { error: "The takes would come out too small at this size. Pick a larger size or split into more videos." };
+      if (canvas && canvas[1] > 4320) return { error: "That comes out too tall. Pick a smaller width or another layout." };
+      out.push({ keys: g, pos, cols, rows, w: c.w, h: c.h, L: c.L, canvas, W: canvas ? canvas[0] : cols * c.w, H: canvas ? canvas[1] : rows * (c.h + c.L) });
+    }
+    return { groups: out };
+  };
+  const sketch = () => {
+    const S = $("#exsketch"); if (!S) return;
+    read(); const p = plan();
+    $("#exgo").disabled = !!p.error; $("#exsay").textContent = p.error || "";
+    if (p.error) { S.innerHTML = ""; return; }
+    const g = p.groups[0], k = Math.min(238 / g.W, 190 / g.H), gw = g.cols * g.w, gh = g.rows * (g.h + g.L), ox = (g.W - gw) / 2, oy = (g.H - gh) / 2;
+    const same = p.groups.every((q) => q.W === g.W && q.H === g.H), nv = p.groups.length;
+    S.innerHTML = `<div class="cv" style="width:${Math.round(g.W * k)}px;height:${Math.round(g.H * k)}px">${g.pos.map(([c, r], i) => `<i style="left:${(ox + c * g.w) * k}px;top:${(oy + r * (g.h + g.L)) * k}px;width:${g.w * k}px;height:${(g.h + g.L) * k}px">${g.L ? `<b style="height:${g.L * k}px"></b>` : ""}${i + 1}</i>`).join("")}</div>
+      <div class="cap">${g.W} x ${g.H}${nv > 1 ? ` &middot; ${nv} videos${same ? "" : " (the first is shown)"}` : " &middot; 1 video"}<br>${pl(g.keys.length, "take")}${nv > 1 ? " in the first" : ""}, each ${g.w} x ${g.h}</div>`;
+  };
+  $("#modal .box").oninput = sketch; sketch();
   $("#exx").onclick = closeModal;
   $("#exgo").onclick = async () => {
-    const w = (document.querySelector('input[name="exw"]:checked') || {}).value, id = runId;
-    const keys = w === "picked" ? picked : w === "seed" ? onSeed(+$("#exseed").value) : w === "all" ? done.map((x) => x.key) : [];
-    if (!keys.length || keys.length > 12) { $("#exsay").textContent = keys.length ? "An export holds 12 takes at most." : "Choose what to export."; return; }
-    $("#exgo").disabled = true; $("#exsay").textContent = "Making the video ...";
+    read(); RY.pref("export", Object.assign({}, P));
+    const p = plan(), id = runId; if (p.error) { $("#exsay").textContent = p.error; return; }
+    $("#exgo").disabled = true;
+    const made = [];
     try {
-      const xs = keys.map(getTake), n = xs.length, cols = n <= 4 ? n : n <= 8 ? Math.ceil(n / 2) : 4;
-      const W = Math.floor(Math.min(960, 3840 / cols) / 2) * 2, Hh = Math.round(W * (xs[0].t.height || 9) / (xs[0].t.width || 16) / 2) * 2, L = 56;
-      const a = await RY.exportVideo(id, { takes: keys, labels: xs.map((x) => labelPNG(x, W, L)), w: W, h: Hh, label_h: L, cols });
-      const url = `/h3royale/run/${id}/${a.file}?dl=1`;
-      if ($("#exsay")) $("#exsay").innerHTML = `Done: <a href="${url}" download>download it</a>. It is also in the run's folder as ${esc(a.file)}.`;
-      const dl = document.createElement("a"); dl.href = url; dl.download = ""; document.body.appendChild(dl); dl.click(); dl.remove();
-    } catch (err) { if ($("#exsay")) $("#exsay").textContent = `The video wasn't made: ${err.message}`; }
+      for (const [i, g] of p.groups.entries()) {
+        if ($("#exsay")) $("#exsay").textContent = p.groups.length > 1 ? `Making video ${i + 1} of ${p.groups.length} ...` : "Making the video ...";
+        const xs = g.keys.map(getTake);
+        const a = await RY.exportVideo(id, { takes: g.keys, labels: g.L ? xs.map((x) => labelPNG(x, g.w, g.L)) : [], w: g.w, h: g.h, label_h: g.L, cols: g.cols, pos: g.pos, canvas: g.canvas, sound: P.sound });
+        const url = `/h3royale/run/${id}/${a.file}?dl=1`; made.push(`<a href="${url}" download>${esc(a.file)}</a>`);
+        const dl = document.createElement("a"); dl.href = url; dl.download = ""; document.body.appendChild(dl); dl.click(); dl.remove();
+      }
+      if ($("#exsay")) $("#exsay").innerHTML = `Done, and in the run's folder: ${made.join(", ")}`;
+    } catch (err) { if ($("#exsay")) $("#exsay").innerHTML = `${made.length ? `Made ${made.join(", ")}, then stopped: ` : "The video wasn't made: "}${esc(err.message)}`; }
     if ($("#exgo")) $("#exgo").disabled = false;
   };
 }
 // a take's label for the export, as a picture: what its arm changes, then its arm number and seed
 function labelPNG(x, W, L) {
   const c = document.createElement("canvas"); c.width = W; c.height = L;
-  const g = c.getContext("2d"); g.fillStyle = "#141518"; g.fillRect(0, 0, W, L); g.textBaseline = "middle";
+  const g = c.getContext("2d"), k = L / 56; g.fillStyle = "#141518"; g.fillRect(0, 0, W, L); g.textBaseline = "middle";
   const line = (text, weight, size, y, colour) => {
     let px = size; g.font = `${weight} ${px}px system-ui, "Segoe UI", sans-serif`;
-    while (g.measureText(text).width > W - 20 && px > size * 0.65) { px -= 1; g.font = `${weight} ${px}px system-ui, "Segoe UI", sans-serif`; }
-    let tx = text; while (g.measureText(tx).width > W - 20 && tx.length > 4) tx = tx.slice(0, -2);
-    g.fillStyle = colour; g.fillText(tx === text ? tx : tx.slice(0, -1) + "…", 10, y);
+    while (g.measureText(text).width > W - 20 * k && px > size * 0.65) { px -= 0.5; g.font = `${weight} ${px}px system-ui, "Segoe UI", sans-serif`; }
+    let tx = text; while (g.measureText(tx).width > W - 20 * k && tx.length > 4) tx = tx.slice(0, -2);
+    g.fillStyle = colour; g.fillText(tx === text ? tx : tx.slice(0, -1) + "…", 10 * k, y);
   };
-  line(armName(x.arm), 600, 20, 19, "#e4e6ea"); line(`arm ${x.arm.n} · seed ${x.t.seed}`, 400, 14, 41, "#8d93a0");
+  line(armName(x.arm), 600, 20 * k, 19 * k, "#e4e6ea"); line(`arm ${x.arm.n} · seed ${x.t.seed}`, 400, 14 * k, 41 * k, "#8d93a0");
   return c.toDataURL("image/png");
 }
 
@@ -1753,7 +1854,7 @@ function renderQueue() {
 }
 function orderModal() {
   modal(`<h2>Render order</h2><div class="src">The takes still waiting, in the order they will render. Drag one, or use its arrows. A take that needs a different model or LoRA set than the one before it costs a reload, marked here. The pieces inside a take can't be reordered.</div>
-    <div id="qlist"></div><div class="row"><button id="qown" title="Forget the changes made here">The run's own order</button><button id="qx">Close</button></div>`);
+    <div id="qlist"></div><div class="row"><button id="qown" title="Forget the changes made here">The Run's Own Order</button><button id="qx">Close</button></div>`);
   $("#qx").onclick = closeModal;
   $("#qown").onclick = () => sendOrder([]);
   drawQueue();
@@ -1807,7 +1908,7 @@ function drawMatch() {
   for (const v of $$("#bracket video")) releaseVideo(v);
   $("#bracket").innerHTML = `<div class="bktop"><b>Bracket</b><span>round ${bk.round} of ${bk.rounds} &middot; match ${bk.i / 2 + 1} of ${M} &middot; pick the better one</span><span class="grow"></span>
       <button id="bkmute" title="The take under the mouse is the one heard">${muted ? "Unmute" : "Mute"}</button><button id="bkquit" title="Leave the bracket; nothing is kept (Esc)">Quit (Esc)</button></div>
-    <div class="bkstage">${pair.map((x, s) => `<div class="bkp" data-s="${s}"><div class="cap">${esc(nameOf(x))}</div><video src="${esc(x.t.video)}" poster="${esc(x.t.still)}" loop muted playsinline autoplay preload="auto"></video><button class="pickb">This one (${s ? "&rarr;" : "&larr;"})</button></div>`).join("")}</div>`;
+    <div class="bkstage">${pair.map((x, s) => `<div class="bkp" data-s="${s}"><div class="cap">${esc(nameOf(x))}</div><video src="${esc(x.t.video)}" poster="${esc(x.t.still)}" loop muted playsinline autoplay preload="auto"></video><button class="pickb">This One (${s ? "&rarr;" : "&larr;"})</button></div>`).join("")}</div>`;
   bk.pair = pair.map((x) => x.key); bk.heard = 0;
   const sound = () => $$("#bracket video").forEach((v, s) => { v.muted = muted || s !== bk.heard || !canHear(); v.volume = vol; });
   $$(".bkp").forEach((p, s) => { p.querySelector(".pickb").onclick = () => bracketPick(s); p.querySelector("video").onclick = () => bracketPick(s); p.onmouseenter = () => { bk.heard = s; sound(); }; });
@@ -1830,15 +1931,15 @@ function showRanking(rank, at) {
   const rows = rank.map((k, i) => { const x = getTake(k); return `<div class="rk" data-k="${k}" title="Click to pick it in the grid"><b>${i + 1}</b><img src="${esc(x.t.still)}" alt=""><span>${esc(nameOf(x))}</span></div>`; }).join("");
   const text = rank.map((k, i) => `${i + 1}. ${nameOf(getTake(k))}`).join("\n");
   blind = was;
-  $("#bracket").innerHTML = `<div class="bktop"><b>Bracket: the ranking</b><span>${at ? esc(RY.when(at)) : ""}</span><span class="grow"></span><button id="bkcopy">Copy ranking</button><button id="bknew" title="Start over with a fresh shuffle">New bracket</button><button id="bkquit">Close (Esc)</button></div><div class="bkrank">${rows}</div>`;
+  $("#bracket").innerHTML = `<div class="bktop"><b>Bracket: the ranking</b><span>${at ? esc(RY.when(at)) : ""}</span><span class="grow"></span><button id="bkcopy">Copy Ranking</button><button id="bknew" title="Start over with a fresh shuffle">New Bracket</button><button id="bkquit">Close (Esc)</button></div><div class="bkrank">${rows}</div>`;
   $("#bkquit").onclick = closeBracket; $("#bknew").onclick = () => startBracket();
   $("#bkcopy").onclick = () => copyText(text, "Copied the ranking.");
   for (const r of $$(".bkrank .rk")) r.onclick = () => { const k = r.dataset.k; closeBracket(); st.A = k; st.B = null; focusKey = k; picksChanged(); const el = cellEl(k); if (el) el.scrollIntoView({ block: "center" }); };
 }
 
 // ------------------------------------------------------------ copy ratings, royale
-let saveRoot = null;   // {root, sep}: where the runs are saved on the Comfy machine, asked once so Copy path can copy at the click
-fetch("/h3royale/where").then((r) => r.ok ? r.json() : null).then((d) => { saveRoot = d; }).catch(() => {});
+let saveRoot = null;   // {root, sep}: the folder the open run is in on the Comfy machine, asked when it opens so Copy Path can copy at the click
+$("#copyrat").onclick = () => { if (man) copyRatings(); };
 function copyText(text, okMsg) {
   const fallback = () => modal(`<h2>Copy this</h2><div class="src">The clipboard wasn't reachable from this page, so here is the text to copy by hand.</div><pre>${esc(text)}</pre><div class="row"><button onclick="closeModal()">Close</button></div>`);
   // the old way first: over a plain http address on the network the browser gives a page no clipboard object, and this still copies
@@ -1864,37 +1965,49 @@ function copyRatings() {
 // ------------------------------------------------------------ the foot: what is kept, the cache
 async function renderFoot() {
   let s; try { s = await RY.status(); } catch (err) { return; }
-  const gb = s.cache.bytes / 2 ** 30;
-  $("#foot").innerHTML = `<span>${s.keep_words ? "words are kept with each run" : "words are not kept or shown"}</span> &middot; cache ${gb >= 0.1 ? gb.toFixed(1) + " GB" : Math.round(s.cache.bytes / 2 ** 20) + " MB"}<button id="cclear" title="Empty the cache of rendered pieces, masks and places. Every piece renders again the next time it is needed." ${s.cache.files ? "" : "disabled"}>clear</button>&middot; <button id="setbtn" title="Keeping words, where the cache is and how big">settings</button>`;
+  $("#foot").innerHTML = `<button id="setbtn" title="Rating, playback, what is saved and where, the cache">Settings</button><span>${s.keep_words ? "Words are kept with each run" : "Words are not kept or shown"}</span>`;
   $("#setbtn").onclick = settingsModal;
-  $("#cclear").onclick = async () => {
-    if (!confirm(`Empty the cache (${pl(s.cache.files, "file")})? Every piece renders again the next time it is needed.`)) return;
-    try { await RY.clearCache(); toast("The cache is empty."); } catch (err) { toast(`The cache couldn't be emptied: ${esc(err.message)}`); }
-    renderFoot();
-  };
 }
 
 async function settingsModal() {
-  let got; try { got = await RY.settings(); } catch (err) { return toast(`Comfy didn't send the settings: ${esc(err.message)}`); }
-  const v = got.settings, d = got.defaults;
-  const num = (k, label, unit, hint) => `<label class="opt">${label} <input type="number" min="0" step="any" data-k="${k}" value="${esc(v[k])}" style="width:80px"> ${unit} <span class="dim">(${hint}; ${d[k]} at first)</span></label>`;
-  modal(`<h3>Settings</h3>
-    <label class="opt"><input type="checkbox" data-k="keep_words" ${v.keep_words && !/^(false|off|no|0)$/i.test(String(v.keep_words)) ? "checked" : ""}> keep words <span class="dim">(off: no prompt, storyboard or arm words are saved anywhere, and runs already saved show without their words)</span></label>
-    <label class="opt">cache folder <input type="text" data-k="cache_dir" value="${esc(v.cache_dir)}" placeholder="the default, in Comfy's user folder" style="width:320px"><br><span class="dim">A new folder starts empty: what is cached now stays where it is, and those pieces render again.</span></label>
-    ${num("cache_gb", "rendered pieces", "GB", "the oldest go first; 0 = off, every piece renders fresh")}
-    ${num("mask_cache_gb", "masks", "GB", "the oldest go first; 0 = off")}
-    ${num("places_keep_days", "keep places", "days", "unused ones go after that; 0 = only in their run folder")}
-    <label class="opt"><input type="checkbox" data-k="keep_transcripts" ${v.keep_transcripts && !/^(false|off|no|0)$/i.test(String(v.keep_transcripts)) ? "checked" : ""}> keep dialogue transcripts <span class="dim">(the Rolling box's; off: each one is made again when needed)</span></label>
-    <label class="opt"><input type="checkbox" id="setauto" ${RY.pref("gridAutoplay") !== false ? "checked" : ""}> play the grid by itself <span class="dim">(off: the grid's takes play on hover or Play all; kept in this browser)</span></label>
-    <div class="dim" style="margin-top:6px">The cache is in ${esc(got.cache_path || "")}. Runs are in ${esc(got.runs_path || "")}; deleting a run here removes its folder.</div>
-    <div class="row"><button id="setsave">Save</button><button id="setcancel">Cancel</button><span id="seterr" style="color:var(--bad)"></span></div>`);
+  let got, s; try { [got, s] = await Promise.all([RY.settings(), RY.status()]); } catch (err) { return toast(`Comfy didn't send the settings: ${esc(err.message)}`); }
+  const v = got.settings, d = got.defaults, on = (k) => v[k] && !/^(false|off|no|0)$/i.test(String(v[k]));
+  const row = (label, control, hint) => `<div class="k">${label}</div><div>${control}${hint ? `<div class="h">${hint}</div>` : ""}</div>`;
+  const tick = (k, label, hint) => row(label, `<input type="checkbox" data-k="${k}" ${on(k) ? "checked" : ""}>`, hint);
+  const num = (k, label, unit, hint) => row(label, `<input type="number" min="0" step="any" data-k="${k}" value="${esc(v[k])}"> ${unit}`, `${hint} Starts at ${d[k]}.`);
+  const gb = s.cache.bytes / 2 ** 30, held = gb >= 0.1 ? gb.toFixed(1) + " GB" : Math.round(s.cache.bytes / 2 ** 20) + " MB";
+  modal(`<h2 class="big">Settings</h2><div class="set">
+    <h4>Rating</h4>
+    ${row("Default Thumbs", `<input type="text" data-k="default_thumbs" value="${esc(v.default_thumbs)}" placeholder="separate, by, comma">`, "The thumbs a run starts with. Up to four. Custom Thumbs in the toolbar still changes them for one run.")}
+    ${tick("blind_new", "Start New Runs Blind", "Runs started from now on open in a shuffled order with their settings hidden. Untick Blind Rating in a run to reveal it.")}
+    <h4>Playback</h4>
+    ${row("Play the Grid by Itself", `<input type="checkbox" id="setauto" ${RY.pref("gridAutoplay") !== false ? "checked" : ""}>`, "Off: the grid's takes play on hover or with Play All. Kept in this browser.")}
+    <h4>What Is Saved</h4>
+    ${tick("keep_words", "Keep Words", "Off: no prompt, storyboard or arm words are saved anywhere, and runs already saved show without their words.")}
+    ${tick("keep_transcripts", "Keep Dialogue Transcripts", "The Rolling box's. Off: each one is made again when needed.")}
+    ${row("Runs Folder", `<input type="text" data-k="runs_dir" value="${esc(v.runs_dir)}" placeholder="Comfy's output folder">`, `New runs are saved here; now ${esc(got.runs_path || "")}. Runs already in Comfy's output folder stay there and stay in the list. Deleting a run on the page removes its folder.`)}
+    <h4>Cache</h4>
+    ${row("Cache Folder", `<input type="text" data-k="cache_dir" value="${esc(v.cache_dir)}" placeholder="Comfy's user folder">`, `Now ${esc(got.cache_path || "")}. A new folder starts empty: what is cached now stays where it is, and those pieces render again.`)}
+    ${num("cache_gb", "Rendered Pieces", "GB", "The oldest go first. 0 = off: every piece renders fresh.")}
+    ${num("mask_cache_gb", "Masks", "GB", "The oldest go first. 0 = off.")}
+    ${num("places_keep_days", "Keep Places", "days", "Unused ones go after that. 0 = only in their run folder.")}
+    ${row("In the Cache Now", `<span id="cheld">${held}</span> <button id="cclear" style="margin-left:8px" title="Empty the cache of rendered pieces, masks and places. Every piece renders again the next time it is needed." ${s.cache.files ? "" : "disabled"}>Clear Cache</button>`, "")}
+    </div>
+    <div class="row stick"><button id="setsave">Save</button><button id="setcancel">Cancel</button><span id="seterr" style="color:var(--bad)"></span></div>`, "tall");
   $("#setcancel").onclick = closeModal;
+  $("#cclear").onclick = async () => {
+    if (!confirm(`Empty the cache (${pl(s.cache.files, "file")})? Every piece renders again the next time it is needed.`)) return;
+    try { await RY.clearCache(); toast("The cache is empty."); if ($("#cheld")) { $("#cheld").textContent = "0 MB"; $("#cclear").disabled = true; } } catch (err) { toast(`The cache couldn't be emptied: ${esc(err.message)}`); }
+  };
   $("#setsave").onclick = async () => {
     RY.pref("gridAutoplay", $("#setauto").checked);
     const body = {};
     for (const el of $$("#modal [data-k]")) body[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
-    try { await RY.settings(body); closeModal(); toast("Settings saved. They count from the next thing that runs."); renderFoot(); }
-    catch (err) { $("#seterr").textContent = err.message; }
+    try {
+      const saved = await RY.settings(body); CFG = saved.settings || CFG;
+      closeModal(); toast("Settings saved. They count from the next thing that runs."); renderFoot();
+      if (man) { $("#tnames").value = thumbs().join(", "); renderTools(); patchGrid(); }
+    } catch (err) { $("#seterr").textContent = err.message; }
   };
 }
 
@@ -1980,7 +2093,8 @@ const wanted = new URLSearchParams(location.search).get("run");
 (function start() {
   if (RY.pref("sideCollapsed") ?? narrow()) { $("#side").classList.add("collapsed"); $("#sidetog").innerHTML = "&rsaquo;"; }
   RY.onTrouble((msg) => { $("#trouble").textContent = msg || ""; $("#trouble").classList.toggle("on", !!msg); });
-  RY.start(); renderFoot();
+  RY.settings().then((g) => { CFG = g.settings || {}; }).catch(() => {}).then(() => RY.start());
+  renderFoot();
   if (location.hash === "#settings") settingsModal();   // Comfy's first-run note opens the page here
 })();
 // a note still being typed when the page is closed is saved on the way out

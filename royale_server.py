@@ -20,7 +20,8 @@
   POST /h3royale/run/<id>/control     {stop_after, order}: kept in control.json, which the run reads between
                                       takes (rolling_royale.py)
   GET  /h3royale/run/<id>/frame/<take file>/<n>     frame n of a take as a small jpg (the join strip)
-  POST /h3royale/run/<id>/export      {takes: [arm-take], labels: [png data], w, h, label_h, cols}: one mp4 of those takes
+  POST /h3royale/run/<id>/export      {takes: [arm-take], labels: [png data] or [], w, h, label_h, cols or pos: [[col, row]],
+                                      canvas: [w, h] or null, sound}: one mp4 of those takes
                                       side by side on one playhead, each under its label; answers {file}
   POST /h3royale/run/<id>/queue       {what: upscale, arm, take}, {what: place, seed}, {what: continue} or
                                       {what: places}: builds a job from the run's job.json (royale_jobs.py) and puts
@@ -60,14 +61,31 @@ _stills = asyncio.Semaphore(2)
 
 
 def _root():
-    return os.path.join(folder_paths.get_output_directory(), "h3_royale")
+    """Where new runs go."""
+    return royale_config.runs_dir()
+
+
+def _roots():
+    """Every folder runs are listed from: the one in Settings, and Comfy's output folder, where runs made before
+    the folder was set still are."""
+    a, b = _root(), royale_config.default_runs_dir()
+    return [a] if os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b)) else [a, b]
+
+
+def _dir(rid):
+    """A run's folder, in whichever of the folders it is."""
+    for root in _roots():
+        d = os.path.join(root, rid)
+        if os.path.isdir(d):
+            return d
+    return os.path.join(_root(), rid)
 
 
 def _run_dir(request):
     rid = request.match_info["run"]
     if not RUN_ID.match(rid):
         raise web.HTTPNotFound()
-    d = os.path.join(_root(), rid)
+    d = _dir(rid)
     if not os.path.isdir(d):
         raise web.HTTPNotFound()
     return d
@@ -234,7 +252,7 @@ def _row(man):
 
 
 def _entry(rid):
-    d = os.path.join(_root(), rid)
+    d = _dir(rid)
     keep = royale_config.keep_words()
     sig = (_stat(os.path.join(d, "royale.json")), _stat(os.path.join(d, "page.json")),
            _stat(os.path.join(d, "ratings.json")), keep, _stat(os.path.join(d, "control.json")))
@@ -263,11 +281,12 @@ def _entry(rid):
 def _list():
     """Every v2 run, newest first. The folder is looked at no more than once a second."""
     if time.time() - _state["listed"] > 1.0:
-        root = _root()
-        try:
-            names = [x for x in os.listdir(root) if RUN_ID.match(x)]
-        except OSError:
-            names = []
+        names = set()
+        for root in _roots():
+            try:
+                names.update(x for x in os.listdir(root) if RUN_ID.match(x))
+            except OSError:
+                pass
         for gone in set(_index) - set(names):
             del _index[gone]
         _state["ids"] = [rid for rid in sorted(names, reverse=True) if _entry(rid)["man"] is not None]
@@ -289,7 +308,7 @@ def _number(ids):
         if name.lower() not in seen:
             seen.add(name.lower())
             continue
-        d = os.path.join(_root(), rid)
+        d = _dir(rid)
         page = _read_json(os.path.join(d, "page.json"))
         page = page if isinstance(page, dict) else {}
         if isinstance(page.get("name"), str):
@@ -384,9 +403,10 @@ def _frame(video, out, n, fps):
     return True
 
 
-def _export(d, files, labels, w, h, lh, cols, out):
-    """One mp4: each take scaled into a w x h box under its label (a picture lh tall), cols to a row, all on one
-    playhead; the sound is the first take's. Returns "" or what went wrong."""
+def _export(d, files, labels, w, h, lh, pos, canvas, sound, out):
+    """One mp4: each take scaled into a w x h box under its label (a picture lh tall; none when lh is 0), each at its
+    (column, row) in pos, all on one playhead, centred on a canvas of a set size when one is given; the sound is the
+    first take's, or none. Returns "" or what went wrong."""
     exe = shutil.which("ffmpeg")
     if exe is None:
         return "ffmpeg isn't installed on the Comfy machine"
@@ -401,15 +421,16 @@ def _export(d, files, labels, w, h, lh, cols, out):
             tmp.append(path)
             cmd += ["-i", path]
         for k in range(n):
-            graph.append(f"[{k}:v]fps=24,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h + lh}:(ow-iw)/2:{lh}+({h}-ih)/2:black,setsar=1[p{k}];"
-                         f"[{n + k}:v]scale={w}:{lh}[l{k}];[p{k}][l{k}]overlay=0:0[t{k}]")
+            box = f"[{k}:v]fps=24,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h + lh}:(ow-iw)/2:{lh}+({h}-ih)/2:black,setsar=1"
+            graph.append(f"{box}[p{k}];[{n + k}:v]scale={w}:{lh}[l{k}];[p{k}][l{k}]overlay=0:0[t{k}]" if lh else f"{box}[t{k}]")
         if n == 1:
-            graph.append("[t0]null[out]")
+            graph.append("[t0]null[g]")
         else:
-            layout = "|".join(f"{(k % cols) * w}_{(k // cols) * (h + lh)}" for k in range(n))
-            graph.append("".join(f"[t{k}]" for k in range(n)) + f"xstack=inputs={n}:layout={layout}:fill=black[out]")
+            layout = "|".join(f"{c * w}_{r * (h + lh)}" for c, r in pos)
+            graph.append("".join(f"[t{k}]" for k in range(n)) + f"xstack=inputs={n}:layout={layout}:fill=black[g]")
+        graph.append(f"[g]pad={canvas[0]}:{canvas[1]}:(ow-iw)/2:(oh-ih)/2:black[out]" if canvas else "[g]null[out]")
         part = out[:-4] + ".tmp.mp4"
-        cmd += ["-filter_complex", ";".join(graph), "-map", "[out]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
+        cmd += ["-filter_complex", ";".join(graph), "-map", "[out]"] + (["-map", "0:a?"] if sound else []) + ["-c:v", "libx264", "-preset", "veryfast",
                 "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", part]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0 or not os.path.isfile(part):
@@ -526,7 +547,8 @@ def register(routes):
 
     @routes.get("/h3royale/where")
     async def where(request):
-        return _json({"root": _root(), "sep": os.sep})
+        rid = request.query.get("run", "")
+        return _json({"root": os.path.dirname(_dir(rid)) if RUN_ID.match(rid) else _root(), "sep": os.sep})
 
     @routes.get("/h3royale/status")
     async def status(request):
@@ -697,14 +719,26 @@ def register(routes):
         man = _entry(rid)["man"]
         try:
             body = await request.json()
-            keys, w, h, lh, cols = list(body["takes"]), int(body["w"]), int(body["h"]), int(body["label_h"]), int(body["cols"])
-            labels = [base64.b64decode(str(x).split(",", 1)[-1]) for x in body["labels"]]
-        except (ValueError, KeyError, TypeError, RecursionError):
+            keys, w, h, lh = list(body["takes"]), int(body["w"]), int(body["h"]), int(body["label_h"])
+            labels = [base64.b64decode(str(x).split(",", 1)[-1]) for x in body["labels"]] if lh else []
+            if body.get("pos") is not None:
+                pos = [(int(c), int(r)) for c, r in body["pos"]]
+            else:
+                cols = int(body["cols"])
+                pos = [(k % cols, k // cols) for k in range(len(keys))] if cols >= 1 else []
+            canvas = [int(x) for x in body["canvas"]] if body.get("canvas") else None
+            sound = bool(body.get("sound", True))
+        except (ValueError, KeyError, TypeError, RecursionError, ZeroDivisionError):
             return _fail("the export request wasn't readable")
-        if man is None or not 1 <= len(keys) <= 12 or len(labels) != len(keys) or not 1 <= cols <= len(keys):
-            return _fail("an export is 1 to 12 takes of one run")
-        if w % 2 or h % 2 or lh % 2 or not (64 <= w <= 1920 and 64 <= h <= 1920 and 16 <= lh <= 200) or sum(map(len, labels)) > 8_000_000:
+        if man is None or not 1 <= len(keys) <= 12 or len(labels) != (len(keys) if lh else 0) or len(pos) != len(keys) \
+                or len(set(pos)) != len(pos) or any(not (0 <= c < 12 and 0 <= r < 12) for c, r in pos):
+            return _fail("an export is 1 to 12 takes of one run, each in its own spot")
+        gw, gh = (1 + max(c for c, _ in pos)) * w, (1 + max(r for _, r in pos)) * (h + lh)
+        if w % 2 or h % 2 or lh % 2 or not (64 <= w <= 3840 and 64 <= h <= 3840 and (lh == 0 or 16 <= lh <= 200)) \
+                or sum(map(len, labels)) > 8_000_000 or gw > 7680 or gh > 7680:
             return _fail("the export's sizes are out of range")
+        if canvas and (len(canvas) != 2 or canvas[0] % 2 or canvas[1] % 2 or not (gw <= canvas[0] <= 7680 and gh <= canvas[1] <= 7680)):
+            return _fail("the export's size is smaller than its takes, or out of range")
         files = []
         for key in keys:
             m = re.match(r"^(\d+)-(\d+)$", str(key))
@@ -713,8 +747,12 @@ def register(routes):
             if not take or take.get("status") != "done" or not os.path.isfile(os.path.join(d, str(take.get("file")))):
                 return _fail(f"take {key} isn't finished, so it can't be in the export")
             files.append(take["file"])
-        name = f"export_{time.strftime('%H%M%S')}.mp4"
-        err = await asyncio.get_running_loop().run_in_executor(None, _export, d, files, labels, w, h, lh, cols, os.path.join(d, name))
+        stem, k = f"export_{time.strftime('%H%M%S')}", 1
+        name = stem + ".mp4"
+        while os.path.exists(os.path.join(d, name)):      # several videos of one export land in the same second
+            k += 1
+            name = f"{stem}_{k}.mp4"
+        err = await asyncio.get_running_loop().run_in_executor(None, _export, d, files, labels, w, h, lh, pos, canvas, sound, os.path.join(d, name))
         return _fail(err, 500) if err else _json({"ok": True, "file": name})
 
     @routes.post("/h3royale/run/{run}/delete")
@@ -723,7 +761,7 @@ def register(routes):
         e = _entry(rid)
         if e["man"] is not None and e["man"].get("status") == "running":
             return _fail("This run is still rendering. Stop it first, then delete it.", 409)
-        if os.path.dirname(os.path.realpath(d)) != os.path.realpath(_root()):
+        if os.path.dirname(os.path.realpath(d)) not in [os.path.realpath(r) for r in _roots()]:
             raise web.HTTPNotFound()
         # moved aside first: on Windows that only works when no file of the run is open, so a run is deleted
         # whole or not at all

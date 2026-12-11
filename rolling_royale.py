@@ -1438,7 +1438,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
 
     # ---- the run folder and its manifest
     run_id = time.strftime("%Y%m%d_%H%M%S")
-    folder = os.path.join(folder_paths.get_output_directory(), "h3_royale", run_id)
+    folder = os.path.join(royale_config.runs_dir(), run_id)
     os.makedirs(folder, exist_ok=True)
     man = {"v": 2, "id": run_id, "name": str(run_name or "").strip(), "privacy": "everything" if keep else "no words",
            "status": "running", "started": time.time(), "finished": None, "fps": rolling_core.FPS, "seed": seed,

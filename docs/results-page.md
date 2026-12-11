@@ -29,7 +29,7 @@ What you can do with it:
 - **Compare two takes** side by side or flipped in place, frame by frame, with jumps to the joins.
 - **See what a take ran on**: its settings against the baseline, the prompt, and what each piece of it was sent.
 - **Start something from a take**: upscale it, or open it in Comfy as the baseline of a new run.
-- **Export** several takes as one side-by-side video.
+- **Export** several takes as one video, or several, in the layout and size you choose.
 
 ## The run list
 
@@ -43,11 +43,10 @@ Down the left: every run, newest first, with a still, its name, when it started,
 
 ```
 Compare (Enter)         open the picked takes full window
-Settings and prompt     the panel described below (I)
-Copy ratings            every rated take's arm, seed, thumbs, score and note, as plain text
-Export                  one video of several takes side by side
-Load into workflow      open this run in Comfy as a new unsaved workflow
-Delete run              the run and its takes; not while it is rendering
+Info (I)                the settings and prompt panel described below
+Export                  several takes as one video, or several
+Load into Workflow      open this run in Comfy as a new unsaved workflow
+Delete Run              the run and its takes; not while it is rendering
 ```
 
 **Load into workflow** opens Comfy in a new browser tab with the run's workflow as a new, unsaved tab: its layout, every setting, the arms, the prompt and the storyboard. Nothing is saved or queued, and none of your saved workflows is touched.
@@ -75,8 +74,8 @@ One cell per take, always, with a still. A cell under the mouse plays; **Play al
 
 - **Picking.** Click a take to pick it as A, the next as B; with both picked, a click replaces the side that moves. Click a picked take to unpick it: the other keeps its letter, and the next click fills the empty one. Shift-click picks B. Double-click opens one take alone. With one take picked, it is the one heard in the grid, moved by the arrows and rated by the keys.
 - **Headers.** The ▸ in the grid's top-left corner opens the column and row heads to their full text, for when the cells are too small to show a setting in full; ▾ cuts them back.
-- **Transport.** Play all, one frame back and forward, speed (1x, 1/2, 1/4), mute, and a scrub bar that moves every take.
-- **Cell size.** `Auto-fit` makes the cells as large as fit in the window; the `Size` slider sets it by hand, down to small enough to see a large run at once. The mouse wheel on the slider, or Ctrl and the wheel over the grid, changes it too.
+- **Transport.** Play All, one frame back and forward, speed (1x, 1/2, 1/4), mute, and a scrub bar that moves every take.
+- **Cell size.** `Auto-Fit` makes the cells as large as fit in the window; the `Size` slider sets it by hand, down to small enough to see a large run at once. The mouse wheel on the slider, or Ctrl and the wheel over the grid, changes it too.
 - **A take still waiting, rendering or failed** is shown as such in its cell. A waiting or rendering take shows a strip with one segment per piece: grey to render, orange rendering, green rendered, blue already in the cache, faded blue rendered by an earlier take of this run. A rendering take also says about how long it has left. A waiting take gets its strip once the run has loaded its model file and text encoder (at the start of its first take for most runs); a failed one carries its error.
 
 ## From ratings to a picture of the run
@@ -115,15 +114,15 @@ Two ways to keep your own expectations out of it:
 
 - **Blind Rating** puts the finished takes in a shuffled order that stays put, numbers them, and hides which arm each one is everywhere on the page, the settings panel included. Rate them, then untick blind: the grid goes back to its layout with the ratings in place.
 - **Bracket Rating** shuffles the finished takes and shows two at a time. Pick the better one (left / right arrow) and it goes on to the next round, until one is left. The result is a ranking of every take, kept with the run, which can be copied as text. It needs at least two finished takes.
-- **Clear ratings** clears every rating of the run after asking: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.
+- **Clear Ratings** clears every rating of the run after asking: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.
 
 https://github.com/user-attachments/assets/72fdbf25-8370-4add-89ce-b16b3ce9fd87
 
 ### 3. Lay the grid out by what the run changed
 
 ```
-across            a setting that differs between the arms: one column per value
-down              (nothing), or another of those settings
+Across            a setting that differs between the arms: one column per value
+Down              (nothing), or another of those settings
 swap (G)          swap across and down, when down is a setting
 ```
 
@@ -145,8 +144,8 @@ https://github.com/user-attachments/assets/455d8be7-5d01-4341-8939-7c8f1c53cf64
 ```
 Heatmap Color      0-10 / thumb: <each of your names> / nothing; starts on 0-10
 the map            under across and down: one block per take, in the grid's layout, in those colours; ▾ folds it
-Heatmap On Clips   the same colours on the clips' frames (off at first)
-display notes      each take's note in the strip under its clip (off at first)
+Heatmap on Clips   the same colours on the clips' frames (off at first)
+Display Notes      each take's note in the strip under its clip (off at first)
 ```
 
 ```
@@ -174,8 +173,8 @@ The map shows the whole run as colour at once, whatever the size of the cells.
 
 ### Taking it with you
 
-- **Copy ratings** (top of the run) copies every rated take as plain text: its arm and what the arm changes, its seed, its thumbs, score and note.
-- **Export** makes one video of chosen takes side by side, each under its settings.
+- **Copy Ratings** (in the toolbar, with the other rating controls) copies every rated take as plain text: its arm and what the arm changes, its seed, its thumbs, score and note.
+- **Export** makes a video of chosen takes on one playhead, each under its settings.
 - In compare, the **map** (M) shows the whole run as small stills in the grid's layout, framed in the `Heatmap Color` colours, with A and B marked. Click a still to put that take on screen.
 
 What I mostly do with Copy ratings is paste it into a chat with an assistant and ask what's going wrong. Twelve lines of thumbs and notes is a small enough thing for it to read all at once, and it is quicker than I am at seeing which setting the bad ones share. This is the run in the picture above:
@@ -190,17 +189,19 @@ https://github.com/user-attachments/assets/ae1175cc-4ec1-40c9-9682-415f15778a5c
 
 
 ```
-side by side / flip in place (S)     two pictures next to each other, or one place you flip between
-show the other side (F)              in flip mode
-prev / next, arrows                  step one side through the run while the other stays put
-step this side instead (L)           swap which side stays
-same seed                            left and right step through the arms on the seed of the side that stays
-map (M)                              the whole run as stills under the picture; click one to put it on screen
-info (I)                             settings and prompt, beside the picture
+Side by Side / Flip in Place (S)     two pictures next to each other, or one place you flip between
+Show A / Show B (F)                  in flip mode
+Previous / Up / Down / Next, arrows  step one side through the run while the other stays put
+Step A Instead / Step B Instead (L)  swap which side stays
+Same Seed                            left and right step through the arms on the seed of the side that stays
+Map (M)                              the whole run as stills under the picture; click one to put it on screen
+Info (I)                             settings and prompt, beside the picture
 ```
 
+- The rating row under the pictures (0-10, thumbs, note) is for the side that moves; the side that stays is what you are rating against.
+- Flip in Place, Same Seed and the playback speed are remembered in this browser.
 - Both sides run on one playhead: play, one frame back and forward (`,` `.`), speed, volume and a scrub bar.
-- **Joins.** For a take made of several pieces, `[` and `]` jump to where the pieces join, and the scrub bar shows each piece and the frames a bridge holds from the shots it holds (one side only for a `hold start` or `hold end` bridge).
+- **Joins.** For a take made of several pieces, the Join buttons and `[` and `]` jump to where the pieces join, and the scrub bar shows each piece and the frames a bridge holds from the shots it holds (one side only for a `hold start` or `hold end` bridge).
 - In side by side, click a picture to hear that side.
 - Number keys score the side that moves and `+` / `-` set its first thumb (see "Rate the takes" above).
 
@@ -247,21 +248,40 @@ Both go into Comfy's queue and show up in the run list by themselves.
 
 ## Export
 
-**Export** makes one video of several takes side by side on one playhead, each under a label with what its arm changes, its arm number and its seed. The sound is the first take's.
+**Export** makes one video of several takes on one playhead, or several videos. A sketch beside the choices shows the layout, the final size in pixels and how many videos will be made.
 
 ```
-A and B                         the picked takes
-every arm on seed N             one seed across all arms
-every finished take of the run
+Takes     A and B / Every arm on seed N / Every finished take of the run / What the grid shows now
+Layout    Automatic (up to four in a row) / Side by side / Stacked / Grid, N across / As on the page (the grid's across and down)
+Split     No, one video / One per seed / One per arm / Every N takes
+Size      Automatic (takes up to 960 wide, 4K at most) / 1080p / 1440p / 4K / Custom width
+Labels    each take under what its arm changes, its arm number and its seed; or none
+Sound     the first take's, or none
 ```
 
-An export holds 12 takes at most. The video is downloaded and also kept in the run's folder.
+- A fixed size is the whole video's: the takes shrink to fit inside it and are never stretched.
+- One video holds 12 takes at most; split to export more.
+- Each video is downloaded and also kept in the run's folder. The choices are remembered in this browser.
 
 ## The foot of the page
 
 - Whether words are kept with each run.
-- The size of the cache, with **clear**: empties the cache of rendered pieces, masks and places, so every piece renders again the next time it is needed.
-- **settings**: keep words, the cache folder, the sizes of the two caches and how many days places are kept (0 turns each off), and whether dialogue transcripts are kept. Saved to `h3_royale.json` in Comfy's user folder; they count from the next thing that runs. The old page is still at `/h3royale/old`.
+- **Settings**, saved to `h3_royale.json` in Comfy's user folder; they count from the next thing that runs:
+
+```
+Default Thumbs             the thumbs a run starts with (up to four); Custom Thumbs still changes them for one run
+Start New Runs Blind       runs started from then on open blind
+Play the Grid by Itself    kept in this browser
+Keep Words                 off: nothing typed is saved or shown
+Keep Dialogue Transcripts  the Rolling box's
+Runs Folder                where new runs are saved; runs already in Comfy's output folder stay there and stay in the list
+Cache Folder               where rendered pieces, masks and places are kept
+Rendered Pieces, Masks     the size of each cache in GB; 0 turns it off
+Keep Places                days; 0 turns it off
+Clear Cache                empties the cache, so every piece renders again the next time it is needed
+```
+
+The old page is still at `/h3royale/old`.
 
 A run made with words not kept shows its settings and takes but not its prompt, storyboard or what its pieces were sent, and cannot be upscaled, continued or re-run from the page. Load into workflow still opens it, with the prompt and storyboard empty.
 
