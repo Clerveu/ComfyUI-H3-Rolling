@@ -993,6 +993,13 @@ def _units(S, frames_list):
     return u
 
 
+def _piece_units(S, render, up):
+    """(first stage, upscale or None): one piece's share of the work, in the same units as _units."""
+    px = (S["width"] // 32 * 32) * (S["height"] // 32 * 32) / BASE_PIXELS
+    return (round(S["steps"] * px * render / BASE_FRAMES, 4),
+            round(S["upscale_steps"] * (S["upscale_mp"] * 1024 * 1024 / BASE_PIXELS) * render / BASE_FRAMES, 4) if up else None)
+
+
 def _remember(S, frames_list, seconds):
     u = _units(S, frames_list)
     if u <= 0:
@@ -1445,6 +1452,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                                [{"seed": seed + SEED_STEP * t, "status": "waiting"} for t in range(a["S"]["seeds"])])}
                     for a in arms]}
     man["order"] = [a["n"] for a in order]   # the arms in the order they render, unless the page asks otherwise
+    # for the page's time left before this run has finished a piece: this machine's seconds per unit, and per piece
+    man["rate"] = {"k": round(_k()[0], 3), "overhead": PIECE_OVERHEAD}
     if mode == "places only":
         man["mode"] = mode
     if place_on:
@@ -1556,7 +1565,12 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             print(f"{TAG} loading {S['model']}")
             model_cache["base"] = nodes.UNETLoader().load_unet(S["model"], "default")[0]
             model_cache["unet"] = S["model"]
-        m = model_cache["base"]
+        model_cache["chain"], model_cache["model"] = ch, chained(S, model_cache["base"])
+        return model_cache["model"]
+
+    def chained(S, m):
+        """The base model m with S's LoRAs and attention on: a patched copy, nothing is loaded onto the card."""
+        ch = chain_of(S)
         if _debug().get("probe") and ch[1]:
             probe_patch(m, ch[1][0][0])
         for x in ch[1]:  # in the rows' order: Comfy's loader, or the Modality pack's node for a LoRA with a side number
@@ -1568,9 +1582,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 raise ValueError("comfy kitchen attention isn't available in this Comfy (it needs an Nvidia or AMD card)")
             m = m.clone()
             m.set_model_optimized_attention(fn)
-        m = with_sparse(m, ch[3])
-        model_cache["chain"], model_cache["model"] = ch, m
-        return m
+        return with_sparse(m, ch[3])
 
     def draw_place(s, used, pl=None):
         """One place on seed s, with the baseline's model and settings; its picture is copied into the run folder.
@@ -1613,18 +1625,107 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         except (OSError, ValueError):
             return {}
 
+    todo = []   # the takes still waiting, filled when the takes start (a places only run has none)
+
+    def todo_in_order():
+        """The takes still waiting, in the order they will render as the page has asked for it now."""
+        want = [k for k in control().get("order") or [] if isinstance(k, str)]
+        key = {f"{a['n']}-{t}": (a, t) for a, t in todo}
+        first = [k for k in dict.fromkeys(want) if k in key]
+        return [key[k] for k in first] + [x for x in todo if f"{x[0]['n']}-{x[1]}" not in first]
+
     def takes_in_order():
-        todo = [(a, t) for a in order for t in range(a["S"]["seeds"])]
+        todo[:] = [(a, t) for a in order for t in range(a["S"]["seeds"])]
         while todo:
             mm.throw_exception_if_processing_interrupted()
-            c = control()
-            if c.get("stop_after"):
+            if control().get("stop_after"):
                 print(f"{TAG} stopped from the results page after the take that was rendering; {len(todo)} take(s) not rendered")
                 return
-            want = [k for k in c.get("order") or [] if isinstance(k, str)]
-            pick = next((x for k in want for x in todo if f"{x[0]['n']}-{x[1]}" == k), todo[0])
+            pick = todo_in_order()[0]
             todo.remove(pick)
             yield pick
+
+    def take_call(model, a, take_seed, **more):
+        """One take of arm a through the Timeline engine; names_only=True names its pieces and renders nothing."""
+        S = a["S"]
+        tl, p_text, solo, notes, tl_pins = timeline_for(S, take_seed)
+        return rolling_timeline.run_timeline(
+            model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
+            round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
+            S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode=S["bridge_method"],
+            runup=17 if S["lead_in"] else 0, bridge_color=S["bridge_color"],
+            audio=S["audio"], audio_2=S["audio_2"], ref_audio_2=ref_audio_2, sound=S["sound"],
+            volume=S["volume"], upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
+            upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
+            frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
+            solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
+            piece_cache=False if a["control"] else None, keep_still=False,
+            keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
+            source_video=source_video, source_mask=source_mask, source=S["source"],
+            control_video=control_video, lock=S["lock"],
+            model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
+            pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"], upscale_model=S.get("upscale_model"),
+            mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
+            stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S), **more)
+
+    # ---- which pieces of the waiting takes will come from the cache, for the page's strips and its time left.
+    # A take is named once its model file and text encoder are loaded (its LoRAs go onto a copy, nothing new is
+    # loaded); a take on another model file or encoder is named when the run gets to that model.
+    names = {}   # (arm, take) -> run_timeline's names_only answer; None = it couldn't be named
+
+    def name_takes(now):
+        """Name the take that is starting and every waiting take the loaded model and encoder can name. -> the
+        seconds it took."""
+        t0, n, built = time.time(), 0, {}
+        for a, t in [now] + todo:
+            S = a["S"]
+            if (a["n"], t) in names or S["model"] != model_cache["unet"] or model_cache["base"] is None or (
+                    S.get("encoder") and S["encoder"] not in (base["encoder"], clip_cache["name"])):
+                continue
+            ch = chain_of(S)
+            try:
+                if ch not in built:
+                    built[ch] = model_cache["model"] if model_cache["chain"] == ch else chained(S, model_cache["base"])
+                names[(a["n"], t)] = take_call(with_shift(built[ch], S), a, seed + SEED_STEP * t, names_only=True)
+                n += 1
+            except mm.InterruptProcessingException:
+                raise
+            except Exception as e:  # the strip shows it as not checked; the take itself says what's wrong when it runs
+                names[(a["n"], t)] = None
+                print(f"{TAG} arm {a['n']} seed {seed + SEED_STEP * t}: couldn't work out its cache names ({type(e).__name__}: {e})")
+        if n:
+            print(f"{TAG} worked out the cache names of {n} waiting take(s) in {time.time() - t0:.1f}s")
+        return time.time() - t0
+
+    def label_takes(now):
+        """Mark each piece of each named waiting take: cached (in the cache now), shared (a take before it in this
+        run renders it) or render. now = the take that is starting, which renders first."""
+        will = set()
+        for a, t in [now] + todo_in_order():
+            nm, entry = names.get((a["n"], t)), man["arms"][a["n"]]["takes"][t]
+            first = (a["n"], t) == (now[0]["n"], now[1])
+            if not first:
+                entry.pop("expect", None)
+            if nm is None:
+                continue
+            out = []
+            for p in nm["pieces"]:
+                row = {"name": p["name"], "kind": p["kind"], "frames": p["frames"]}
+                row["u_lo"], row["u_hi"] = _piece_units(a["S"], p["render"], nm["upscale"])
+                for stage in ("lo", "hi") if nm["upscale"] else ("lo",):
+                    fp = p[stage]
+                    if not nm["cache"] or fp is None:
+                        row[stage] = "render"
+                    elif rolling_timeline.cache_has(fp):
+                        row[stage] = "cached"
+                    elif fp in will:
+                        row[stage] = "shared"
+                    else:
+                        row[stage], _ = "render", will.add(fp)
+                row.setdefault("hi", None)
+                out.append(row)
+            if not first:
+                entry["expect"] = {"upscale": nm["upscale"], "pieces": out}
 
     done = 0
     try:
@@ -1652,19 +1753,20 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             _write(mpath, man)
 
             def on_progress(ev, S=S, prog=prog):
-                """What the page's progress strip reads: each piece's state, its share of the work (the same
-                units as the plan's estimate) and how long its sampling steps took."""
+                """What the page's progress strip reads: each piece's state (the ones already in the cache marked
+                so from the start), its share of the work (the same units as the plan's estimate) and how long its
+                sampling steps took."""
                 now = round(time.time(), 2)
                 if ev.get("event") == "pieces":
-                    px = (S["width"] // 32 * 32) * (S["height"] // 32 * 32) / BASE_PIXELS
                     up = bool(ev["upscale"])
-                    up_px = S["upscale_mp"] * 1024 * 1024 / BASE_PIXELS
                     prog["upscale"] = up
-                    prog["pieces"] = [
-                        {"name": p["name"], "kind": p["kind"], "frames": p["frames"],
-                         "u_lo": round(S["steps"] * px * p["render"] / BASE_FRAMES, 4),
-                         "u_hi": round(S["upscale_steps"] * up_px * p["render"] / BASE_FRAMES, 4) if up else None,
-                         "lo": "waiting", "hi": "waiting" if up else None} for p in ev["pieces"]]
+                    prog["pieces"] = []
+                    for p in ev["pieces"]:
+                        u_lo, u_hi = _piece_units(S, p["render"], up)
+                        has = p.get("cached") or (False, False)
+                        prog["pieces"].append({"name": p["name"], "kind": p["kind"], "frames": p["frames"], "u_lo": u_lo, "u_hi": u_hi,
+                                               "lo": "cached" if has[0] else "waiting",
+                                               "hi": ("cached" if has[1] else "waiting") if up else None})
                 else:
                     p, stage = prog["pieces"][ev["piece"]], ev["stage"]
                     p[stage] = ev["state"]
@@ -1684,26 +1786,13 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                       f"{torch.cuda.memory_allocated() / 2**30:.2f}, reserved {torch.cuda.memory_reserved() / 2**30:.2f}")
             try:
                 model = with_shift(model_for(S), S)
-                tl, p_text, solo, notes, tl_pins = timeline_for(S, take_seed)
-                frames, _, take_plan = rolling_timeline.run_timeline(
-                    model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
-                    round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
-                    S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode=S["bridge_method"],
-                    runup=17 if S["lead_in"] else 0, bridge_color=S["bridge_color"],
-                    audio=S["audio"], audio_2=S["audio_2"], ref_audio_2=ref_audio_2, sound=S["sound"],
-                    volume=S["volume"], upscale_pass=S["upscale"], upscale_megapixels=S["upscale_mp"],
-                    upscale_steps=S["upscale_steps"], upscale_denoise=S["upscale_denoise"],
-                    frame_labels=frame_labels, pictures=pictures, ref_video=ref_video, ref_audio=ref_audio,
-                    solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
-                    piece_cache=False if a["control"] else None, stream_to=os.path.join(folder, name), report=rep, keep_still=False,
-                    keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
-                    source_video=source_video, source_mask=source_mask, source=S["source"],
-                    control_video=control_video, lock=S["lock"],
-                    model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
-                    pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"], upscale_model=S.get("upscale_model"),
-                    mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
-                    stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S),
-                    progress=on_progress)
+                clip_for(S)
+                t0 += name_takes((a, t))   # not part of this take's time
+                label_takes((a, t))
+                take.pop("expect", None)
+                _write(mpath, man, patience=1.0)
+                frames, _, take_plan = take_call(model, a, take_seed, stream_to=os.path.join(folder, name), report=rep,
+                                                 progress=on_progress)
                 del frames
                 secs = time.time() - t0
                 try:  # a small copy for the page's grid; the page falls back to the full file without it

@@ -178,15 +178,32 @@
     file,
     frame: (id, name, n) => `${API}/run/${id}/frame/${encodeURIComponent(name)}/${Math.max(0, n)}`,
     exportVideo: (id, body) => post(`${API}/run/${id}/export`, body),
-    // how long the rest of a run will take, from the takes it has finished: seconds, or null when nothing says yet
+    // how long the rest of a run will take: {run: seconds, takes: {"arm-take": seconds}}, or null when nothing says.
+    // Only the pieces that will render count. Seconds per unit of work, and per piece for the rest (decode, encode),
+    // from this run's own rendered pieces from its first one; before that, from this machine's earlier runs.
     left(man) {
-      let secs = 0, units = 0, todo = 0;
+      const now = Date.now() / 1000, ST = ["lo", "hi"];
+      let s = 0, u = 0, gap = 0, ng = 0;
       for (const a of man.arms) for (const t of a.takes) {
-        if (t.status === "done" && !t.cached && t.seconds) { secs += t.seconds; units += a.units || 1; }
-        else if (t.status === "waiting") todo += a.units || 1;
-        else if (t.status === "rendering") todo += (a.units || 1) * (1 - Math.min(0.95, (t.progress.pieces.filter((p) => p.lo === "done").length) / Math.max(1, t.progress.pieces.length)));
+        const ev = [];
+        for (const p of (t.progress && t.progress.pieces) || []) for (const k of ST)
+          if (p[k] === "done" && p[k + "_at"] != null && p[k + "_s"] != null && p["u_" + k]) ev.push({ at: p[k + "_at"], s: p[k + "_s"], u: p["u_" + k] });
+        ev.sort((x, y) => x.at - y.at);
+        ev.forEach((e, i) => { s += e.s; u += e.u; if (i) { gap += Math.max(0, e.at - ev[i - 1].at - e.s); ng++; } });  // a take's first piece carries the model load: no gap
       }
-      return units ? todo * secs / units : null;
+      const r = man.rate || {}, rate = u ? s / u : r.k, over = ng ? gap / ng : r.overhead || 0;
+      if (rate == null) return null;
+      const stage = (st, uu, t0) => st === "waiting" || st === "render" ? uu * rate + over : st === "rendering" ? Math.max(0, uu * rate - (now - (t0 || now))) + over : 0;
+      const takes = {}; let run = 0;
+      man.arms.forEach((a) => a.takes.forEach((t, i) => {
+        if (t.status !== "rendering" && t.status !== "waiting") return;
+        const P = t.status === "rendering" ? t.progress && t.progress.pieces : t.expect && t.expect.pieces;
+        let x = 0;
+        if (P && P.length) { for (const p of P) for (const k of ST) if (p[k] != null) x += stage(p[k], p["u_" + k] || 0, p[k + "_t0"]); }
+        else x = (a.units || 0) * rate + (a.n_pieces || 0) * over;   // not named yet: every piece counted as a render
+        takes[`${a.n}-${i}`] = x; run += x;
+      }));
+      return { run, takes };
     },
     settingsLines(arm) {
       const s = arm.settings, l = (s.loras || []).filter((x) => x.on).map(lora), opt = (k, name) => s[k] != null && s[k] !== "" ? `, ${name} ${s[k]}` : "";

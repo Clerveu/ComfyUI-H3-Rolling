@@ -54,7 +54,7 @@ Delete run              the run and its takes; not while it is rendering
 
 ## While a run is going
 
-A progress strip shows how many takes are done, rendering and failed, and about how long is left.
+A progress strip shows how many takes are done, rendering and failed, how long the run has been going and about how long is left. The time left counts only the pieces that will actually render. Before the run has rendered a piece it goes by this machine's earlier runs, and from its first piece on by this run's own speed.
 
 https://github.com/user-attachments/assets/e111bee1-0181-4967-970f-2596fbe4a603
 
@@ -77,7 +77,7 @@ One cell per take, always, with a still. A cell under the mouse plays; **Play al
 - **Headers.** The ▸ in the grid's top-left corner opens the column and row heads to their full text, for when the cells are too small to show a setting in full; ▾ cuts them back.
 - **Transport.** Play all, one frame back and forward, speed (1x, 1/2, 1/4), mute, and a scrub bar that moves every take.
 - **Cell size.** `Auto-fit` makes the cells as large as fit in the window; the `Size` slider sets it by hand, down to small enough to see a large run at once. The mouse wheel on the slider, or Ctrl and the wheel over the grid, changes it too.
-- **A take still waiting, rendering or failed** is shown as such in its cell. A rendering take shows a strip with one segment per piece; a failed one carries its error.
+- **A take still waiting, rendering or failed** is shown as such in its cell. A waiting or rendering take shows a strip with one segment per piece: grey to render, orange rendering, green rendered, blue already in the cache, faded blue rendered by an earlier take of this run. A rendering take also says about how long it has left. A waiting take gets its strip once the run has loaded its model file and text encoder (at the start of its first take for most runs); a failed one carries its error.
 
 ## From ratings to a picture of the run
 

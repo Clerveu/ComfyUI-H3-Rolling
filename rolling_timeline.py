@@ -1381,7 +1381,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
                  model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
-                 control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True, keep_still=True):
+                 control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True, keep_still=True,
+                 names_only=False):
     # runup: frames every shot after the first renders ahead of the ones that are shown (0 or a multiple of 17).
     # bridge_color: ease each bridge's free frames onto the colours of its two shots, after decoding.
     # keep_still: also save the still cut from shot 1 as a picture in output/h3_rolling (the Royale doesn't).
@@ -1397,7 +1398,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     # timeline the storyboard box built already carries them on its shots, and gets None here. See plan_pins.
     # same_seed: every piece that has no seed of its own renders on the run's seed (no counting up per piece).
     # progress: a function handed a dict as the take moves along: once {"event": "pieces", "pieces": [...],
-    # "upscale": bool} before anything renders, then {"piece": i, "stage": "lo" | "hi", "state": "rendering" |
+    # "upscale": bool} before anything renders (each piece with "cached": [first stage, upscale] already in the cache), then {"piece": i, "stage": "lo" | "hi", "state": "rendering" |
     # "done" | "cached", "seconds": the sampling steps alone} per piece. If it raises, a line is printed and the
     # render goes on.
     # stack_pictures: how many pictures of a RefMod made from several the text encoder is shown ("every 4th" is
@@ -1414,6 +1415,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     # piece_cache: None = on, False = render everything fresh and save nothing.
     # stream_to: write the finished video straight to this mp4 (the node then returns the small proxy).
     # report: a dict that is filled with what was made (frames, size, file, pieces, what came from the cache).
+    # names_only: render nothing, return each piece's cache names: {"upscale", "cache": on or off, "pieces": [{"name",
+    # "kind", "frames", "render", "lo", "hi"}]}. What it costs is what a take does before its first piece renders.
     import sys
 
     import comfy.model_management
@@ -1711,7 +1714,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                                                        + ["  " + x for x in pin_lines] + ["  note: " + n for n in notes]))
     if lock_checks:
         plan += "\n  " + lock_checks.replace("\n", "\n  ") + (f"\n  lock preview: {lock_preview}" if lock_preview else "")
-    print(f"{tag} {plan}")
+    if not names_only:
+        print(f"{tag} {plan}")
 
     model_sampling = model.get_model_object("model_sampling")
     if sigmas is None:
@@ -1827,6 +1831,19 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     def cached(i):
         lo, hi = fps[i]
         return cache_has(lo) and (not upscaler or cache_has(hi))
+
+    # every piece's cache names before anything renders: shots first, then bridges (a bridge's includes its two
+    # shots'). The still is identified by the render it was cut from, shot 1, so its name is known now too and a
+    # cached shot 1 gives the same still fingerprint every run.
+    pasting = edit and sv["paste"]
+    fingerprint(0)
+    still_from = (([fps[0][0], "pasted"] if pasting else fps[0][0]) if use_cache else "the still") if use_still else None
+    for i in [k for k in range(1, P) if pieces[k]["kind"] == "shot"] + [k for k in range(P) if pieces[k]["kind"] == "bridge"]:
+        fingerprint(i, still_from)
+    if names_only:
+        return {"upscale": bool(upscaler), "cache": use_cache,
+                "pieces": [{"name": name(i), "kind": p["kind"], "frames": p["frames"], "render": p["render"],
+                            "lo": fps[i][0], "hi": fps[i][1]} for i, p in enumerate(pieces)]}
 
     used = {"rendered": [], "upscaled": [], "cached": []}
     timing = {"secs": None}
@@ -2218,8 +2235,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         used["rendered" if fresh_lo else "upscaled" if fresh else "cached"].append(name(i))
         return {"i": i, "lo": lo, "hi": hi, "len": bl}
 
-    pasting = edit and sv["paste"]
-
     def decode(r, paste=True):
         samples = r["hi"] if r["hi"] is not None else r["lo"]
         imgs = nodes.VAEDecode().decode(vae, {"samples": samples})[0].float().cpu()
@@ -2337,11 +2352,11 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     color = bool(bridge_color)
 
     tell(event="pieces", upscale=bool(upscaler),
-         pieces=[{"name": name(i), "kind": p["kind"], "frames": p["frames"], "render": p["render"]}
+         pieces=[{"name": name(i), "kind": p["kind"], "frames": p["frames"], "render": p["render"],
+                  "cached": [cache_has(fps[i][0]), bool(upscaler) and cache_has(fps[i][1])]}
                  for i, p in enumerate(pieces)])
 
     # shot 1: from the pictures alone
-    fingerprint(0)
     enc0 = []
 
     def enc_first():  # asked for once by each stage that renders; the text encoder runs once
@@ -2378,12 +2393,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             print(f"{tag} couldn't save the still ({e})")
     place(0, prev, dec0)
     del dec0
-
-    # fingerprints: shots first, then bridges (a bridge's includes its two shots'). The still is identified
-    # by the render it was cut from, so a cached shot 1 gives the same still fingerprint every run.
-    still_from = (([fps[0][0], "pasted"] if pasting else fps[0][0]) if use_cache else "the still") if use_still else None
-    for i in [k for k in range(1, P) if pieces[k]["kind"] == "shot"] + [k for k in range(P) if pieces[k]["kind"] == "bridge"]:
-        fingerprint(i, still_from)
 
     # every later piece that has to be rendered is encoded now, in one go, so the text encoder comes back
     # only once. Pieces coming from the cache aren't encoded at all.
