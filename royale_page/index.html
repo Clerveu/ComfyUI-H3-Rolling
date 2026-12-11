@@ -463,7 +463,7 @@ const fresh = new Set();
 let layout = null, axes = { across: "", down: "" };
 const st = { A: null, B: null, lock: "A", mode: "side", show: "A", heard: "A", same: false };
 const clock = { t: 0, playing: false, rate: 1, last: performance.now() };
-let muted = false, vol = 0.8, gridLive = false, hoverKey = null, focusKey = null;
+let muted = RY.pref("muted") ?? true, vol = RY.pref("vol") ?? 0.8, gridLive = false, hoverKey = null, focusKey = null;
 let blind = false, blindNo = {}, openPiece = null;
 let bk = { on: false };
 const live = new Map();              // grid: key -> <video>
@@ -712,7 +712,10 @@ async function openRun(id) {
   blind = !!RY.pref("blind." + id); $("#blind").checked = blind;
   $("#tnames").value = thumbs().join(", ");
   renderHeader(); renderList(true); renderTools(); renderGrid(); renderInfo();
+  gridAuto();
 }
+// the grid plays by itself when it comes on screen, unless that is turned off in Settings (kept in this browser)
+function gridAuto() { if (view === "grid" && !bk.on && RY.pref("gridAutoplay") !== false) setPlaying(true); }
 
 // ------------------------------------------------------------ grid view
 function renderTools() {
@@ -1268,11 +1271,14 @@ for (const id of ["#gscrub", "#cscrub"]) {
   }
   requestAnimationFrame(loop);
 })(performance.now());
+const canHear = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;   // the browser refuses sound before the first click or key
 function applyAudio() {
-  const h = navigator.userActivation && !navigator.userActivation.hasBeenActive ? null : heardKey();   // the browser refuses sound before the first click or key
+  const h = canHear() ? heardKey() : null;
   for (const [k, v] of live) { v.muted = muted || k !== h || view !== "grid"; v.volume = vol; }
-  for (const s of ["A", "B"]) { const p = cpanes[s]; if (!p) continue; const heard = st.heard === s; if (p.video) { p.video.muted = muted || !heard; p.video.volume = vol; }  }
+  for (const s of ["A", "B"]) { const p = cpanes[s]; if (!p) continue; const heard = st.heard === s && canHear(); if (p.video) { p.video.muted = muted || !heard; p.video.volume = vol; }  }
   for (const b of $$(".mutebtn")) { b.textContent = muted ? "Unmute" : "Mute"; b.classList.toggle("on", muted); }
+  for (const el of $$(".vol")) el.value = vol;
+  RY.pref("muted", muted); RY.pref("vol", vol);
 }
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => setTimeout(applyAudio, 0), { once: true, capture: true });
 $("#gplay").onclick = togglePlay; $("#cplay").onclick = togglePlay;
@@ -1280,17 +1286,19 @@ for (const b of $$("[data-act]")) b.onclick = () => ({ fback: () => stepFrames(-
 for (const s of $$(".speed")) s.onchange = (e) => { clock.rate = +e.target.value; $$(".speed").forEach((x) => x.value = e.target.value); for (const v of activeVideos()) v.playbackRate = clock.rate; };
 for (const b of $$(".mutebtn")) b.onclick = () => { muted = !muted; applyAudio(); };
 for (const el of $$(".vol")) el.oninput = (e) => { vol = +e.target.value; for (const o of $$(".vol")) if (o !== e.target) o.value = vol; if (vol > 0 && muted) muted = false; applyAudio(); };
+for (const el of $$(".vol")) el.value = vol;
+for (const b of $$(".mutebtn")) { b.textContent = muted ? "Unmute" : "Mute"; b.classList.toggle("on", muted); }
 
 // ------------------------------------------------------------ compare view
 function enterCompare() {
   if (!man) return;
   if (man.mode === "places only") { toast("This run made places only; pick one in the grid."); return; }
   if (!st.A && !st.B) { const d = RY.takes(man).find((t) => t.status === "done"); if (!d) { toast("Nothing has finished rendering yet."); return; } st.A = d.key; }
-  const was = clock.playing; setPlaying(false); dropAllLive(); hideCard();
+  setPlaying(false); dropAllLive(); hideCard();
   view = "compare"; document.body.classList.add("cmp"); $("#cbody").appendChild($("#info"));
   st.heard = st.A ? "A" : "B"; st.show = st.mode === "flip" ? st.show : "A";
   renderCompare(); renderMap(); renderInfo();
-  if (was) setPlaying(true);
+  setPlaying(true);
 }
 function leaveCompare(silent) {
   setPlaying(false);
@@ -1302,6 +1310,7 @@ function leaveCompare(silent) {
   patchGrid(); renderInfo(); renderScrubs();
   const el = cellEl(landing);
   if (el) { el.scrollIntoView({ block: "center", inline: "center" }); el.classList.remove("landed"); void el.offsetWidth; el.classList.add("landed"); }
+  gridAuto();
 }
 function releaseVideo(v) { if (!v) return; try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} }
 function renderCompare() {
@@ -1715,11 +1724,11 @@ function openBracket() {
   else startBracket();
 }
 function enterBracket() { if (view === "compare") leaveCompare(true); setPlaying(false); gridLive = false; dropAllLive(); hideCard(); document.body.classList.add("brk"); }
-function closeBracket() { for (const v of $$("#bracket video")) releaseVideo(v); $("#bracket").innerHTML = ""; document.body.classList.remove("brk"); bk = { on: false }; patchGrid(); }
+function closeBracket() { for (const v of $$("#bracket video")) releaseVideo(v); $("#bracket").innerHTML = ""; document.body.classList.remove("brk"); bk = { on: false }; patchGrid(); gridAuto(); }
 function startBracket() {
   const keys = shuffled(uniqueTakes().filter((x) => x.status === "done").map((x) => x.key));
   if (keys.length < 2) { toast("A bracket needs at least two finished takes."); if (bk.on) closeBracket(); return; }
-  bk = { on: true, round: 1, rounds: Math.ceil(Math.log2(keys.length)), alive: keys, next: [], i: 0, out: [], muted: true };
+  bk = { on: true, round: 1, rounds: Math.ceil(Math.log2(keys.length)), alive: keys, next: [], i: 0, out: [] };
   enterBracket(); drawMatch();
 }
 function drawMatch() {
@@ -1731,12 +1740,12 @@ function drawMatch() {
   const pair = [bk.alive[bk.i], bk.alive[bk.i + 1]].map(getTake), M = Math.floor(bk.alive.length / 2);
   for (const v of $$("#bracket video")) releaseVideo(v);
   $("#bracket").innerHTML = `<div class="bktop"><b>Bracket</b><span>round ${bk.round} of ${bk.rounds} &middot; match ${bk.i / 2 + 1} of ${M} &middot; pick the better one</span><span class="grow"></span>
-      <button id="bkmute" title="The take under the mouse is the one heard">${bk.muted ? "Unmute" : "Mute"}</button><button id="bkquit" title="Leave the bracket; nothing is kept (Esc)">Quit (Esc)</button></div>
+      <button id="bkmute" title="The take under the mouse is the one heard">${muted ? "Unmute" : "Mute"}</button><button id="bkquit" title="Leave the bracket; nothing is kept (Esc)">Quit (Esc)</button></div>
     <div class="bkstage">${pair.map((x, s) => `<div class="bkp" data-s="${s}"><div class="cap">${esc(nameOf(x))}</div><video src="${esc(x.t.video)}" poster="${esc(x.t.still)}" loop muted playsinline autoplay preload="auto"></video><button class="pickb">This one (${s ? "&rarr;" : "&larr;"})</button></div>`).join("")}</div>`;
   bk.pair = pair.map((x) => x.key); bk.heard = 0;
-  const sound = () => $$("#bracket video").forEach((v, s) => { v.muted = bk.muted || s !== bk.heard; v.volume = vol; });
+  const sound = () => $$("#bracket video").forEach((v, s) => { v.muted = muted || s !== bk.heard || !canHear(); v.volume = vol; });
   $$(".bkp").forEach((p, s) => { p.querySelector(".pickb").onclick = () => bracketPick(s); p.querySelector("video").onclick = () => bracketPick(s); p.onmouseenter = () => { bk.heard = s; sound(); }; });
-  $("#bkmute").onclick = () => { bk.muted = !bk.muted; $("#bkmute").textContent = bk.muted ? "Unmute" : "Mute"; sound(); };
+  $("#bkmute").onclick = () => { muted = !muted; applyAudio(); $("#bkmute").textContent = muted ? "Unmute" : "Mute"; sound(); };
   $("#bkquit").onclick = closeBracket;
 }
 function bracketPick(s) {
@@ -1810,10 +1819,12 @@ async function settingsModal() {
     ${num("mask_cache_gb", "masks", "GB", "the oldest go first; 0 = off")}
     ${num("places_keep_days", "keep places", "days", "unused ones go after that; 0 = only in their run folder")}
     <label class="opt"><input type="checkbox" data-k="keep_transcripts" ${v.keep_transcripts && !/^(false|off|no|0)$/i.test(String(v.keep_transcripts)) ? "checked" : ""}> keep dialogue transcripts <span class="dim">(the Rolling box's; off: each one is made again when needed)</span></label>
+    <label class="opt"><input type="checkbox" id="setauto" ${RY.pref("gridAutoplay") !== false ? "checked" : ""}> play the grid by itself <span class="dim">(off: the grid's takes play on hover or Play all; kept in this browser)</span></label>
     <div class="dim" style="margin-top:6px">The cache is in ${esc(got.cache_path || "")}. Runs are in ${esc(got.runs_path || "")}; deleting a run here removes its folder.</div>
     <div class="row"><button id="setsave">Save</button><button id="setcancel">Cancel</button><span id="seterr" style="color:var(--bad)"></span></div>`);
   $("#setcancel").onclick = closeModal;
   $("#setsave").onclick = async () => {
+    RY.pref("gridAutoplay", $("#setauto").checked);
     const body = {};
     for (const el of $$("#modal [data-k]")) body[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
     try { await RY.settings(body); closeModal(); toast("Settings saved. They count from the next thing that runs."); renderFoot(); }
