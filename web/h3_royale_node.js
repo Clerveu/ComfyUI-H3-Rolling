@@ -374,6 +374,41 @@ function makePanel(node, panel) {
     wrap.redraw = draw; draw(); return wrap;
   }
 
+  // a video picked here instead of wired: file (from the input folder, or uploaded), start and end in seconds
+  function video(key) {
+    const f = F[key], wrap = el("div"); wrap.title = f.tip;
+    const put = () => { r.classList.toggle("changed", !!S[key].file); changed(); };
+    S[key] = Object.assign({ file: "", start: 0, end: 0 }, typeof S[key] === "string" ? { file: S[key] } : S[key] || {});
+    const r = el("div", "row", `<span class="lab">${esc(f.lab)}</span><span class="val"></span>`); r.dataset.key = key;
+    const s = searchable(el("select")), list = () => (S[key].file && !f.opts.includes(S[key].file) ? [S[key].file, ...f.opts] : f.opts);
+    const fill = () => { s.innerHTML = `<option value="">none (or wired)</option>` + opts(list(), S[key].file); };
+    fill(); s.onchange = () => { S[key].file = s.value; draw2(); put(); };
+    const up = el("button", "after", "Upload…"), pick = el("input"); pick.type = "file"; pick.accept = "video/*"; pick.style.display = "none";
+    up.onclick = (e) => { e.preventDefault(); pick.click(); };
+    pick.onchange = async () => {
+      const file = pick.files?.[0]; pick.value = ""; if (!file) return;
+      const body = new FormData(); body.append("image", file); body.append("type", "input"); body.append("overwrite", "true");
+      up.textContent = "uploading…";
+      try {
+        const resp = await api.fetchApi("/upload/image", { method: "POST", body });
+        if (resp.status !== 200) throw new Error(`${resp.status} ${resp.statusText}`);
+        const d = await resp.json(), name = d.subfolder ? `${d.subfolder}/${d.name}` : d.name;
+        for (const g of panel.fields) if (g.t === "video" && !g.opts.includes(name)) { g.opts.push(name); g.opts.sort(); }
+        S[key].file = name; fill(); draw2(); put(); up.textContent = "Upload…";
+      } catch (err) { up.textContent = "Upload…"; up.title = `upload failed: ${err.message}`; }
+    };
+    r.querySelector(".val").append(s, up, pick); wrap.appendChild(r);
+    const r2 = el("div", "row lockrow"); wrap.appendChild(r2);
+    const draw2 = () => {
+      r2.innerHTML = ""; r2.style.display = S[key].file ? "" : "none";
+      for (const [k, ph, tip] of [["start", "0", "seconds into the file it starts at"], ["end", "0", "seconds into the file it ends at; 0 is the file's end"]]) {
+        const b = numBox(() => S[key][k], (x) => (S[key][k] = x === "" ? 0 : x), { t: "optnum", step: 0.1, min: 0, ph }); b.title = tip; b.addEventListener("input", put);
+        r2.append(el("span", "lab", k), b); }
+    };
+    draw2(); r.classList.toggle("changed", !!S[key].file);
+    return wrap;
+  }
+
   function lock() {
     const wrap = el("div"); wrap.title = F.lock.tip;
     const draw = () => {
@@ -434,14 +469,14 @@ function makePanel(node, panel) {
   tpl.subs.add(onTpl); wordsTyped.add(onWords);
   if (tpl.all == null && !tpl.reading) tplRead();
 
-  const special = { loras, pins, arms, source, lock, places };
+  const special = { loras, pins, arms, source, lock, places, video };
   const parts = [];
   function build() {
     root.innerHTML = ""; watchers.length = 0; parts.length = 0;
     const L = el("div", "col"), R = el("div", "col");
     for (const [id, title, side] of panel.groups) {
       const col = side === "left" ? L : R; col.appendChild(el("div", "sec", esc(title)));
-      for (const f of panel.fields.filter((x) => x.group === id)) { const p = special[f.t] ? special[f.t]() : row(f.key); parts.push(p); col.appendChild(p); }
+      for (const f of panel.fields.filter((x) => x.group === id)) { const p = special[f.t] ? special[f.t](f.key) : row(f.key); parts.push(p); col.appendChild(p); }
     }
     const t = templates(); watchers.push(t.mark);
     root.append(t, L, R); watchers.forEach((f) => f()); fit();

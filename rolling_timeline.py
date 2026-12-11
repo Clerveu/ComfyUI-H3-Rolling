@@ -1004,6 +1004,8 @@ def _fp(*parts):
 
 def _tensor_id(t):
     import hashlib
+    if getattr(t, "file_id", None):  # a video picked on the Royale box: its file and stretch, not every frame read
+        return t.file_id
     h = hashlib.sha1(str(tuple(t.shape)).encode())
     h.update(t.detach().cpu().contiguous().numpy().tobytes())
     return h.hexdigest()

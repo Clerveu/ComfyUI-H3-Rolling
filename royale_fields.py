@@ -136,6 +136,13 @@ FIELDS = [
        "the way a livestream sounds (applause comes up to the voice's level), then set to online loudness (-14). "
        "match: one gain for the whole file to -14; loud and quiet parts keep their distance. Changes nothing that "
        "is rendered.", opts=["off", "level", "match"]),
+    _f("source_file", "video", "source video file", {"file": "", "start": 0.0, "end": 0.0}, "source",
+       "A source video picked here instead of wired into source_video: a video in ComfyUI's input folder (Upload adds "
+       "one), from start to end in seconds (end 0: to its end). Each piece reads only its own stretch of it, so a long "
+       "video doesn't fill the RAM. Its sound goes into the first sound input nothing is wired into.", opts="videos"),
+    _f("ref_file", "video", "reference video file", {"file": "", "start": 0.0, "end": 0.0}, "source",
+       "The reference video (<Video 1>) picked here instead of wired into ref_video, the same way: each piece reads "
+       "only its own stretch. Its sound goes into ref_audio when nothing is wired there.", opts="videos"),
     _f("source", "source", "source video", "", "source",
        "What the source video is for. pins: used only where a pin names it. continue: the take carries on from it, "
        "its last frames pinned from the first frame (5, 22, 39 ... work). edit: video to video; each piece starts "
@@ -199,7 +206,8 @@ PLACE_ROW = {"words": "", "seed": -1}
 
 
 def defaults():
-    return {f["key"]: (list(f["default"]) if isinstance(f["default"], list) else f["default"]) for f in FIELDS}
+    return {f["key"]: (list(f["default"]) if isinstance(f["default"], list) else
+                       dict(f["default"]) if isinstance(f["default"], dict) else f["default"]) for f in FIELDS}
 
 
 def said(value):
@@ -244,6 +252,8 @@ def read(settings):
                 v = [lora_row(r, n) for n, r in enumerate(v or [], 1)]
             elif t == "places":
                 v = [place_row(r, n) for n, r in enumerate(v or [], 2)]
+            elif t == "video":
+                v = video_pick(v)
             elif t == "pins":
                 if isinstance(v, str) and v.strip():
                     v = json.loads(v)
@@ -256,6 +266,20 @@ def read(settings):
             if lim in f and isinstance(v, (int, float)) and not isinstance(v, bool) and worse(v, f[lim]):
                 raise ValueError(f"settings: {key} = {v:g} is past its {lim} ({f[lim]:g})")
         out[key] = v
+    return out
+
+
+def video_pick(v):
+    """A video picker's value -> {"file", "start", "end"}: a file name alone is the whole file."""
+    if v in (None, ""):
+        v = {}
+    if isinstance(v, str):
+        v = {"file": v}
+    if not isinstance(v, dict) or set(v) - {"file", "start", "end"}:
+        raise ValueError("a video picker is a file name, or {\"file\": ..., \"start\": 0, \"end\": 0}")
+    out = {"file": str(v.get("file") or ""), "start": float(v.get("start") or 0), "end": float(v.get("end") or 0)}
+    if out["start"] < 0 or out["end"] < 0:
+        raise ValueError("a video picker's start and end are seconds from 0 up")
     return out
 
 

@@ -110,6 +110,119 @@ def load_source(path, start, end, short_edge):
     return frames, audio, info
 
 
+class VideoFile:
+    """A video picked on the Royale box, read a stretch at a time. It answers what a take asks of a wired video
+    (its shape, [a:b], [a:b, ..., :3], a list of frame numbers) with the frames load_source gives for the same file,
+    start and end at full size, and only the stretch asked for is ever decoded into RAM. file_id stands in for a
+    hash of every frame in the fingerprints: the file's name, size and time, and the stretch."""
+
+    def __init__(self, path, start=0.0, end=0.0):
+        import av
+        import hashlib
+        import json
+        import os
+
+        self.path = path
+        self.start = max(0.0, float(start or 0.0))
+        end = float(end or 0.0)
+        with av.open(path) as c:
+            vs = c.streams.video[0]
+            dur = None
+            if c.duration:
+                dur = c.duration / av.time_base
+            elif vs.duration and vs.time_base:
+                dur = float(vs.duration * vs.time_base)
+            src_w, src_h = vs.codec_context.width, vs.codec_context.height
+        end_t = end if end and end > self.start else dur
+        if end_t is None:
+            raise ValueError(f"{os.path.basename(path)}: its length can't be read from the file; set an end on the box")
+        n = math.floor((end_t - self.start) * FPS + 1e-6)
+        if n < 5:
+            raise ValueError(f"{os.path.basename(path)}: only {max(0, n)} frames between {self.start:g}s and {end_t:g}s")
+        self.w, self.h = src_w - src_w % 2, src_h - src_h % 2
+        self.shape = (n, self.h, self.w, 3)
+        st = os.stat(path)
+        self.file_id = hashlib.sha1(json.dumps(["video file", os.path.basename(path), st.st_size, st.st_mtime_ns,
+                                                self.start, end, list(self.shape)]).encode()).hexdigest()
+
+    def __len__(self):
+        return self.shape[0]
+
+    def __getitem__(self, key):
+        n = self.shape[0]
+        if isinstance(key, tuple):
+            return self[key[0]][(slice(None),) + key[1:]]
+        if isinstance(key, int):
+            return self[key:key + 1][0] if key >= 0 else self[n + key]
+        if isinstance(key, slice):
+            a, b, step = key.indices(n)
+            if step != 1:
+                raise IndexError("a picked video is read in plain stretches")
+            return self._read(a, b) if b > a else torch.zeros((0, self.h, self.w, 3))
+        idx = [int(i) for i in key]
+        runs, s = [], 0  # consecutive frame numbers are read as one stretch
+        for k in range(1, len(idx) + 1):
+            if k == len(idx) or idx[k] != idx[k - 1] + 1:
+                runs.append(self[idx[s]:idx[k - 1] + 1])
+                s = k
+        return torch.cat(runs) if runs else torch.zeros((0, self.h, self.w, 3))
+
+    def _read(self, a, b):
+        """Frames a..b-1 of the 24 fps grid, by load_source's own sample-and-hold, from a seek just before frame a."""
+        import av
+
+        w, h = self.w, self.h
+
+        def rgb(frame):
+            try:
+                f = frame.reformat(width=w, height=h, format="rgb24", interpolation="AREA")
+            except TypeError:
+                f = frame.reformat(width=w, height=h, format="rgb24")
+            return f.to_ndarray()
+
+        t_a = self.start + a / FPS
+        back = 0.0
+        while True:
+            seek_t = max(0.0, t_a - back)
+            with av.open(self.path) as c:
+                vs = c.streams.video[0]
+                vs.thread_type = "AUTO"
+                if seek_t > 0:
+                    c.seek(int(seek_t * av.time_base), backward=True, any_frame=False)
+                out, prev, prev_rgb, pending, gi, late = [], None, None, 0, a, False
+                for frame in c.decode(vs):
+                    ft = frame.time
+                    if ft is None:
+                        continue
+                    if prev is None and seek_t > 0 and t_a < ft - 1e-6:
+                        late = True  # the seek landed after frame a: start further back
+                        break
+                    while gi < b and self.start + gi / FPS < ft - 1e-6:
+                        if prev is None:
+                            pending += 1
+                        else:
+                            if prev_rgb is None:
+                                prev_rgb = rgb(prev)
+                            out.append(prev_rgb)
+                        gi += 1
+                    if gi >= b:
+                        break
+                    prev, prev_rgb = frame, None
+                    if pending:
+                        prev_rgb = rgb(prev)
+                        out.extend([prev_rgb] * pending)
+                        pending = 0
+                if not late:
+                    if gi < b and prev is not None:  # the file ends first: its last frame is held, as load_source does
+                        last = prev_rgb if prev_rgb is not None else rgb(prev)
+                        out.extend([last] * (b - gi))
+                    break
+            back = back * 2 + 1.0
+        if len(out) != b - a:
+            raise ValueError(f"{self.path}: frames {a}-{b - 1} couldn't be read")
+        return torch.from_numpy(np.stack(out)).float().div_(255.0)
+
+
 def _load_audio(path, start, seconds):
     import av
 

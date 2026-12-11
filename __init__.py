@@ -493,6 +493,35 @@ class H3RoyaleWords:
         return (str(words.get("prompt") or ""), str(words.get("storyboard") or ""))
 
 
+def _picked(st, ref_video, source_video, ref_audio, ref_audio_2):
+    """The videos picked on the Royale box, in place of the wires they stand for: each is read a stretch at a time
+    (rolling_core.VideoFile). A picked video's sound goes into the first sound input nothing is wired into, the
+    reference video's first. A video both picked and wired is refused."""
+    sounds = [ref_audio, ref_audio_2]
+    out = []
+    for key, wired, what, wire in (("ref_file", ref_video, "reference", "ref_video"),
+                                   ("source_file", source_video, "source", "source_video")):
+        pick = st.get(key) or {}
+        if not pick.get("file"):
+            out.append(wired)
+            continue
+        if wired is not None:
+            raise ValueError(f"a {what} video is picked on the box ({pick['file']}) and another comes in on the {wire} "
+                             "wire (from the media loader, for example): use one or the other")
+        if not folder_paths.exists_annotated_filepath(pick["file"]):
+            raise ValueError(f"{what} video file not found in the input folder: {pick['file']}")
+        path = folder_paths.get_annotated_filepath(pick["file"])
+        video = rolling_core.VideoFile(path, pick["start"], pick["end"])
+        print(f"[H3 Rolling Royale] {what} video {pick['file']}: {video.shape[0]} frames at {video.shape[2]}x{video.shape[1]}, "
+              "read a stretch at a time")
+        out.append(video)
+        if None in sounds:
+            snd = rolling_core._load_audio(path, video.start, video.shape[0] / rolling_core.FPS)
+            if snd is not None:
+                sounds[sounds.index(None)] = snd
+    return out[0], out[1], sounds[0], sounds[1]
+
+
 class H3RollingRoyale:
     """One scene rendered several ways on the same seeds, for comparing settings. The node's own settings are the
     baseline; the arms say what each other arm changes. Loads the model and LoRAs itself so arms can swap them.
@@ -512,7 +541,7 @@ class H3RollingRoyale:
             "unets": folder_paths.get_filename_list("diffusion_models"),
             "loras": folder_paths.get_filename_list("loras"),
             "samplers": list(comfy.samplers.KSampler.SAMPLERS), "schedulers": list(comfy.samplers.KSampler.SCHEDULERS),
-            "upscale_models": [royale_fields.AUTO] + up_models, "has": has})
+            "upscale_models": [royale_fields.AUTO] + up_models, "videos": _video_files(), "has": has})
         panel["arms_tip"] = ARMS_TIP
         required = {
             "clip": ("CLIP",),
@@ -543,6 +572,7 @@ class H3RollingRoyale:
         st = royale_fields.read(settings)
         if not st["model"]:
             raise ValueError("no model is picked on the node")
+        ref_video, source_video, ref_audio, ref_audio_2 = _picked(st, ref_video, source_video, ref_audio, ref_audio_2)
         base = royale_fields.base_of(st)
         base["pins"] = storyboard_mod.read_pins(base["pins"])
         base["audio"], base["sound"] = rolling_timeline.node_sound(base["audio"], "on" if st["sound"] else "off",
