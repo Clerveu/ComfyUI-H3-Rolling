@@ -45,8 +45,6 @@
   .run .rn { display:flex; align-items:flex-start; gap:4px; }
   .run .nm { min-width:0; font-weight:500; line-height:1.3; overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
   .run .nm.auto { color:#c4c8d0; font-style:italic; font-weight:400; }
-  .run .pen { visibility:hidden; padding:0 5px; font-size:11px; line-height:16px; border-color:transparent; background:none; color:var(--dim); }
-  .run:hover .pen { visibility:visible; }
   .run .rm { font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .run .rn input { width:100%; padding:1px 5px; font-size:13px; }
   .pill { font-size:10px; font-weight:700; letter-spacing:.04em; padding:1px 5px; border-radius:8px; background:var(--b); color:#0b1220; flex:none; }
@@ -594,8 +592,7 @@ function listRunHTML(r) {
   const title = RY.title(r), auto = !r.name;
   const status = r.status === "running" ? `<span class="stt running" title="${r.done} of ${r.takes} takes done">${r.done}/${r.takes} done</span>`
     : r.status === "stopped" ? `<span class="stt failed">${r.paused ? "paused" : "stopped"} at ${r.done}/${r.takes}</span>` : r.failed ? `<span class="stt failed">${r.failed} failed</span>` : r.status === "failed" ? `<span class="stt failed">failed</span>` : "done";
-  return `<div class="rn"><span class="nm${auto ? " auto" : ""}" title="${esc(title)}&#10;${auto ? "No name yet, so its first words are shown. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span>
-      <button class="pen" title="Rename">&#9998;</button>${fresh.has(r.id) ? `<span class="pill">NEW</span>` : ""}</div>
+  return `<div class="rn"><span class="nm${auto ? " auto" : ""}" title="${esc(title)}&#10;${auto ? "No name yet, so its first words are shown. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span>${fresh.has(r.id) ? `<span class="pill">NEW</span>` : ""}</div>
     <div class="rb">${r.still ? `<img src="${esc(r.still)}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="ph">${r.mode === "places only" ? "places" : "no still"}</div>`}
       <div class="rt"><div class="rm">${esc(RY.when(r.started))}</div>
       <div class="rm">${r.mode === "places only" ? "places only" : `${pl(r.arms, "arm")} x ${pl(seedsOf(r), "seed")}`} &middot; ${status}</div></div></div>`;
@@ -624,7 +621,6 @@ function renderList(force) {
 }
 $("#list").addEventListener("click", (e) => {
   const row = e.target.closest(".run"); if (!row || e.target.tagName === "INPUT") return;
-  if (e.target.closest(".pen")) { startListRename(row); return; }
   if (row.dataset.id !== runId) openRun(row.dataset.id);
   if (narrow()) setSide(true);
 });
