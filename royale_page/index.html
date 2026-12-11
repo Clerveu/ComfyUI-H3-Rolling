@@ -521,6 +521,8 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const narrow = () => matchMedia("(max-width: 760px)").matches;
 function unlocked() { return st.A && st.B ? (st.lock === "A" ? "B" : "A") : st.B ? "B" : "A"; }
 const one = () => st.A || st.B;      // the picked take when only one is: A or B keeps its letter
+// the take heard in the grid: the picked one, or the run's only finished take when nothing is picked
+function heardKey() { if (one()) return one(); const d = layout ? layout.list.filter((k) => getTake(k) && getTake(k).t.status === "done") : []; return d.length === 1 ? d[0] : null; }
 function locked() { return st.A && st.B ? st.lock : null; }
 const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 function toast(msg, action) {
@@ -1196,7 +1198,7 @@ function dropAllLive() { for (const k of [...live.keys()]) dropLive(k); }
 function activeVideos() { return view === "compare" ? ["A", "B"].map((s) => cpanes[s] && cpanes[s].video).filter(Boolean) : [...live.values()]; }
 function lead() {
   if (view === "compare") { const p = cpanes[st.mode === "flip" && st.A && st.B ? st.show : st.A ? "A" : "B"]; return (p && p.video) || activeVideos()[0] || null; }
-  return live.get(one()) || activeVideos()[0] || null;
+  return live.get(heardKey()) || activeVideos()[0] || null;
 }
 function dur() { const l = lead(); if (l && l.duration) return l.duration; const q = pieceInfo(); return q && man ? q.total / (man.fps || 24) : 5; }
 function setPlaying(on) {
@@ -1267,10 +1269,12 @@ for (const id of ["#gscrub", "#cscrub"]) {
   requestAnimationFrame(loop);
 })(performance.now());
 function applyAudio() {
-  for (const [k, v] of live) { v.muted = muted || k !== one() || view !== "grid"; v.volume = vol; }
+  const h = navigator.userActivation && !navigator.userActivation.hasBeenActive ? null : heardKey();   // the browser refuses sound before the first click or key
+  for (const [k, v] of live) { v.muted = muted || k !== h || view !== "grid"; v.volume = vol; }
   for (const s of ["A", "B"]) { const p = cpanes[s]; if (!p) continue; const heard = st.heard === s; if (p.video) { p.video.muted = muted || !heard; p.video.volume = vol; }  }
   for (const b of $$(".mutebtn")) { b.textContent = muted ? "Unmute" : "Mute"; b.classList.toggle("on", muted); }
 }
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => setTimeout(applyAudio, 0), { once: true, capture: true });
 $("#gplay").onclick = togglePlay; $("#cplay").onclick = togglePlay;
 for (const b of $$("[data-act]")) b.onclick = () => ({ fback: () => stepFrames(-1), ffwd: () => stepFrames(1), jback: () => jump(-1), jfwd: () => jump(1) })[b.dataset.act]();
 for (const s of $$(".speed")) s.onchange = (e) => { clock.rate = +e.target.value; $$(".speed").forEach((x) => x.value = e.target.value); for (const v of activeVideos()) v.playbackRate = clock.rate; };
