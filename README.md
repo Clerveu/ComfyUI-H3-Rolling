@@ -110,7 +110,7 @@ Built on a 32 GB card with 64 GB of RAM; nothing smaller has been tested. ComfyU
 - **Card:** 24 to 32 GB recommended. 16 GB should work, slower.
 - **RAM:** 64 GB recommended. The H3 model is about 21 GB and its text encoder up to 27 GB, and whatever doesn't fit on the card waits in RAM.
 
-A long video doesn't need more of either. It is made one piece at a time, so the card only ever works on one shot or bridge, and every take is written to disk as it renders, so only a few seconds of it are in RAM at once. If the card runs out while decoding a piece, ComfyUI retries it in tiles by itself.
+A long video doesn't need more of either. It is made one piece at a time, so the card only ever works on one shot or bridge, and every take is written to disk as it renders, so only a few seconds of it are in RAM at once. If the card runs out while decoding a piece, ComfyUI retries it in tiles by itself. Put simply, a 10 hour video is only as expensive as its biggest single clip.
 
 If a take runs out of memory, these are what set it:
 
