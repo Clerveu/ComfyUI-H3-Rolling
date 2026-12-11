@@ -2416,6 +2416,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         br = render_bridge(i - 1, lambda: get_enc(i - 1), prev, cur)
         if color:
             cur_dec = decode(cur)
+            jt = joint(i)  # the shot waits while its bridge is decoded and eased: held small, its seam frames as they are
+            cur_dec = (st["sink"].hold(cur_dec[0], max(3, PIN, jt[0] if jt else 0)),) + tuple(cur_dec[1:])
             br_dec = colorfix(i - 1, decode(br, paste=False), cur_dec[0])
             if pasting:
                 br_dec = (pasted(i - 1, br_dec[0]),) + tuple(br_dec[1:])

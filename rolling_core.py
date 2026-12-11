@@ -512,7 +512,21 @@ class FrameSink:
 
     @staticmethod
     def _u8(x):
+        if x.dtype == torch.uint8:  # a held piece's frames: rounded already (see hold)
+            return x
         return (x.float().clamp(0, 1) * 255).round().to(torch.uint8)
+
+    def hold(self, imgs, head):
+        """A decoded piece that has to wait while another is decoded (a bridge being colour-eased): in stream mode
+        everything after its first `head` frames is rounded to 1-byte frames now, as place would round them
+        later, so it waits in a quarter of the RAM and the file is the same. The first `head` frames (the ones
+        a seam blends or compares) stay as decoded. Normal mode keeps the piece as it is."""
+        if self.path is None or imgs.shape[0] <= head:
+            return imgs
+        tail = torch.empty((imgs.shape[0] - head,) + tuple(imgs.shape[1:]), dtype=torch.uint8)
+        for i in range(head, imgs.shape[0], 16):
+            tail[i - head:i - head + 16] = self._u8(imgs[i:i + 16])
+        return _Held(imgs[:head].clone(), tail)
 
     def _ensure(self, end):
         if self.path is None:
@@ -591,6 +605,24 @@ class FrameSink:
             os.replace(self.tmp, self.path)
         print(f"[H3 Rolling] full-resolution video written to {self.path}")
         return torch.cat(self.proxy).float() / 255
+
+
+class _Held:
+    """FrameSink.hold's piece: its first frames as decoded, the rest as 1-byte frames. Answers what placing a
+    piece asks of it: its shape, its first n frames ([:n]) and one frame ([i])."""
+
+    def __init__(self, head, tail):
+        self.head, self.tail = head, tail
+        self.shape = (head.shape[0] + tail.shape[0],) + tuple(head.shape[1:])
+
+    def __getitem__(self, key):
+        h = self.head.shape[0]
+        if isinstance(key, int):
+            return self.head[key] if key < h else self.tail[key - h]
+        if isinstance(key, slice) and key.start in (None, 0) and key.step is None:
+            n = self.shape[0] if key.stop is None else max(0, key.stop)
+            return self.head[:n] if n <= h else _Held(self.head, self.tail[:n - h])
+        raise IndexError("a held piece is read from its start")
 
 
 # ---------------------------------------------------------------- the file's volume
@@ -1475,7 +1507,8 @@ def _render_bridged(c):
         cur = render_chunk(k)
         br = render_bridge(k - 1, prev, cur)
         if color:
-            cur_dec = decode(cur)
+            cur_dec = decode(cur)  # waits while the bridge is decoded and eased: held small, its seam frames as they are
+            cur_dec = (st["sink"].hold(cur_dec[0], max(3, fade_b, PE)),) + tuple(cur_dec[1:])
             br_dec = colorfix(k - 1, decode(br), cur_dec[0])
             place(f"bridge {k}", bridges[k - 1][0], br, True, fade_a, PIN, br_dec)
             del br_dec
