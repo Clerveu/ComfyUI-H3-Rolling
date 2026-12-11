@@ -143,7 +143,7 @@ https://github.com/user-attachments/assets/455d8be7-5d01-4341-8939-7c8f1c53cf64
 
 ```
 Heatmap Color      0-10 / thumb: <each of your names> / nothing; starts on 0-10
-the map            under across and down: one block per take, in the grid's layout, in those colours; ▾ folds it
+the map            in the middle of the toolbar: one block per take, in the grid's layout, in those colours
 Heatmap on Clips   the same colours on the clips' frames (off at first)
 Display Notes      each take's note in the strip under its clip (off at first)
 ```

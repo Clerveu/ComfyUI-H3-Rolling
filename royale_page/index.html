@@ -83,13 +83,14 @@
   .track i.r { background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
   .track i.f { background:var(--bad); }
 
-  #gtools { flex:none; display:flex; align-items:flex-start; gap:14px; padding:6px 14px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
-  #gleft { flex:none; max-width:60%; display:flex; flex-direction:column; gap:5px; min-width:0; }
-  #gaxes { display:flex; gap:6px 8px; align-items:center; }
-  #gright { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
-  #gright .grp { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding-left:52px; position:relative; min-height:26px; }
-  #gright .gl { position:absolute; left:0; top:5px; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#6d7380; }
-  #gaxes select { width:140px; } #gtools #by { width:130px; }
+  #gtools { flex:none; display:flex; align-items:flex-start; gap:0; padding:7px 14px 8px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
+  #gtools .tcol { flex:none; display:flex; flex-direction:column; gap:5px; padding:0 22px; border-left:1px solid var(--line); }
+  #gtools .tcol:first-child { padding-left:0; border-left:0; }
+  #gtools .gl { font-size:10.5px; line-height:12px; letter-spacing:.07em; text-transform:uppercase; color:#6d7380; }
+  #gtools .trow { display:flex; gap:10px; align-items:center; height:25px; white-space:nowrap; }
+  #gtools .lw { display:inline-block; width:42px; }
+  #tlayout select { width:150px; } #gtools #by { width:120px; }
+  #gtools .tmapin { display:flex; gap:16px; } #gtools .tstack { display:flex; flex-direction:column; gap:5px; }
   #gtools button { font-size:12.5px; padding:2px 8px; }
   #gtools button.on { border-color:var(--accent); color:var(--accent); }
   #gtools label { display:inline-flex; gap:5px; align-items:center; }
@@ -110,8 +111,7 @@
   #grid .corner0 #hdrtog { margin-right:0; }
   #grid.hopen .ch { display:block; -webkit-line-clamp:unset; overflow:visible; }
   #grid.hopen .rh { white-space:normal; width:auto; min-width:100px; max-width:280px; overflow-wrap:anywhere; text-overflow:clip; }
-  #gmaptog { font-size:12px; padding:0 7px; }
-  #gmap { height:62px; max-width:100%; overflow:auto; }
+  #gmap { width:150px; height:85px; overflow:auto; flex:none; }
   #gmapgrid { display:grid; gap:2px; width:max-content; user-select:none; }
   #gmapgrid i { display:block; width:var(--mw, 22px); height:var(--mh2, 13px); border-radius:2px; background:#3a3e47; cursor:pointer; }
   #gmapgrid i.un { visibility:hidden; cursor:default; }
@@ -344,7 +344,7 @@
     button, select { min-height:30px; }
     #top { flex-wrap:wrap; padding:6px 10px 6px 48px; gap:6px; } #top .tblock { flex-basis:100%; } #top .meta { white-space:normal; }
     #runprog { flex-wrap:wrap; } .track { width:100%; } #rctl { flex-wrap:wrap; }
-    #gtools { gap:8px; padding:6px 10px; flex-wrap:wrap; } #gleft { max-width:100%; } #gaxes { flex-wrap:wrap; } #gaxes select { width:110px; } #gright { flex:1 1 100%; } #gright .grp { padding-left:0; } #gright .gl { position:static; flex-basis:100%; } #gtools #tnames { width:140px; }
+    #gtools { padding:6px 10px; flex-wrap:wrap; gap:10px 0; } #gtools .tcol { padding:0 12px; } #gtools #trating { padding-left:0; border-left:0; } #gtools #gmap { width:110px; } #gtools #tnames { width:140px; }
     #gwrap { padding:6px 8px 10px; }
     .tbar { flex-wrap:wrap; } .tbar .scrub { flex-basis:100%; }
     footer { flex-wrap:wrap; gap:4px 14px; } footer .keys { margin-left:0; white-space:normal; }
@@ -403,30 +403,27 @@
     <header id="top"></header>
     <div id="runprog"><div class="track"></div><span></span><span class="grow"></span><span id="rctl"></span></div>
     <div id="gtools">
-      <div id="gleft">
-        <div id="gaxes">
-          <label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run.">Across <select id="axA"></select></label>
-          <button id="axswap" title="Swap across and down (G)">&#8646;</button>
-          <label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run.">Down <select id="axD"></select></label>
-          <button id="gmaptog" title="Fold the map away, or open it"></button>
-        </div>
-        <div id="gmap"><div id="gmapgrid"></div></div>
+      <div class="tcol" id="tlayout"><span class="gl">Layout</span>
+        <div class="trow"><label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run."><span class="lw">Across</span> <select id="axA"></select></label>
+          <button id="axswap" title="Swap across and down (G)">&#8646;</button></div>
+        <div class="trow"><label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run."><span class="lw">Down</span> <select id="axD"></select></label></div>
+        <div class="trow"><button id="fitbtn" title="Make the cells as large as fit in the window">Auto-Fit</button>
+          <label title="Cell size; moving it turns Auto-fit off. The mouse wheel on this slider, or Ctrl and the wheel over the grid, changes it too.">Size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label></div>
       </div>
-      <div id="gright">
-        <div class="grp"><span class="gl">View</span>
-        <button id="fitbtn" title="Make the cells as large as fit in the window">Auto-Fit</button>
-        <label title="Cell size; moving it turns Auto-fit off. The mouse wheel on this slider, or Ctrl and the wheel over the grid, changes it too.">Size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label>
-        <label title="Write each take's note in the strip under its clip"><input type="checkbox" id="notesbox"> Display Notes</label>
-        </div>
-        <div class="grp"><span class="gl">Rating</span>
-        <label title="Up to four thumbs, named by you, separated by commas. Settings holds the ones a new run starts with.">Custom Thumbs <input id="tnames" type="text" placeholder="separate, by, comma"></label>
-        <label title="What the map's colours show: the score or one of your thumbs">Heatmap Color <select id="by"></select></label>
-        <label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> Heatmap on Clips</label>
-        <label title="The finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> Blind Rating</label>
-        <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket Rating</button>
-        <button id="clearrates" title="Clear every rating of this run: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.">Clear Ratings</button>
-        <button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy Ratings</button>
-        </div>
+      <div class="tcol" id="tmap"><span class="gl">Map</span>
+        <div class="tmapin"><div id="gmap" title="One block per take, in the grid's layout. Click a block to pick its take; double-click opens it alone."><div id="gmapgrid"></div></div>
+          <div class="tstack">
+            <div class="trow"><label title="What the map's colours show: the score or one of your thumbs">Heatmap Color <select id="by"></select></label></div>
+            <div class="trow"><label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> Heatmap on Clips</label></div>
+            <div class="trow"><label title="Write each take's note in the strip under its clip"><input type="checkbox" id="notesbox"> Display Notes</label></div>
+          </div></div>
+      </div>
+      <div class="tcol" id="trating"><span class="gl">Rating</span>
+        <div class="trow"><label title="Up to four thumbs, named by you, separated by commas. Settings holds the ones a new run starts with.">Custom Thumbs <input id="tnames" type="text" placeholder="separate, by, comma"></label></div>
+        <div class="trow"><label title="The finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> Blind Rating</label>
+          <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket Rating</button></div>
+        <div class="trow"><button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy Ratings</button>
+          <button id="clearrates" title="Clear every rating of this run: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.">Clear Ratings</button></div>
       </div>
     </div>
     <div id="gwrap"><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
@@ -982,11 +979,8 @@ function cellEl(key) { return $(`#grid .cell[data-key="${key}"]`); }
 function patchGrid() { for (const el of $$("#grid .cell")) patchCell(el); updateLive(); renderMini(); }
 // the map above the grid: one block per take in the grid's layout, in the colour by colours
 function renderMini() {
-  const box = $("#gmap"), tog = $("#gmaptog"), open = RY.pref("gmap") !== false;
-  if (!man || !layout || man.mode === "places only") { box.style.display = tog.style.display = "none"; return; }
-  tog.style.display = "";
-  $("#gmaptog").innerHTML = open ? "&#9662; Map" : "&#9656; Map"; $("#gmap").style.display = open ? "" : "none";
-  if (!open) return;
+  const box = $("#gmap");
+  if (!man || !layout || man.mode === "places only") { $("#gmapgrid").innerHTML = ""; return; }
   const G = $("#gmapgrid");
   const blk = (k) => {
     if (!k) return `<i class="un"></i>`;
@@ -996,12 +990,11 @@ function renderMini() {
     return `<i data-key="${k}" class="${x.t.status === "done" ? "" : "pend"}" style="${col && x.t.status === "done" ? `background:${col}` : ""}" title="${esc(tip)}"></i>`;
   };
   const mc = Math.max(1, layout.wrapped ? layout.perRow : layout.C), mr = Math.ceil((layout.wrapped ? layout.list.length : layout.cells.flat().length) / mc);
-  const gap = mr > 6 || mc > 14 ? 1 : 2, mw = Math.max(4, Math.min(22, Math.floor(($("#gaxes").offsetWidth - 2) / mc) - gap)), mh = Math.max(3, Math.min(13, Math.floor(60 / mr) - gap));
+  const gap = mr > 6 || mc > 14 ? 1 : 2, mw = Math.max(4, Math.min(26, Math.floor(box.clientWidth / mc) - gap)), mh = Math.max(3, Math.min(16, Math.floor(box.clientHeight / mr) - gap));
   G.style.gap = gap + "px"; G.style.setProperty("--mw", mw + "px"); G.style.setProperty("--mh2", mh + "px");
   G.style.gridTemplateColumns = `repeat(${mc}, ${mw}px)`;
   G.innerHTML = (layout.wrapped ? layout.list : layout.cells.flat()).map(blk).join("");
 }
-$("#gmaptog").onclick = () => { RY.pref("gmap", RY.pref("gmap") === false); renderMini(); if ((RY.pref("cw") ?? "fit") === "fit") renderGrid(); };
 $("#gmapgrid").addEventListener("mousedown", (e) => { if (e.shiftKey || e.detail > 1) e.preventDefault(); });
 $("#gmapgrid").addEventListener("click", (e) => {      // a block does what a click on its clip does
   const b = e.target.closest("i[data-key]"); if (!b || e.detail === 2) return;
