@@ -142,7 +142,13 @@
   #hcard.above { border-radius:8px 8px 0 0; }
   #hcard.on { display:flex; }
   #hcard .hh:empty { display:none; }
-  #hcard .hh { color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #hcard .hh { color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
+  #hcard .hrow { display:flex; align-items:center; gap:6px; }
+  #hcard .acts { display:flex; gap:2px; margin-left:auto; flex:none; }
+  .ic { width:24px; height:22px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:1px solid transparent; background:none; border-radius:4px; color:var(--dim); cursor:pointer; }
+  .ic:hover:not(:disabled) { color:var(--text); background:#2a2d34; border-color:var(--line); }
+  .ic:disabled { opacity:.35; cursor:default; }
+  .ic svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   #hcard .hh b { color:var(--text); font-weight:600; }
   #hcard .scz:empty, #hcard .thz:empty { display:none; }
   #hcard .scz button { min-width:22px; }
@@ -235,7 +241,8 @@
   .ccap .ear { font-size:11px; color:var(--dim); flex:none; }
   .ccap .sp { flex:1 1 0; min-width:4px; }
   .dots { position:relative; flex:none; }
-  .menu { position:absolute; top:24px; right:0; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:4px; display:none; flex-direction:column; min-width:200px; z-index:20; }
+  .menu::before { content:""; position:absolute; left:0; right:0; top:-12px; height:12px; }   /* the gap under the button counts as the menu */
+  .menu { position:absolute; top:calc(100% + 4px); right:0; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:4px; display:none; flex-direction:column; min-width:200px; z-index:20; }
   .menu.on { display:flex; }
   .menu a, .menu button { text-align:left; border:0; background:none; padding:5px 9px; font-size:12.5px; color:var(--text); text-decoration:none; border-radius:4px; line-height:1.3; }
   .menu a:hover, .menu button:hover:not(:disabled) { background:#2a2d34; }
@@ -1092,11 +1099,11 @@ $("#grid").addEventListener("dblclick", (e) => {
 const card = { el: null, key: null, showT: null, hideT: null, over: false };
 (function makeCard() {
   const c = document.createElement("div"); c.id = "hcard";
-  c.innerHTML = `<div class="scz"></div><div class="thz"></div><input class="note" type="text" placeholder="note on this take"><div class="hh"></div>`;
+  c.innerHTML = `<div class="scz"></div><div class="thz"></div><input class="note" type="text" placeholder="note on this take"><div class="hrow"><div class="hh"></div><span class="acts"></span></div>`;
   document.body.appendChild(c); card.el = c;
   c.addEventListener("mouseenter", () => { card.over = true; clearTimeout(card.hideT); });
   c.addEventListener("mouseleave", () => { card.over = false; hideCardSoon(); });
-  c.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || !card.key) return; if (b.dataset.th) setThumbKey(card.key, b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(card.key, +b.dataset.s); });
+  c.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || !card.key) return; if (b.dataset.th) setThumbKey(card.key, b.dataset.th, +b.dataset.v); else if (b.dataset.s) setScoreKey(card.key, +b.dataset.s); else if (b.dataset.a && !b.disabled) takeAction(b.dataset.a, getTake(card.key)); });
   const n = c.querySelector(".note");
   const save = (k) => { clearTimeout(n._t); if (!k || !getTake(k) || n.value === (vote(k).note || "")) return; RY.vote(runId, k, { note: n.value }); const el = cellEl(k); if (el) patchCell(el); renderMini(); };
   n.addEventListener("input", () => { const k = card.key; clearTimeout(n._t); n._t = setTimeout(() => save(k), 250); });
@@ -1107,6 +1114,7 @@ function noteFocused() { return document.activeElement === card.el.querySelector
 function renderCard() {
   const k = card.key, x = getTake(k); if (!x) return hideCard();
   card.el.querySelector(".hh").innerHTML = blind || x.t.status !== "done" ? "" : `made in ${RY.fmt(x.t.seconds)}${x.t.cached ? ` &middot; ${x.t.cached} of ${x.t.pieces.length} pieces from the cache` : ""}`;
+  const acts = blind ? "" : takeIcons(x), ae = card.el.querySelector(".acts"); if (ae._h !== acts) { ae.innerHTML = acts; ae._h = acts; }
   card.el.querySelector(".thz").innerHTML = thumbsHTML(k);
   card.el.querySelector(".scz").innerHTML = scoreHTML(k);
   const n = card.el.querySelector(".note"); if (!noteFocused()) n.value = vote(k).note || "";
@@ -1366,6 +1374,30 @@ function renderCompare() {
 }
 function where(k) { if (!k) return "end of the run"; return nameOf(getTake(k), "short"); }
 function vertWords(dir) { return dir < 0 ? "the row above" : "the row below"; }
+// what can be done with one finished take: from its card in the grid (as icons) and its ... menu in compare
+const ICON = {
+  dl: `<svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>`,
+  path: `<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1"/><path d="M3 11V3.5a1 1 0 0 1 1-1h6.5"/></svg>`,
+  up: `<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>`,
+  royale: `<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4"/></svg>`,
+};
+function upNo(x) { return noJobWhy() || (x.arm.settings.upscale ? "This take was already rendered with the upscale pass" : ""); }
+function takeIcons(x) {
+  const no = upNo(x), noOpen = noOpenWhy(), t = x.t;
+  return `<a class="ic" href="${esc(t.video)}?dl=1" download="royale_${runId}_${esc(t.file)}" title="Download">${ICON.dl}</a>` +
+    `<span title="Copy path"><button class="ic" data-a="path">${ICON.path}</button></span>` +
+    `<span title="${esc(no ? "Upscale: " + no : "Upscale: queue this take again with the upscale pass. Its own pieces come from the cache, so only the upscale renders")}"><button class="ic" data-a="up" ${no ? "disabled" : ""}>${ICON.up}</button></span>` +
+    `<span title="${esc(noOpen ? "Royale from this take: " + noOpen : "Royale from this take: open Comfy in a new browser tab with this take as the baseline of a new unsaved workflow, its settings and seed, no arms yet. Nothing is queued")}"><button class="ic" data-a="royale" ${noOpen ? "disabled" : ""}>${ICON.royale}</button></span>`;
+}
+function takeAction(a, x) {
+  if (!x) return;
+  if (a === "path") {
+    if (saveRoot) { const p = [saveRoot.root, runId, x.t.file].join(saveRoot.sep); copyText(p, `Copied ${p}`); }
+    else copyText(`h3_royale/${runId}/${x.t.file}`, `Comfy didn't say where the runs are saved, so this is the path inside its output folder: h3_royale/${runId}/${x.t.file}`);
+  }
+  if (a === "up") RY.queue(runId, { arm: x.arm.n, take: x.r, what: "upscale" }).then(() => toast(`The upscale of arm ${x.arm.n}, seed ${x.r + 1} is in Comfy's queue. It shows up in the run list by itself.`), (err) => toast(`Not queued: ${esc(err.message)}`));
+  if (a === "royale") openInComfy(x.arm.n, x.r);
+}
 function capHTML(s, x) {
   const two = st.A && st.B, moves = unlocked() === s, t = x.t, priv = noJobWhy(), noOpen = noOpenWhy();
   const dis = priv ? `disabled title="${esc(priv)}"` : "", upDis = priv ? dis : x.arm.settings.upscale ? `disabled title="This take was already rendered with the upscale pass"` : "";
@@ -1387,15 +1419,12 @@ function renderCap(s) {
   p.el.classList.toggle("moves", unlocked() === s);
   const menu = cap.querySelector(".menu"), dots = cap.querySelector(".dots");
   cap.querySelector(".mbtn").onclick = (e) => { e.stopPropagation(); const on = !menu.classList.contains("on"); closeMenus(); menu.classList.toggle("on", on); };
-  dots.onmouseleave = () => menu.classList.remove("on");
+  // it closes a moment after the mouse leaves the button and the menu, so a path across a corner doesn't close it
+  dots.onmouseleave = () => { clearTimeout(dots._t); dots._t = setTimeout(() => menu.classList.remove("on"), 400); };
+  dots.onmouseenter = () => clearTimeout(dots._t);
   menu.onclick = (e) => {
     const a = e.target.closest("[data-a]"); if (!a || a.disabled) return; menu.classList.remove("on");
-    if (a.dataset.a === "path") {
-      if (saveRoot) { const p = [saveRoot.root, runId, x.t.file].join(saveRoot.sep); copyText(p, `Copied ${p}`); }
-      else copyText(`h3_royale/${runId}/${x.t.file}`, `Comfy didn't say where the runs are saved, so this is the path inside its output folder: h3_royale/${runId}/${x.t.file}`);
-    }
-    if (a.dataset.a === "up") RY.queue(runId, { arm: x.arm.n, take: x.r, what: "upscale" }).then(() => toast(`The upscale of arm ${x.arm.n}, seed ${x.r + 1} is in Comfy's queue. It shows up in the run list by itself.`), (err) => toast(`Not queued: ${esc(err.message)}`));
-    if (a.dataset.a === "royale") openInComfy(x.arm.n, x.r);
+    takeAction(a.dataset.a, x);
     if (a.dataset.a === "drop") { st[s] = null; st.show = st.A ? "A" : "B"; if (!st.A && !st.B) leaveCompare(); else picksChanged(); }
   };
 }
