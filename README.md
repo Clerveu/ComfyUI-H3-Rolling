@@ -117,7 +117,7 @@ If a take runs out of memory, these are what set it:
 - `shot seconds` and `bridge seconds`: the longest piece decides the most memory a take uses.
 - `mp` and `upscale mp`: the picture size of each piece.
 - `upscaler = tiled`: polishes the upscale in 512 px tiles when the card can't hold the whole piece. Single shots only.
-- A source video (an edit, or a take built on one) is held in RAM whole while the take renders: about 7 GB a minute at 480p, 36 GB a minute at 1080p. Trim it to the stretch you use.
+- A source or reference video that comes in on a wire is held in RAM whole while the take renders: about 7 GB a minute at 480p, 36 GB a minute at 1080p. Picked on the box instead (`source video file`, `reference video file`), it is read a stretch at a time, so its length doesn't matter.
 
 ### What it keeps on disk
 

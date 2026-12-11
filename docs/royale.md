@@ -180,7 +180,7 @@ For review            frame_labels
 What to compare       Arms, seeds_per_arm, mode
 Pins: lock a frame    pin rows, how hard a pin holds (picture / sound)
 Audio                 audio (ref_audio), audio 2 (ref_audio_2), the file gets sound, volume
-Source video          source video, structure lock
+Source video          source video file, reference video file, source video, structure lock
 Long scenes           shots, bridge_seconds, bridge_hold, keystone, same_seed, lead-in, bridge colour easing, bridge method
 The place             place, place_prompt, place_seed, more places
 ```

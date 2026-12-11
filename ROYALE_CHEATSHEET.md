@@ -111,6 +111,7 @@ Needs the Minimax H3 Latent Upscaler pack.
 - Audio tags count in this order: the video's own sound, then reference and copied sounds (ref_audio before ref_audio_2), then RefMod voices. The plan says which is which.
 
 ## A source video: carry on from it, or edit it
+- `source video file` / `reference video file` on the box: a video from the input folder (Upload adds one), start and end in seconds (end 0 = its end). Read a stretch at a time, so a long video doesn't fill the RAM. Its sound goes into the first sound input nothing is wired into. Picked and wired at once is refused
 - `source = off | pins | continue | edit` what the video wired into source_video is for. (ref_video is something else: a video the prompt points at.)
   - `continue` the take carries on from it: its last 22 frames are held at the start
   - `continue 5` that many frames instead: 5, 22, 39, 56
