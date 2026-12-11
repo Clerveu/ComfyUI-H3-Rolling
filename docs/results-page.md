@@ -115,6 +115,7 @@ Two ways to keep your own expectations out of it:
 
 - **Blind Rating** puts the finished takes in a shuffled order that stays put, numbers them, and hides which arm each one is everywhere on the page, the settings panel included. Rate them, then untick blind: the grid goes back to its layout with the ratings in place.
 - **Bracket Rating** shuffles the finished takes and shows two at a time. Pick the better one (left / right arrow) and it goes on to the next round, until one is left. The result is a ranking of every take, kept with the run, which can be copied as text. It needs at least two finished takes.
+- **Clear ratings** clears every rating of the run after asking: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.
 
 https://github.com/user-attachments/assets/72fdbf25-8370-4add-89ce-b16b3ce9fd87
 

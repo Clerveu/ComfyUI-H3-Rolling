@@ -401,7 +401,7 @@
         <label title="Write each take's note in the strip under its clip"><input type="checkbox" id="notesbox"> display notes</label>
         <label title="The finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> Blind Rating</label>
         <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket Rating</button>
-        <button id="clearpicks" title="Unpick A and B">Clear picks</button>
+        <button id="clearrates" title="Clear every rating of this run: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.">Clear ratings</button>
       </div>
     </div>
     <div id="gwrap"><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
@@ -1179,7 +1179,18 @@ function picksChanged() {
   applyAudio(); renderInfo(); renderScrubs();
   if (view === "compare") { renderCompare(); renderMap(); }
 }
-$("#clearpicks").onclick = () => { st.A = st.B = null; focusKey = null; picksChanged(); };
+// every rating of the run back to none: thumbs, scores and the bracket. Notes and the thumbs' names stay.
+$("#clearrates").onclick = () => {
+  if (!man) return;
+  const keys = Object.keys(RY.votes(runId)).filter((k) => k !== "_" && getTake(k));
+  const rated = keys.filter((k) => vote(k).score != null || Object.values(vote(k).up || {}).some(Boolean));
+  if (!rated.length && !RY.pref("bracket." + runId)) return toast("This run has no ratings to clear.");
+  if (!confirm(`Clear every rating of this run: thumbs and scores on ${pl(rated.length, "take")}${RY.pref("bracket." + runId) ? ", and the bracket's ranking" : ""}? Notes and the thumbs' names stay.`)) return;
+  for (const k of rated) RY.vote(runId, k, { up: {}, score: null });
+  if (RY.pref("bracket." + runId)) RY.pref("bracket." + runId, null);
+  patchGrid(); if (card.key) renderCard(); renderTools(); if (view === "compare") { renderRows(); renderMap(); }
+  toast("Ratings cleared.");
+};
 
 // ratings
 function setThumbKey(k, name, val) {
