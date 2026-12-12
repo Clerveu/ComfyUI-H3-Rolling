@@ -20,6 +20,8 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
   baseline (arm 0); each line of its `arms` text is one more arm that says only what differs. Every take is written to a
   run folder, and a results page compares them. A take is one shot, or a storyboard of many (Part 2).
 - **H3 Royale Words** (`H3RoyaleWords`): the prompt and the storyboard, wired into the Royale.
+- **H3 Royale How To** and **H3 Storyboard How To** (`H3RoyaleHowTo`, `H3StoryboardHowTo`): show the two sheets on the
+  canvas. They do nothing when a job runs and can be left out of an API graph.
 
 ## Before you render anything
 - One GPU, one job at a time. `GET <comfy>/queue` and look at `queue_running` and `queue_pending` before you queue;
@@ -69,8 +71,9 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
   `GET <comfy>/api/object_info/H3RollingRoyale`, under `input.required.settings[1].panel` (`fields`, and `loras` for
   the LoRA files that are installed). Read it rather than guessing a key or a file name.
 - The keys most runs touch: `name`, `model`, `model_kind`, `loras`, `seed`, `aspect_ratio`, `megapixels`,
-  `shot_seconds`, `steps`, `sampler_name`, `scheduler`, `shift`, `audio_shift`, `upscale_pass`, `arms`,
-  `seeds_per_arm`, `mode` (`run`, `plan only`, `places only`).
+  `shot_seconds`, `steps`, `sampler_name`, `scheduler`, `shift`, `audio_shift`, `upscale_pass`, `volume` (`off`,
+  `level`, `match`: the saved file's loudness only, nothing rendered changes), `arms`, `seeds_per_arm`, `mode` (`run`,
+  `plan only`, `places only`).
 - **`loras`** is a list of rows: `{"file", "on", "strength", "picture", "sound", "words", "blocks"}`; only `file` is
   needed. A row with `"on": false` is in the list for an arm to switch on.
 - **`arms`** is text, one arm per line, in the cheat sheet's grammar. A file name may be any unique part of the name.
@@ -79,6 +82,10 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
 - **Other inputs** on the Royale node, all optional wires: `picture_1` to `picture_9` (IMAGE), `ref_video` (IMAGE),
   `ref_audio`, `ref_audio_2` (AUDIO), `source_video` (IMAGE), `source_mask` (MASK), `control_video` (IMAGE), `mods` (a
   Fantastic H3 RefMod Stack). `prompt` and `storyboard` may also be plain strings.
+- **Videos picked on the box.** `ref_file` and `source_file` in `settings` stand in for the `ref_video` and
+  `source_video` wires: `{"file": "<a video in Comfy's input folder>", "start": 0, "end": 0}` (seconds; end 0 = to its
+  end). Each piece reads only its own stretch, so a long video doesn't fill the RAM. The video's sound goes into the
+  first of `ref_audio` / `ref_audio_2` that nothing is wired into. A video both picked and wired is refused.
 - Take k of an arm (k from 0) renders on `seed + 1000 × k`.
 - The node runs on every queue; Comfy never answers it from its own node cache. What is already rendered comes back
   from the pack's caches.
@@ -96,7 +103,8 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
 - While it renders, the run already exists: `GET <comfy>/h3royale/runs` lists it with status `running`.
 
 ## A run on disk
-`<Comfy output>/h3_royale/<run id>/`
+`<runs folder>/<run id>/`. The runs folder is `<Comfy output>/h3_royale` unless `runs_dir` in the config says
+otherwise; `GET /h3royale/where` gives it.
 
 ```
 royale.json          everything about the run (below); rewritten after every take
@@ -106,6 +114,7 @@ armNN_seedK.mp4      one file per take (x264 + aac); armNN_seedK.proxy.mp4, a sm
                      armNN_seedK.jpg, its middle frame
 picture_<slot>.jpg   small copies of the pictures the run was handed
 lock_preview_N.mp4   the structure lock's tracking preview, if a lock was drawn
+place_<seed>.png     a place the model drew (Part 2); place2_<seed>.png … for a second place
 ratings.json         thumbs, scores and notes made on the page
 page.json            the run's name and note as edited on the page
 control.json         what the page asked of the run while it rendered
@@ -140,18 +149,25 @@ GET  /h3royale/run/<id>/<file>            a take's mp4 (byte ranges work; ?dl=1 
 GET  /h3royale/run/<id>/frame/<take file>/<n>    frame n of a take as a small jpg
 POST /h3royale/run/<id>/meta              {"name": "…", "notes": "…"}
 POST /h3royale/run/<id>/rate              {"key": "<arm>-<take>", "patch": {"up": {"overall": 1}, "score": 7, "note": "…"}}
+                                          {"prefs": {…}}   merged into the run's "_" (below)
 POST /h3royale/run/<id>/control           {"stop_after": true}   end the run when the take that is rendering finishes
                                           {"order": ["2-0", "1-1"]}   which waiting takes render next
 POST /h3royale/run/<id>/queue             {"what": "continue"}   queue the rest of a stopped run (a new run; finished work comes from the cache)
                                           {"what": "upscale", "arm": 1, "take": 0}   a new run of two rows: that take, and that take with the upscale pass
                                           {"what": "place", "seed": 78}   from a places-only run: queue the full run in the place drawn on that seed
                                           {"what": "places"}   from a places-only run: four more candidate places, as a new run
-POST /h3royale/run/<id>/export            {"takes": ["0-0", "1-0"], "labels": [<png data per take>], "w", "h", "label_h", "cols"}:
-                                          those takes side by side as one mp4; answers {"file"}
+POST /h3royale/run/<id>/export            {"takes": ["0-0", "1-0"], "labels": [<png data per take>], "w", "h", "label_h",
+                                          "cols" or "pos": [[col, row], …], "canvas": [w, h] or null, "sound": true}:
+                                          those takes (12 at most) laid out as one mp4; answers {"file"}
 POST /h3royale/run/<id>/delete            removes the run folder (refused while it renders)
 GET  /h3royale/status                     {"keep_words", "cache": {"files", "bytes"}}
 POST /h3royale/cache/clear                empties the caches
 GET  /h3royale/where                      {"root", "sep"}: the folder the runs are in, on the Comfy machine
+GET  /h3royale/settings                   {"settings", "defaults", "cache_path", "runs_path"}: the config file (below)
+POST /h3royale/settings                   {<config key>: value, …}: only known keys are written; a bad value is
+                                          refused with the reason
+GET  /h3royale/run/<id>/open              what Comfy's page needs to open the run (?arm=<n>&take=<k>: one take) as
+                                          a new workflow: its canvas, its settings as queued, what a take lays over them
 GET  /h3royale/howto                      the cheat sheet as it is on disk; ?sheet=storyboard for the storyboard guide
 ```
 - A take is addressed as `<arm n>-<take index from 0>`, for example `2-0`.
@@ -169,10 +185,15 @@ baseline rendered again with the cache off: it shows how far two identical rende
 
 The caches and the one config file live in Comfy's user folder, outside the pack:
 ```
-<Comfy user folder>/h3_royale.json        keep_words, cache_dir, cache_gb, mask_cache_gb, places_keep_days
-<Comfy user folder>/h3_royale_cache/      pieces, places, masks
+<Comfy user folder>/h3_royale.json        keep_words, cache_dir, cache_gb, mask_cache_gb, places_keep_days,
+                                          runs_dir, default_thumbs, blind_new
+<Comfy user folder>/h3_royale_cache/      pieces, places, masks (cache_dir moves it)
 <Comfy user folder>/h3_royale_templates.json     settings templates saved from the node
 ```
+A size of 0 (`cache_gb`, `mask_cache_gb`, `places_keep_days`) turns that cache off. `runs_dir` is where new runs are
+made; runs already in the output folder stay listed. `default_thumbs` (up to four names, comma-separated) and
+`blind_new` are how the results page opens a new run. The page's Settings panel writes these through
+`POST /h3royale/settings`.
 
 ## Privacy
 `keep_words: false` in `h3_royale.json` means nothing typed is written down or served: the prompt, storyboard, arms
