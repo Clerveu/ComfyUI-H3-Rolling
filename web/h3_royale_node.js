@@ -553,11 +553,12 @@ function makeWords(node, o) {
 }
 
 // ---------------------------------------------------------------- the picture sockets grow as they are used
-// The node takes picture_1 to picture_9. Shown: every one up to the highest that is wired, and one free socket
-// after it. They are the last sockets in the list, so one more only makes the node longer at its bottom.
+// A workflow saved before 12-12 has the node's old picture sockets, picture_1 to picture_9, and they still work.
+// Shown on such a node: every one up to the highest that is wired, and one free socket after it. A node without
+// them (every new one: pictures come from the media loader) is left alone.
 const PIC = /^picture_(\d)$/;
 function syncPictures(node) {
-  if (!node.inputs || node.h3syncing) return;
+  if (!node.inputs || node.h3syncing || !node.inputs.some((i) => PIC.test(i.name))) return;
   node.h3syncing = true;
   try {
     const pics = () => node.inputs.map((inp, i) => ({ i, n: +(inp.name.match(PIC) || [])[1], wired: inp.link != null })).filter((p) => p.n);

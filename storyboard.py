@@ -29,8 +29,13 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      pin image 3 frame 48    ... its frame 48 (the shot's first frame is 0; -1 is the last)
      pin source first        the source video, as a clip, starting on this shot's first frame (last: ending on its
                              last frame; frame 48: starting there). A stretch of it is a pin given as JSON
-     pin audio frame 48      the sound wired into ref_audio, from its start, pinned from this shot's frame 48 on
-                             (pin audio 2 ...: the one in ref_audio_2)
+     pin audio 4 frame 48    the media loader's sound 4 (<Audio 4>), from its start, pinned from this shot's frame 48 on
+                             (Comfy's Add Guide: H3 is steered to it from there; pin audio = pin audio 1)
+     copy audio 4            the media loader's sound 4 is this shot's sound, the recording itself, from the shot's
+                             first frame: written into the shot before H3 renders and locked, the picture drawn to
+                             fit it. A sound longer than the shot is cut at its end; after a shorter one H3 makes
+                             the rest. Above the first piece, on a line of its own: the take's sound, along the
+                             whole of it, each piece holding its own stretch
    A pin holds one frame; whether the picture is also handed over as a reference is still "image 3" / "-image 3".
    On a bridge only:
      hold 5          this bridge holds 5 frames of each neighbour
@@ -76,7 +81,8 @@ TAKE_STEP = 7919
 
 MARK = re.compile(r"(?m)(?:^[ \t]*|(?<=[ \t]))([>~])(?=[ \t\r\n]|$)|^[ \t]*([>~])")
 SETTINGS = [
-    ("pin", re.compile(r"\[?pin\s+(?:image\s+(\d+)|(source|audio(?:\s*[12])?))\s+(first|last|frame\s+-?\d+)\]?(?=[\s,]|$)")),
+    ("pin", re.compile(r"\[?pin\s+(?:image\s+(\d+)|(source|audio(?:\s*\d+)?))\s+(first|last|frame\s+-?\d+)\]?(?=[\s,]|$)")),
+    ("copy", re.compile(r"\[?copy\s+audio\s+(\d+)\]?(?=[\s,]|$)")),
     ("seconds", re.compile(r"\[?(\d+(?:\.\d+)?)s\]?(?=[\s,]|$)")),
     ("frames", re.compile(r"\[?(\d+)f\]?(?=[\s,]|$)")),
     ("image", re.compile(r"\[?([+-]?)image\s+(\d+)\]?(?=[\s,]|$)")),
@@ -91,6 +97,7 @@ SETTINGS = [
 ]
 IMAGE_LINE = re.compile(r"(?i)^\s*images?\s+(\d+(?:\s*,\s*(?:images?\s+)?\d+)*)\s*:\s*(.*)$")
 REF_LINE = re.compile(r"(?i)^\s*(video|audio)s?\s+(\d+(?:\s*,\s*(?:(?:video|audio)s?\s+)?\d+)*)\s*:\s*(.*)$")
+COPY_LINE = re.compile(r"(?i)^\s*copy\s+audio\s+(\d+)\s*$")
 KEEP_LINE = re.compile(r"(?i)^\s*keep\s*:\s*(.*)$")
 START_LINE = re.compile(r"(?i)^\s*start\s*:\s*(.*)$")
 STILL_N = re.compile(r"\{still (\d+)\}")
@@ -117,6 +124,7 @@ def parse(text):
     header = text[:marks[0].start()] if marks else text
     notes, images, start = [], {}, None
     described, start_refs = {"video": {}, "audio": {}}, {"video": [], "audio": []}
+    copy_take = None   # "copy audio N" above the first piece: that sound is the take's, along the whole of it
 
     cur, last = None, None  # the entries being written, and which of their fields the last line went to
     for line in header.split("\n"):
@@ -135,6 +143,10 @@ def parse(text):
             last = "desc"
             for n in re.findall(r"\d+", m.group(2)):
                 described[m.group(1).lower()][int(n)] = cur
+            continue
+        m = COPY_LINE.match(line)
+        if m:
+            copy_take, cur = int(m.group(1)), None
             continue
         m = KEEP_LINE.match(line)
         if m:
@@ -155,7 +167,7 @@ def parse(text):
         if cur is not None:  # a description or keep that runs onto another line
             cur[last] = (cur[last] + " " + line.strip()).strip()
         else:
-            notes.append(f"storyboard line ignored (it is above the first > or ~ and isn't image, keep or start): "
+            notes.append(f"storyboard line ignored (it is above the first > or ~ and isn't image, video, audio, keep, start or copy audio): "
                          f"{line.strip()[:60]!r}")
 
     pieces = []
@@ -193,7 +205,7 @@ def parse(text):
         p["text"] = body.strip()
         pieces.append(p)
     return {"images": images, "videos": described["video"], "audios": described["audio"], "start": start,
-            "start_refs": start_refs if start is not None else None, "pieces": pieces, "notes": notes}
+            "start_refs": start_refs if start is not None else None, "copy": copy_take, "pieces": pieces, "notes": notes}
 
 
 # ---------------------------------------------------------------- pins: a picture locked onto a frame of a shot
@@ -229,7 +241,7 @@ def read_pins(pins):
             raise ValueError(f"pin {n}: it needs \"what\" (picture 1) and \"where\" (first, last or a frame number)")
         what = " ".join(str(p["what"]).strip().lower().replace("_", " ").split())
         clip = what in ("source", "source video", "clip")
-        snd = re.fullmatch(r"audio ?([12])?", what)
+        snd = re.fullmatch(r"audio ?(\d+)?", what)
         m = re.fullmatch(r"(?:(?:picture|image) ?)?(\d+)", what)
         if not clip and not snd and (not m or int(m.group(1)) < 1):
             raise ValueError(f"pin {n}: \"what\" is a picture (picture 1, picture 2 ...), source, audio or audio 2, got {p['what']!r}")
@@ -240,7 +252,7 @@ def read_pins(pins):
             if not isinstance(p.get(k, True), bool):
                 raise ValueError(f"pin {n}: \"{k}\" is true or false, got {p[k]!r}")
         if snd:
-            out.append({"what": "audio 2" if snd.group(1) == "2" else "audio", "where": read_where(p["where"], f"pin {n}"),
+            out.append({"what": "audio" if int(snd.group(1) or 1) <= 1 else f"audio {int(snd.group(1))}", "where": read_where(p["where"], f"pin {n}"),
                         "ref": True, "on": p.get("on", True), "shot": shot})
             continue
         if clip:
@@ -286,7 +298,7 @@ def pin_words(pin):
         s, n = pin.get("start", 0), pin.get("frames")
         what = "the source video" + (f" from its frame {s}" if s else "") + (f", {n} frame{'s' if n != 1 else ''}" if n else "")
     if what.startswith("audio"):
-        return ("ref_audio_2" if what.endswith("2") else "ref_audio") + " from " + (f"the {w} frame" if isinstance(w, str) else f"frame {w}")
+        return ("audio 1" if what == "audio" else what) + " from " + (f"the {w} frame" if isinstance(w, str) else f"frame {w}")
     return f"{what} at " + (f"{w} frame" if isinstance(w, str) else f"frame {w}")
 
 
@@ -509,6 +521,8 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
     # the media loader's videos and sounds, by its numbers: every one, or what the start line names
     there = {"video": refs["videos"] if refs else 0, "audio": len(ref_items)}
     have_refs = {k: set(range(1, there[k] + 1)) for k in there}
+    # a video the lock uses as its control video is handed over only where the storyboard names it
+    have_refs["video"] -= {v + 1 for v in (refs.get("skip") or [])} if refs else set()
     if sb["start_refs"] is not None:
         for k in there:
             missing = [n for n in sb["start_refs"][k] if not 1 <= n <= there[k]]
@@ -517,6 +531,8 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
                              + (f"{there[k]} of them" if there[k] else "none"))
             have_refs[k] = {n for n in sb["start_refs"][k] if 1 <= n <= there[k]}
     track_no = {v + 1: a + 1 for a, (kind, v) in enumerate(ref_items) if kind == "t"}   # video -> its soundtrack's number
+    if sb["start_refs"] is None:   # a paired soundtrack goes with its video
+        have_refs["audio"] -= {a for v, a in track_no.items() if v not in have_refs["video"]}
     if sb["start_refs"] is not None:   # a video comes with its paired soundtrack, on the start line as on a shot's
         have_refs["audio"] |= {track_no[n] for n in have_refs["video"] if n in track_no}
 
@@ -609,6 +625,14 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
                         + [("track_%d" if ref_items[n - 1][0] == "t" else "sound_%d") % (ref_items[n - 1][1] + 1) for n in my_audio]}
         if not out["prompt"]:
             notes.append(f"{where} has no words (nothing after its marker and no prompt in the prompt box); H3 gets an empty prompt")
+        if p.get("copy") is not None or sb["copy"] is not None:
+            n_copy = p["copy"] if p.get("copy") is not None else sb["copy"]
+            if not 1 <= n_copy <= there["audio"]:
+                raise ValueError(f"{where}: copy audio {n_copy}: the media loader has " + (f"{there['audio']} sound(s)" if there["audio"] else "no sounds"))
+            if p.get("copy") is not None and p["kind"] != "shot":
+                notes.append(f"{where}: copy audio {n_copy} goes on a shot (>), or above the first piece for the whole take; on a bridge it does nothing")
+            else:   # on a shot's line: that shot, from the sound's start. Above the first piece: along the whole take
+                out["copy"] = {"audio": n_copy, "from": "shot" if p.get("copy") is not None else "take"}
         if my_pins:
             out["pins"] = [{k: g[k] for k in ("what", "where", "start", "frames") if k in g} for g in my_pins]
         if "frames" in p:

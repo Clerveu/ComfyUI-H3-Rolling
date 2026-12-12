@@ -72,11 +72,12 @@ export async function openRun(run, arm, take) {
     if (!d.canvas && !d.settings) notes.push("This run's settings as queued weren't kept, so the node shows the picked workflow's own" + (ofTake ? " under what the take changed." : "."));
     notes.push(...putRoyale(node, { settings: { ...base, ...(t?.patch || {}) }, prompt: t?.prompt, storyboard: t?.storyboard }));
     notes.push(...(t?.notes || []));
-    if (t?.encoder) {   // the take's text encoder goes into the loader wired to the node, as the run had it
-      const i = node.inputs.findIndex((x) => x.name === "clip"), w = (i >= 0 ? node.getInputNode?.(i) : null)?.widgets?.find((x) => x.name === "clip_name");
+    const i = node.inputs.findIndex((x) => x.name === "clip");
+    if (t?.encoder && i >= 0) {   // a workflow from before 12-12: the take's text encoder goes into the loader wired to the node
+      const w = node.getInputNode?.(i)?.widgets?.find((x) => x.name === "clip_name");
       if (w && (w.options?.values || []).includes(t.encoder)) w.value = t.encoder;
       else notes.push(`This take used the text encoder ${t.encoder}; it couldn't be set on the loader wired to the node.`);
-    }
+    }   // otherwise it is one of the node's own settings, and came with them
   }
   app.graph.setDirtyCanvas(true, true);
   if (notes.length) say(notes.join(" "), "warn");

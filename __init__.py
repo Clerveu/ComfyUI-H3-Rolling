@@ -90,43 +90,24 @@ seeds, and any slot letter.
 
 BRIDGE_HOLDS = royale_fields.BRIDGE_HOLDS
 WIRE_TIPS = {
-    "ref_video": ("A reference video that runs along the take: each piece is handed the stretch that goes with its place "
-                  "in the take, and a short one loops. <Video 1> in the prompt, or the number after the media loader's "
-                  "videos. A video to be handed to H3 whole goes in the media loader."),
-    "ref_audio": ("A sound: a voice to imitate (<Audio 1> in the prompt), the take's own sound, or a video's soundtrack. "
-                  "What it is for is `audio`. Numbered after the media loader's sounds when it has any."),
-    "ref_audio_2": ("A second sound, so a voice to imitate can ride beside a video's own sound or beside a sound that is "
-                    "copied. What it is for is `audio 2`. With both as references, ref_audio is <Audio 1> and this one "
-                    "<Audio 2>; a reference video's own soundtrack always comes first."),
     "mods": ("RefMods from a Fantastic H3 RefMod Stack. In the prompt they come after the media: a look made from several "
              "pictures is the next <Video n>, a voice the next <Audio n>; the report lists the exact tags."),
-    "source_video": ("A video the take is built on, as frames at 24 fps (ref_video is something else: a video the prompt "
-                     "points at). What it is for is `source video`. Its own sound goes into ref_audio or ref_audio_2 with "
-                     "that sound set to source."),
-    "source_mask": ("For an edit of the source video: white is the area that is made again, the rest is held. One mask "
-                    "per frame of the source video, or a single mask for the whole clip."),
     "references": ("The media loader's references output: every picture, video and sound switched on in the "
                    "loader, any number of them, numbered as the loader numbers them (<Picture 1>, <Video 1>, "
                    "<Audio 1>). Each is handed to H3 whole, and the prompt says what it is for. H3 takes 9 pictures, "
-                   "3 videos and 3 sounds at a time, so with more the storyboard says which each shot gets. "
-                   "Used in place of the picture sockets below."),
-    "control_video": ("A control video for the structure lock (Comfy's H3 Fun ControlNet): edges, a pose or depth, made by "
-                      "any node. It runs along the take from its first frame and steers every piece with its own stretch."),
+                   "3 videos and 3 sounds at a time, so with more the storyboard says which each shot gets. A clip "
+                   "marked for editing in the loader, with its mask, is the take's edit."),
 }
 _told = set()
 
 
-def _wires(optional=None):
-    optional = optional if optional is not None else {}
-    for name, kind in (("ref_video", "IMAGE"), ("ref_audio", "AUDIO"), ("ref_audio_2", "AUDIO"), ("mods", "H3_REF_MODS"),
-                       ("source_video", "IMAGE"), ("source_mask", "MASK"), ("control_video", "IMAGE")):
-        optional[name] = (kind, {"tooltip": WIRE_TIPS[name]})
-    # every picture in the media loader on one wire, any number of them (royale_loader.py)
-    optional["references"] = ("H3_REFS", {"tooltip": WIRE_TIPS["references"]})
-    # the pictures come last: on the Royale node only the wired ones and one free socket are shown, and the list grows
-    for i in range(1, 10):
-        optional[f"picture_{i}"] = ("IMAGE", {"tooltip": f"image {i} in the storyboard, <Picture {i}> in the prompt"})
-    return optional
+# What the node takes on wires: the words, the media loader's bundle and the RefMod stack. Everything else is
+# picked on its panel. The inputs below were sockets until 12-12 and are still taken when a job carries them
+# (Comfy hands a node every wired input a job names, declared or not): a run made before then can be continued,
+# upscaled or opened from the results page, and a workflow saved before then still runs as it was wired.
+OLD_WIRES = ("clip", "vae", "audio_vae", "ref_video", "ref_audio", "ref_audio_2", "source_video", "source_mask",
+             "control_video") + tuple(f"picture_{i}" for i in range(1, 10))
+_MODELS = {}   # the baseline's text encoder and VAEs, kept between runs: {"encoder": (name, object), ...}
 
 
 def _packs():
@@ -182,21 +163,24 @@ class H3RoyaleWords:
         return (str(words.get("prompt") or ""), str(words.get("storyboard") or ""))
 
 
-def _picked(st, ref_video, source_video, ref_audio, ref_audio_2):
-    """The videos picked on the Royale box, in place of the wires they stand for: each is read a stretch at a time
-    (rolling_core.VideoFile). A picked video's sound goes into the first sound input nothing is wired into, the
-    reference video's first. A video both picked and wired is refused."""
-    sounds = [ref_audio, ref_audio_2]
+def _picked(st, ref_video, source_video, ref_audio, ref_audio_2, old):
+    """The videos picked on the Royale box: each is read a stretch at a time (rolling_core.VideoFile). The
+    reference video's own sound is the first of the node's two sounds (the `audio` setting, beside its picker) and
+    the source video's the second (`audio_2`). old: the job carries sounds or videos on the node's old sockets;
+    then a picked video's sound goes into the first of the two that nothing is wired into, as it did, and a video
+    both picked and wired is refused. -> (ref_video, source_video, ref_audio, ref_audio_2, which of the two sounds
+    came with a picked video)."""
+    sounds, mine = [ref_audio, ref_audio_2], [False, False]
     out = []
-    for key, wired, what, wire in (("ref_file", ref_video, "reference", "ref_video"),
-                                   ("source_file", source_video, "source", "source_video")):
+    for k, (key, wired, what, wire) in enumerate((("ref_file", ref_video, "reference", "ref_video"),
+                                                  ("source_file", source_video, "source", "source_video"))):
         pick = st.get(key) or {}
         if not pick.get("file"):
             out.append(wired)
             continue
         if wired is not None:
             raise ValueError(f"a {what} video is picked on the box ({pick['file']}) and another comes in on the {wire} "
-                             "wire (from the media loader, for example): use one or the other")
+                             "wire: use one or the other")
         if not folder_paths.exists_annotated_filepath(pick["file"]):
             raise ValueError(f"{what} video file not found in the input folder: {pick['file']}")
         path = folder_paths.get_annotated_filepath(pick["file"])
@@ -204,11 +188,12 @@ def _picked(st, ref_video, source_video, ref_audio, ref_audio_2):
         print(f"[H3 Rolling Royale] {what} video {pick['file']}: {video.shape[0]} frames at {video.shape[2]}x{video.shape[1]}, "
               "read a stretch at a time")
         out.append(video)
-        if None in sounds:
+        at = (sounds.index(None) if None in sounds else None) if old else (k if sounds[k] is None else None)
+        if at is not None:
             snd = rolling_core._load_audio(path, video.start, video.shape[0] / rolling_core.FPS)
             if snd is not None:
-                sounds[sounds.index(None)] = snd
-    return out[0], out[1], sounds[0], sounds[1]
+                sounds[at], mine[at] = snd, True
+    return out[0], out[1], sounds[0], sounds[1], mine
 
 
 class H3RollingRoyale:
@@ -231,19 +216,21 @@ class H3RollingRoyale:
             "unets": folder_paths.get_filename_list("diffusion_models"),
             "loras": folder_paths.get_filename_list("loras"),
             "samplers": list(comfy.samplers.KSampler.SAMPLERS), "schedulers": list(comfy.samplers.KSampler.SCHEDULERS),
-            "upscale_models": [royale_fields.AUTO] + up_models, "videos": _video_files(), "has": has})
+            "upscale_models": [royale_fields.AUTO] + up_models, "videos": _video_files(), "has": has,
+            "encoders": [royale_fields.AUTO] + folder_paths.get_filename_list("text_encoders"),
+            "video_vaes": [royale_fields.AUTO] + folder_paths.get_filename_list("vae"),
+            "audio_vaes": [royale_fields.AUTO] + folder_paths.get_filename_list("vae")})
         panel["arms_tip"] = ARMS_TIP
         required = {
-            "clip": ("CLIP",),
-            "vae": ("VAE", {"tooltip": "Video VAE"}),
-            "audio_vae": ("VAE", {"tooltip": "Audio VAE"}),
             "prompt": ("STRING", {"forceInput": True, "tooltip": "The prompt, from H3 Royale Words or any node that outputs text."}),
             "settings": ("H3_ROYALE_SETTINGS", {"panel": panel}),
         }
-        optional = {"storyboard": ("STRING", {"forceInput": True, "tooltip": "Optional. " + STORYBOARD_TIP.split("\n")[0]})}
+        optional = {"storyboard": ("STRING", {"forceInput": True, "tooltip": "Optional. " + STORYBOARD_TIP.split("\n")[0]}),
+                    "references": ("H3_REFS", {"tooltip": WIRE_TIPS["references"]}),
+                    "mods": ("H3_REF_MODS", {"tooltip": WIRE_TIPS["mods"]})}
         # hidden: the whole job as queued (saved into the run folder so the results page can start a new run
         # from one of this run's takes), this node's id in it, and what the page sent along when it did
-        return {"required": required, "optional": _wires(optional),
+        return {"required": required, "optional": optional,
                 "hidden": {"job_graph": "PROMPT", "node_id": "UNIQUE_ID", "extra": "EXTRA_PNGINFO"}}
 
     @classmethod
@@ -253,18 +240,47 @@ class H3RollingRoyale:
         # Finished pieces and takes come from our own caches, so a queue with nothing new is quick.
         return float("NaN")
 
-    def run(self, clip, vae, audio_vae, prompt, settings=None, storyboard="", ref_video=None, ref_audio=None,
-            ref_audio_2=None, mods=None, source_video=None, source_mask=None, control_video=None,
-            references=None, job_graph=None, node_id=None, extra=None, **kw):
+    def run(self, prompt, settings=None, storyboard="", references=None, mods=None,
+            job_graph=None, node_id=None, extra=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (royale_fields, royale_config, rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
             importlib.reload(mod)
         st = royale_fields.read(settings)
         if not st["model"]:
             raise ValueError("no model is picked on the node")
-        ref_video, source_video, ref_audio, ref_audio_2 = _picked(st, ref_video, source_video, ref_audio, ref_audio_2)
+        # what a job from before 12-12 still carries on the node's old sockets (OLD_WIRES)
+        clip, vae, audio_vae, ref_video, ref_audio, ref_audio_2, source_video, source_mask, control_video = (
+            kw.get(k) for k in OLD_WIRES[:9])
+        old = any(x is not None for x in (ref_video, ref_audio, ref_audio_2, source_video, source_mask, control_video))
+        ref_video, source_video, ref_audio, ref_audio_2, mine = _picked(st, ref_video, source_video, ref_audio, ref_audio_2, old)
         base = royale_fields.base_of(st)
         base["pins"] = storyboard_mod.read_pins(base["pins"])
+        pictures, refs, edit = [kw.get(f"picture_{i}") for i in range(1, 10)], None, None
+        if references is not None:   # the media loader's bundle: its pictures, and its videos and sounds whole
+            pictures, refs = royale_loader.media(references, pictures, (
+                ("ref_video", ref_video), ("ref_audio", ref_audio), ("ref_audio_2", ref_audio_2),
+                ("source_video", source_video), ("control_video", control_video)))
+            edit = royale_loader.edit(references)
+        if edit is not None:   # the clip the loader has marked for editing, and its mask: the Royale's edit, a stretch at a time
+            if source_video is not None or source_mask is not None:
+                raise ValueError(f"the media loader has a clip marked for editing ({edit['name']}) and a source video is "
+                                 "picked on the box as well: a take is built on one video. Clear one of the two")
+            source_video, source_mask = edit["video"], edit["mask"]
+            print(f"[H3 Rolling Royale] editing {edit['name']} from the media loader: {source_video.shape[0]} frames at "
+                  f"{source_video.shape[2]}x{source_video.shape[1]}, read a stretch at a time")
+            if edit["sound"] is not None and ref_audio_2 is None:
+                ref_audio_2, mine[1] = edit["sound"], True
+            if refs and edit["at"] is not None and edit["hide"] != "off" and edit["at"] < len(refs["videos"]):
+                refs["videos"][edit["at"]] = royale_loader.hidden(refs["videos"][edit["at"]], edit)
+        # a picked video's own sound, with nothing said about it, goes with its video (rolling_timeline, "sound").
+        # With both videos picked, source is the source video's: the reference video's sound then isn't used
+        if not old:
+            if mine[1] and base["audio_2"] is None:
+                base["audio_2"] = "source"
+            if mine[0] and base["audio"] is None:
+                base["audio"] = "generate" if mine[1] and base["audio_2"] == "source" else "source"
+            if not mine[0] and mine[1] and base["audio"] not in (None, "generate") and royale_fields.said(st["audio_2"]) is None:
+                base["audio_2"], base["audio"] = base["audio"], None   # a template from when the first free sound took it
         base["audio"], base["sound"] = rolling_timeline.node_sound(base["audio"], "on" if st["sound"] else "off",
                                                                    ref_audio is not None)
         extra = extra if isinstance(extra, dict) else {}
@@ -273,11 +289,6 @@ class H3RollingRoyale:
         # "base": what a run started from the page was handed beside the job, so Continue can hand it over again
         job = ({"prompt": job_graph, "node_id": str(node_id), "base": extra.get("h3royale_base") or {}}
                if job_graph and node_id is not None else None)
-        pictures, refs = [kw.get(f"picture_{i}") for i in range(1, 10)], None
-        if references is not None:   # the media loader's bundle: its pictures, and its videos and sounds whole
-            pictures, refs = royale_loader.media(references, pictures, (
-                ("ref_video", ref_video), ("ref_audio", ref_audio), ("ref_audio_2", ref_audio_2),
-                ("source_video", source_video), ("control_video", control_video)))
         report, folder = rolling_royale.run_royale(
             clip, vae, audio_vae, prompt or "", storyboard or "", st["arms"], base, st["shots"], st["seed"],
             st["frame_labels"], st["mode"], pictures, ref_video=ref_video,
@@ -286,7 +297,8 @@ class H3RollingRoyale:
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),
             place={"on": bool(st["place"]), "words": st["place_prompt"] or "", "seed": int(st["place_seed"]),
                    "more": st["more_places"]},
-            run_name=st["name"], canvas=extra.get("workflow"), refs=refs)
+            run_name=st["name"], canvas=extra.get("workflow"), refs=refs, models=_MODELS,
+            edit={k: edit[k] for k in ("grow", "feather", "invert", "name", "at")} if edit is not None else None)
         return {"ui": {"text": [report]}, "result": (report, folder)}
 
 

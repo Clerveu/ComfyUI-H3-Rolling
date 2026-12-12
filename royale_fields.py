@@ -23,7 +23,7 @@ GROUPS = [
     ("every", "Every render", "left"), ("size", "Size and length", "left"), ("sampling", "Sampling", "left"),
     ("upscale", "Upscale", "left"), ("refs", "Reference pictures", "left"), ("review", "For review", "left"),
     ("compare", "What to compare", "right"), ("pins", "Pins: lock a frame", "right"), ("audio", "Audio", "right"),
-    ("source", "Source video", "right"), ("long", "Long scenes", "right"), ("place", "The place", "right"),
+    ("source", "A long video, or a video to carry on from", "right"), ("long", "Long scenes", "right"), ("place", "The place", "right"),
 ]
 
 
@@ -37,6 +37,16 @@ FIELDS = [
     _f("name", "text", "name", "", "every", "How this run is listed on the results page. Empty: it is listed by its time.",
        ph="how this run is listed on the page"),
     _f("model", "combo", "model", "", "every", "The baseline's diffusion model. The node loads it itself, so an arm can swap it.", opts="unets"),
+    _f("encoder", "combo", "text encoder", AUTO, "every",
+       "The H3 text encoder file: it reads the prompt and looks at the references. auto: the H3 one in the "
+       "text_encoders folder (the 4-bit one when there are several). An arm can swap it: encoder = int8.", opts="encoders"),
+    _f("video_vae", "combo", "video VAE", AUTO, "every",
+       "The H3 video VAE file: it turns the model's output into frames, and pictures and videos into what the model "
+       "reads. auto: the H3 one in the vae folder (the int8 one when there are several). An arm can swap it: "
+       "video vae = fp16.", opts="video_vaes"),
+    _f("audio_vae", "combo", "audio VAE", AUTO, "every",
+       "The H3 audio VAE file, the same for sound. auto: the H3 one in the vae folder. An arm can swap it: "
+       "audio vae = fp32.", opts="audio_vaes"),
     _f("model_kind", "combo", "model kind", "reference", "every",
        "Which family of H3 checkpoint the model is. reference: the prompt points at pictures, a video and sounds "
        "(Comfy's Reference to Video). image: text to video and image to video (Comfy's Image to Video); a picture "
@@ -109,8 +119,8 @@ FIELDS = [
        "show them on the page and stop.", opts=["run", "plan only", "places only"]),
     _f("pins", "pins", "Pins", [], "pins",
        "A picture locked onto a frame: the first frame, the last, or a frame number (negative counts from the end). "
-       "One picture per frame. A row can also be a clip of the source video, or a wired sound from a frame on. On "
-       "a storyboard a frame number counts inside shot 1."),
+       "One picture per frame. A row can also be a clip of the source video, or a sound in the media loader from a frame on "
+       "(audio 2 is the loader's <Audio 2>). On a storyboard a frame number counts inside shot 1."),
     _f("pin_hold", "optnum", "how hard a pin holds (picture)", "", "pins",
        "How clean H3 is shown the pictures it is handed, 0 to 1. Empty: H3's own (0.999). Lower mixes that much "
        "noise in, so they hold less hard. One number for pinned pictures and clips and reference pictures and "
@@ -119,16 +129,6 @@ FIELDS = [
     _f("pin_hold_sound", "optnum", "how hard a pin holds (sound)", "", "pins",
        "The same for sounds, 0 to 1. Empty: H3's own (1). A copied sound is held by a mask and isn't touched.",
        step=0.01, ph="1"),
-    _f("audio", "combo", "audio (ref_audio)", AUTO, "audio",
-       "What the sound wired into ref_audio is for. generate: H3 makes the sound, the wired one isn't used. "
-       "reference: it is an <Audio n> in the prompt, a voice to imitate. copy: it is the take's sound, held from "
-       "the first frame, and the picture is drawn to fit it. source: it is a video's own soundtrack and goes where "
-       "that video goes. auto: a wired sound is a reference.",
-       opts=[AUTO, "generate", "reference", "copy", "source"]),
-    _f("audio_2", "combo", "audio 2 (ref_audio_2)", AUTO, "audio",
-       "The same for the second sound, so a voice to imitate can ride beside a video's own sound or a copied one. "
-       "Only one of the two can be copy, and only one source. auto: a wired second sound is a reference.",
-       opts=[AUTO, "off", "reference", "copy", "source"]),
     _f("sound", "bool", "the file gets sound", True, "audio",
        "Off changes nothing that is rendered: the same pieces, from the cache if they are there, saved without sound."),
     _f("volume", "combo", "volume", "off", "audio",
@@ -136,21 +136,34 @@ FIELDS = [
        "the way a livestream sounds (applause comes up to the voice's level), then set to online loudness (-14). "
        "match: one gain for the whole file to -14; loud and quiet parts keep their distance. Changes nothing that "
        "is rendered.", opts=["off", "level", "match"]),
-    _f("source_file", "video", "source video file", {"file": "", "start": 0.0, "end": 0.0}, "source",
-       "A source video picked here instead of wired into source_video: a video in ComfyUI's input folder (Upload adds "
-       "one), from start to end in seconds (end 0: to its end). Each piece reads only its own stretch of it, so a long "
-       "video doesn't fill the RAM. Its sound goes into the first sound input nothing is wired into.", opts="videos"),
     _f("ref_file", "video", "reference video file", {"file": "", "start": 0.0, "end": 0.0}, "source",
-       "The reference video (<Video 1>) picked here instead of wired into ref_video, the same way: each piece reads "
-       "only its own stretch. Its sound goes into ref_audio when nothing is wired there.", opts="videos"),
+       "A long video to re-make piece by piece: a video in ComfyUI's input folder (Upload adds one), from start to "
+       "end in seconds (end 0: to its end). Each piece is handed its own stretch of it as a reference video, and "
+       "reads only that stretch, so a long video doesn't fill the RAM. A video for H3 to take whole goes in the "
+       "media loader.", opts="videos"),
+    _f("audio", "combo", "its sound", AUTO, "source",
+       "What the reference video's own sound is for. source: it goes with the video, each piece getting the stretch "
+       "that goes with its stretch of the video. copy: it is the take's sound, held from the first frame, and the "
+       "picture is drawn to fit it. reference: a voice to imitate. generate: it isn't used and H3 makes the sound. "
+       "auto: source. (A sound in the media loader is handed over, pinned or copied from the storyboard.)",
+       opts=[AUTO, "generate", "reference", "copy", "source"]),
+    _f("source_file", "video", "source video file", {"file": "", "start": 0.0, "end": 0.0}, "source",
+       "A video the take carries on from, or whose frames are pinned: picked the same way, and read a stretch at a "
+       "time. (A clip to edit, with its mask, is marked in the media loader.)", opts="videos"),
+    _f("audio_2", "combo", "its sound", AUTO, "source",
+       "What the source video's own sound is for. source: it goes where the source video goes (pinned with every "
+       "clip of it; held under an edit). off: it isn't used. auto: source.",
+       opts=[AUTO, "off", "reference", "copy", "source"]),
     _f("source", "source", "source video", "", "source",
        "What the source video is for. pins: used only where a pin names it. continue: the take carries on from it, "
        "its last frames pinned from the first frame (5, 22, 39 ... work). edit: video to video; each piece starts "
        "from its own stretch of it and the mask's white is made again (grow 16, feather 8, invert, no paste). "
-       "auto: edit when a mask is wired, else pins when a pin names it, else continue."),
+       "auto: edit when the media loader has a clip marked for editing with a mask, else pins when a pin names "
+       "it, else continue."),
     _f("lock", "lock", "structure lock", "", "source",
-       "Comfy's H3 Fun ControlNet. With a control video wired it is on unless this says off. With none wired, on "
-       "draws one from the source video: the tracked person is blanked out of an edge drawing of the frame, so the "
+       "Comfy's H3 Fun ControlNet. video 3: the media loader's third video is the control video (edges, a pose, "
+       "depth); it is then not handed over as a reference unless the storyboard names it. on, with no video named: "
+       "one is drawn from the source video, the tracked person blanked out of an edge drawing of the frame, so the "
        "scene, framing and camera follow the source and the person is drawn freely. strength 0 to 10; start and end "
        "are the share of the steps it is on for; track says who (person if empty); grow widens the blank; people "
        "is how many. Needs the Fun ControlNet Union patch in models/model_patches."),
@@ -186,8 +199,8 @@ FIELDS = [
        opts=["mask", "keyframe"]),
     _f("place", "bool", "place (H3 draws it)", False, "place",
        "Before any take, the node renders one 3-second clip from place_prompt alone, with the baseline's settings "
-       "and the scene's pictures and RefMods, and puts its middle frame in the first free picture slot for every "
-       "take. Write {place} in the prompt or storyboard where that picture's tag goes. Off: {place} is sent as typed."),
+       "and the scene's pictures and RefMods, and puts its middle frame in the picture slot after the last picture for "
+       "every take. Write {place} in the prompt or storyboard where that picture's tag goes. Off: {place} is sent as typed."),
     _f("place_prompt", "area", "place_prompt", "", "place",
        "The place, in words: the room and what is in it, the light, where the camera sits, and that no people are visible.",
        ph="the room, the light, where the camera sits. No people are visible.", rows=3),
@@ -327,6 +340,7 @@ def base_of(st):
         "eta": said(st["eta"]), "s_noise": said(st["s_noise"]), "pin_hold": said(st["pin_hold"]),
         "pin_hold_sound": said(st["pin_hold_sound"]), "sparse": said(st["sparse_attention"]),
         "lead_in": st["lead_in"], "bridge_color": st["bridge_color"], "bridge_method": st["bridge_method"],
+        "encoder": said(st["encoder"]), "video_vae": said(st["video_vae"]), "audio_vae": said(st["audio_vae"]),
     }
 
 
@@ -352,6 +366,7 @@ def settings_of(S, take_seed=None):
         "model_kind": S.get("model_kind") or "reference", "sparse_attention": S.get("sparse") or "",
         "lead_in": bool(S.get("lead_in", True)), "bridge_color": bool(S.get("bridge_color", True)),
         "bridge_method": S.get("bridge_method") or "mask",
+        "encoder": S.get("encoder") or AUTO, "video_vae": S.get("video_vae") or AUTO, "audio_vae": S.get("audio_vae") or AUTO,
     }
     for key in ("eta", "s_noise", "pin_hold", "pin_hold_sound"):
         out[key] = "" if S.get(key) is None else S[key]

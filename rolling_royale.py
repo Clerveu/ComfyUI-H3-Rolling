@@ -186,6 +186,31 @@ def parse_arms(text):
     return arms
 
 
+MODEL_FILES = {   # kind: (Comfy's folder, what a file of H3's has in its name, the one taken when there are several, its words)
+    "encoder": ("text_encoders", ("h3",), "nvfp4", "text encoder"),
+    "video_vae": ("vae", ("video_vae",), "int8", "video VAE"),
+    "audio_vae": ("vae", ("audio_vae",), "fp32", "audio VAE"),
+}
+
+
+def model_file(kind, value):
+    """The file a model picker or an arm line means. Nothing said (auto): H3's own in that folder. A name: that
+    file, or the one H3 file with that in its name."""
+    import folder_paths
+    folder, marks, first, what = MODEL_FILES[kind]
+    every = folder_paths.get_filename_list(folder)
+    mine = [x for x in every if all(m in x.lower() for m in marks) and (kind == "encoder" or "h3" in x.lower() or "minimax" in x.lower())]
+    if value in (None, "") or str(value).strip().lower() == "auto":
+        if not mine:
+            raise ValueError(f"no H3 {what} file was found in ComfyUI's models/{folder} folder. Put one there, or pick "
+                             f"the file as the node's {what}")
+        return next((x for x in mine if first in x.lower()), mine[0])
+    if value in every:
+        return value
+    # only H3's own are candidates (other models' files share words like int8), unless none are named so
+    return _match(str(value), mine or every, what)
+
+
 def _match(value, names, what):
     if value in names:
         return value
@@ -263,10 +288,11 @@ def apply_change(S, key, value, unets, loras, slots):
         S["refmod_pictures"] = _stack_pictures(value)
         return
     if key in ("encoder", "text encoder"):
-        import folder_paths
-        every = folder_paths.get_filename_list("text_encoders")
-        # only H3's own readers are candidates (other models' encoders share words like int8), unless none are named so
-        S["encoder"] = _match(value, [x for x in every if "h3" in x.lower()] or every, "text encoder")
+        S["encoder"] = model_file("encoder", value)
+        return
+    if key in ("video vae", "video_vae", "vae", "audio vae", "audio_vae"):
+        kind = "audio_vae" if key.startswith("audio") else "video_vae"
+        S[kind] = model_file(kind, value)
         return
     m = re.fullmatch(r"pin (\d+)", key)
     if m:
@@ -709,6 +735,12 @@ def full_canvas(canvas, job):
 
     if me.get("settings") is not None:
         royale["widgets_values"] = [parsed(me["settings"])]
+    st = (royale.get("widgets_values") or [None])[0]
+    for name, key, field in (("clip", "clip_name", "encoder"), ("vae", "vae_name", "video_vae"), ("audio_vae", "vae_name", "audio_vae")):
+        t = theirs(name)   # a job from before 12-12 had these on loaders wired into the node: they are its settings now
+        got = (t.get("inputs") or {}).get(key) if t else None
+        if isinstance(st, dict) and isinstance(got, str) and got and st.get(field) in (None, "", "auto"):
+            st[field] = got
     for name, cls, keys in (("clip", "CLIPLoader", ("clip_name", "type", "device")), ("vae", "VAELoader", ("vae_name",)),
                             ("audio_vae", "VAELoader", ("vae_name",)), ("prompt", "H3RoyaleWords", ("words",))):
         o, t = ours(name), theirs(name)
@@ -953,6 +985,9 @@ def diff_lines(S, base):
         out.append(f"encoder shown {S.get('refmod_pictures')} RefMod picture" + ("s" if S.get("refmod_pictures") == "all" else ""))
     if S.get("encoder", "") != base.get("encoder", ""):
         out.append(f"encoder {short_encoder(S.get('encoder'))}")
+    for kind, word in (("video_vae", "video VAE"), ("audio_vae", "audio VAE")):
+        if S.get(kind, "") != base.get(kind, ""):
+            out.append(f"{word} {short_encoder(S.get(kind))}")
     for k in sorted(S["slots"]):
         if S["slots"][k] != base["slots"].get(k, ""):
             out.append(f"{{{k}}}: {S['slots'][k] or '(empty)'}")
@@ -1089,7 +1124,10 @@ def _set_args(values, quiet=False):
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
                place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, run_name="",
-               canvas=None, refs=None):
+               canvas=None, refs=None, models=None, edit=None):
+    # clip, vae, audio_vae: None unless a job from before 12-12 wires them in; the node loads the files picked on
+    # its panel (model_file), the baseline's kept in `models` between runs. edit: the media loader's clip being
+    # edited is the source video; its mask window's grow, feather and invert (source_for).
     # refs: the videos and sounds out of the media loader, each handed to H3 whole (rolling_timeline, "videos and
     # sounds out of the media loader").
     # place: {"on", "words", "seed", "more": [{"words", "seed"}, ...]} from the node (see "The place" at the top
@@ -1144,7 +1182,35 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     resolve_size(base)
     base.update({"slots": dict(slots), "seeds_set": False})
     base["refmod_pictures"] = _stack_pictures(base.get("refmod_pictures") or "every 4th")
-    base["encoder"] = wired_encoder(job)
+    base["encoder"] = wired_encoder(job) if clip is not None else model_file("encoder", base.get("encoder"))
+    base["video_vae"] = "" if vae is not None else model_file("video_vae", base.get("video_vae"))
+    base["audio_vae"] = "" if audio_vae is not None else model_file("audio_vae", base.get("audio_vae"))
+    models = models if isinstance(models, dict) else {}
+
+    def source_for(S):
+        """S's source setting. With the loader's clip being edited: an edit, with the mask window's grow, feather
+        and invert unless the setting says its own."""
+        text = S["source"]
+        t = text.split()
+        if not edit or (t and t[0] != "edit"):
+            return text
+        return " ".join(["edit", "grow", str(edit["grow"]), "feather", str(edit["feather"])] + (["invert"] if edit["invert"] else []) + t[1:])
+
+    LOCK_VIDEO = re.compile(r"\bvideo\s+(\d+)\b,?", re.I)
+
+    def lock_for(S):
+        """S's lock setting -> (the setting without the video it names, the control video). lock = video 3: the
+        media loader's third video is the control video."""
+        text = S["lock"] or ""
+        m = LOCK_VIDEO.search(TRACK.sub("", text))
+        if not m:
+            return text, control_video
+        n, have = int(m.group(1)), len(refs["videos"]) if refs else 0
+        if not 1 <= n <= have:
+            raise ValueError(f"lock = {text}: video {n} is asked for as the control video, and the media loader has "
+                             + (f"{have} video(s)" if have else "no videos"))
+        rest = " ".join(LOCK_VIDEO.sub(" ", text, count=1).replace(",", " ").split())
+        return (rest if rest.split()[:1] in (["on"], ["off"]) else ("on " + rest).strip()), refs["videos"][n - 1]
     mod_groups = rolling_refmods.groups(mods)
     base["refmods"] = rolling_refmods.state(mod_groups)
     for r in base["refmods"]:
@@ -1245,6 +1311,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
 
     loaded = [i for i in range(1, len(pictures) + 1) if pictures[i - 1] is not None or i - 1 in place_slots.values()]
     refs = refs if refs and (refs.get("videos") or refs.get("sounds")) else None
+    if refs:   # a loader video an arm's lock names as its control video isn't handed over unless the storyboard names it
+        refs["skip"] = sorted({int(m.group(1)) - 1 for a in arms for m in [LOCK_VIDEO.search(TRACK.sub("", a["S"]["lock"] or ""))] if m})
     shape = rolling_timeline.refs_shape(refs)
     after = len(rolling_timeline.ref_sounds(shape))   # the node's own sounds are numbered after the loader's
 
@@ -1255,7 +1323,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             return s_text, p_text, None, [], S["pins"]
         built = storyboard_mod.build(s_text, p_text, shots, take_seed, loaded, ref_video is not None,
                                      rolling_timeline.sound_media(roles_of(S)), "", pins=S["pins"], refs=shape,
-                                     fill=rolling_timeline.fill_of(ref_video, source_video, source_mask, S["source"],
+                                     fill=rolling_timeline.fill_of(ref_video, source_video, source_mask, source_for(S),
                                                                    S["shot_seconds"], S["bridge_seconds"],
                                                                    HOLDS[S["hold"]], S["bridge_method"]))
         return {"pieces": built["pieces"]}, p_text, built["solo"], built["notes"], None
@@ -1274,10 +1342,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             rolling_timeline.set_holds(pieces, HOLDS[S["hold"]], S["bridge_method"])
             rolling_timeline.set_keystone(pieces, S["keystone"])
             # what the source video is for in this arm; continue puts its clip on shot 1 as a pin
-            sv = rolling_timeline.set_source(pieces, tl_pins, rolling_timeline.read_source(S["source"], source_video, source_mask),
+            sv = rolling_timeline.set_source(pieces, tl_pins, rolling_timeline.read_source(source_for(S), source_video, source_mask),
                                              source_mask is not None)
             a["source"], a["sv"] = rolling_timeline.source_words(sv), sv
-            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded, sv=sv, wired=wired)
+            a["pin_lines"] = rolling_timeline.plan_pins(pieces, tl_pins, loaded, sv=sv, wired=wired, shape=shape)
             a["pinned"] = {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}
             # model kind = image: which pins go in as Image to Video's own first / last frame, what is left out,
             # and the refusal of a reference tag
@@ -1295,7 +1363,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             if edit and any(p["key"] for p in pieces):
                 a["pin_lines"] = a["pin_lines"] + ["keystone: left off, an edit already holds every shot to the source video"]
             rolling_timeline.check_edit(pieces, sv, source_mask, runup, rolling_timeline.layout(pieces)[1], roles)
-            a["lk"] = rolling_timeline.read_lock(S["lock"], control_video, source_video)
+            lock_text, a["cv"] = lock_for(S)
+            a["lk"] = rolling_timeline.read_lock(lock_text, a["cv"], source_video)
             rolling_timeline.check_lock(a["lk"], S["upscaler"], S["upscale"])
             if S["upscale"]:  # the upscaler's own model file is there; a solo shot is a single shot
                 rolling_timeline.pick_upscaler(S["upscaler"])
@@ -1347,6 +1416,11 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             f"{len(arms)} arms, {takes_total} takes, {len(chains)} model chain(s). Rough ceiling ~{_hms(est_total)} "
             f"({'from ' + str(k_n) + ' earlier takes here' if k_n else 'from the October bench numbers; it tunes itself after the first run'}; "
             f"pieces two arms share render once, so the real time is usually less).\n" + "\n".join(rows))
+    if clip is None:   # the files the node loads itself, as picked on its panel (auto: H3's own)
+        plan += (f"\n  text encoder {short_encoder(base['encoder'])}, video VAE {short_encoder(base['video_vae'])}, "
+                 f"audio VAE {short_encoder(base['audio_vae'])}")
+    if edit:
+        plan += f"\n  editing {edit['name'] if keep else 'the clip marked in the media loader'}, with its mask, from the media loader"
     for x in skipped:
         plan += "\n  left out: " + x
     if base["refmods"]:
@@ -1369,12 +1443,12 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             words = rolling_timeline.lock_words(lk) or "off"
             if a["n"] == 0 or (not a["control"] and words != seen[0]):
                 plan += f"\n  {'baseline' if a['n'] == 0 else 'arm ' + str(a['n'])}: " + (
-                    rolling_timeline.lock_line(lk, control_video.shape[0] if lk["from"] == "wire" else source_video.shape[0])
+                    rolling_timeline.lock_line(lk, a["cv"].shape[0] if lk["from"] == "wire" else source_video.shape[0])
                     if lk else "structure lock off")
             seen.append(words)
             if lk and lk["from"] == "source":
                 # written in Comfy's temp folder (Comfy empties it); a run copies it into its own folder
-                _, checks, preview = rolling_timeline.lock_control(lk, control_video, source_video,
+                _, checks, preview = rolling_timeline.lock_control(lk, a["cv"], source_video,
                                                                    folder_paths.get_temp_directory())
                 if preview and preview not in lock_previews:
                     lock_previews.append(preview)
@@ -1544,11 +1618,35 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     model_cache = {"unet": None, "base": None, "chain": None, "model": None}
     clip_cache = {"name": None, "clip": None}
 
+    def kept(kind, load):
+        """The baseline's own text encoder or VAE: loaded when a take first needs it, and kept for the next run."""
+        name = base[kind]
+        if (models.get(kind) or (None,))[0] != name:
+            models.pop(kind, None)
+            gc.collect()
+            mm.soft_empty_cache()
+            print(f"{TAG} loading {MODEL_FILES[kind][3]} {name}")
+            models[kind] = (name, load(name))
+        return models[kind][1]
+
+    vae_cache = {"video_vae": (None, None), "audio_vae": (None, None)}
+
+    def vae_for(S, kind="video_vae"):
+        """The video (or audio) VAE this arm asks for: the node's own unless its line names another file."""
+        wired = vae if kind == "video_vae" else audio_vae
+        name = S.get(kind) or ""
+        if not name or name == base[kind]:
+            return wired if wired is not None else kept(kind, lambda n: nodes.VAELoader().load_vae(n)[0])
+        if vae_cache[kind][0] != name:
+            print(f"{TAG} loading {MODEL_FILES[kind][3]} {name}")
+            vae_cache[kind] = (name, nodes.VAELoader().load_vae(name)[0])
+        return vae_cache[kind][1]
+
     def clip_for(S):
-        """The text encoder this arm asks for: the wired one unless its line names another file."""
+        """The text encoder this arm asks for: the node's own unless its line names another file."""
         name = S.get("encoder") or ""
         if not name or name == base["encoder"]:
-            return clip
+            return clip if clip is not None else kept("encoder", lambda n: nodes.CLIPLoader().load_clip(n, "minimax", "default")[0])
         if clip_cache["name"] != name:
             clip_cache["clip"] = clip_cache["name"] = None   # let go of the last one before the next loads
             gc.collect()
@@ -1612,7 +1710,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         import shutil
         pl = pl or places[0]
         img, info = rolling_timeline.place_frame(
-            with_shift(model_for(base), base), clip_for(base), vae, audio_vae, pl["words"], base["width"],
+            with_shift(model_for(base), base), clip_for(base), vae_for(base), vae_for(base, "audio_vae"), pl["words"], base["width"],
             base["height"], base["steps"], base["sampler"], base["scheduler"], s, base["ref_image_size"],
             pictures=scene_pictures, mods=rolling_refmods.rows(mod_groups, base["refmods"]) if mods is not None else None,
             stack_pictures=base.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(base),
@@ -1672,7 +1770,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         S = a["S"]
         tl, p_text, solo, notes, tl_pins = timeline_for(S, take_seed)
         return rolling_timeline.run_timeline(
-            model, clip_for(S), vae, audio_vae, tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
+            model, clip_for(S), vae_for(S), vae_for(S, "audio_vae"), tl, p_text, "", round(S["shot_seconds"] * rolling_core.FPS),
             round(S["bridge_seconds"] * rolling_core.FPS), S["width"], S["height"], S["steps"],
             S["sampler"], S["scheduler"], take_seed, S["ref_image_size"], pin_mode=S["bridge_method"],
             runup=17 if S["lead_in"] else 0, bridge_color=S["bridge_color"],
@@ -1683,8 +1781,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             solo=solo, extra_notes=notes, hold=HOLDS[S["hold"]],
             piece_cache=False if a["control"] else None,
             keystone=S["keystone"], same_seed=S.get("same_seed", False), frame_pins=tl_pins,
-            source_video=source_video, source_mask=source_mask, source=S["source"],
-            control_video=control_video, lock=S["lock"],
+            source_video=source_video, source_mask=source_mask, source=source_for(S),
+            control_video=a["cv"], lock=lock_for(S)[0],
             model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
             pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"], upscale_model=S.get("upscale_model"),
             mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,

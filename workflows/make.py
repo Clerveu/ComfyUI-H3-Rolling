@@ -18,9 +18,6 @@ OWN_WIDGETS = ("H3_ROYALE_SETTINGS", "H3_ROYALE_WORDS", "H3_ROYALE_HOWTO")  # dr
 
 # (key, node type, title, pos, size, widget values). None as widget values: filled in below.
 NODES = [
-    ("clip", "CLIPLoader", "H3 text encoder", [1063, 1568], [270, 106], ["qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "minimax", "default"]),
-    ("vae", "VAELoader", "Video VAE", [1367, 1565], [270, 58], ["minimax_h3_video_vae_int8_convrot.safetensors"]),
-    ("audio_vae", "VAELoader", "Audio VAE", [1367, 1675], [270, 58], ["minimax_h3_audio_vae_fp32.safetensors"]),
     ("words", "H3RoyaleWords", None, [40, 66], [725, 556], [{"prompt": "", "storyboard": ""}]),
     ("royale", "H3RollingRoyale", None, [780, 60], [900, 1434], None),
     ("media", "MiniMaxH3MediaLoader", None, [41, 666], [697, 594], ["[]", None, None, ""]),
@@ -29,8 +26,7 @@ NODES = [
     ("refmods", "MiniMaxH3RefModStack", None, [43, 1303], [693, 702], ['{"picks":[],"budget":0}', ""]),
 ]
 # (from node, its output, to node, its input)
-WIRES = [("clip", "CLIP", "royale", "clip"), ("vae", "VAE", "royale", "vae"), ("audio_vae", "VAE", "royale", "audio_vae"),
-         ("words", "prompt", "royale", "prompt"), ("words", "storyboard", "royale", "storyboard"),
+WIRES = [("words", "prompt", "royale", "prompt"), ("words", "storyboard", "royale", "storyboard"),
          ("refmods", "mods", "royale", "mods"),
          # every picture, video and sound in the loader, any number of them, each handed to H3 whole
          ("media", "references", "royale", "references")]
