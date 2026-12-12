@@ -169,7 +169,7 @@ A pin is a row on the node: a picture, a stretch of the source video or a sound,
 - `[ ]` jump to a join
 - `arrows` move through the grid
 - `Enter` compare the picked takes. Esc goes back
-- `S` side by side / flip in place
+- `S` side by side / overlay (drag the line on the picture to wipe)
 - `F` show the other side
 - `L` swap which side stays
 - `G` swap across and down (when down is a setting)

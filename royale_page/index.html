@@ -225,7 +225,15 @@
   #cstage { flex:1; min-width:0; position:relative; display:flex; gap:8px; padding:6px 6px 4px; }
   .cpane { flex:1; min-width:0; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; }
   #cstage.flip .cpane { position:absolute; inset:6px 6px 4px; }
-  #cstage.flip .cpane.hide { visibility:hidden; }
+  /* overlay: the take you flipped to fills the picture; the other sits on top of it, shown only left of the wipe line */
+  #cstage.flip .cpane.under { z-index:2; pointer-events:none; }
+  #cstage.flip .cpane.under .ccap { visibility:hidden; }
+  #cstage.flip .cpane.under .frame { background:transparent; }
+  #cstage.flip .cpane.under .frame > :not(.wipe) { clip-path:inset(0 calc(100% - var(--wipe, 0%)) 0 0); }
+  .wipe { position:absolute; top:0; bottom:0; left:var(--wipe, 0%); width:0; z-index:3; pointer-events:auto; cursor:ew-resize; touch-action:none; }
+  .wipe::before { content:""; position:absolute; top:0; bottom:0; left:-1px; width:2px; background:#fff; box-shadow:0 0 3px #000; }
+  .wipe::after { content:""; position:absolute; top:50%; left:-7px; width:14px; height:38px; margin-top:-19px; border-radius:4px; background:#fff; border:2px solid #111; box-sizing:border-box; }
+  .wipe i { position:absolute; top:0; bottom:0; left:-10px; width:20px; }
   .cwrap { display:flex; flex-direction:column; max-width:100%; }
   .frame { position:relative; background:#000; flex:none; }
   .frame video { width:100%; height:100%; display:block; object-fit:contain; cursor:pointer; }
@@ -459,7 +467,7 @@
     <span id="cstatus"></span>
     <button id="cmapbtn" title="Show the whole run as stills under the picture; click one to put it on the side that moves (M, hold to peek)">Map (M)</button>
     <button id="cinfobtn" title="Settings and prompt for the takes on screen, beside the picture (I)">Info (I)</button>
-    <button id="cmode" title="Side by side, or stacked in one place so you flip between them (S)">Flip in Place (S)</button>
+    <button id="cmode" title="Side by side, or overlaid in one place: flip between them (F) or drag the line at the left edge of the picture to wipe the other one in (S)">Overlay (S)</button>
     <button id="cother" title="Show the other side (F)" style="display:none">Show B (F)</button>
     <label title="On: left and right step through the arms on the seed of the side that stays"><input type="checkbox" id="csame"> Same Seed</label>
   </div>
@@ -502,7 +510,7 @@ let man = null, runId = null, query = "", renaming = false, view = "grid";
 const fresh = new Set();
 let layout = null, axes = { across: "", down: "" };
 let CFG = {};      // the saved settings: default_thumbs, blind_new and blind_new_at are used here
-const st = { A: null, B: null, lock: "A", mode: RY.pref("cmode") === "flip" ? "flip" : "side", show: "A", heard: "A", same: !!RY.pref("same") };
+const st = { A: null, B: null, lock: "A", mode: RY.pref("cmode") === "flip" ? "flip" : "side", show: "A", heard: "A", same: !!RY.pref("same"), wipe: Math.min(1, Math.max(0, +RY.pref("wipe") || 0)) };
 const clock = { t: 0, playing: false, rate: [1, 0.5, 0.25].includes(RY.pref("speed")) ? RY.pref("speed") : 1, last: performance.now() };
 let muted = RY.pref("muted") ?? true, vol = RY.pref("vol") ?? 0.8, gridLive = false, hoverKey = null, focusKey = null;
 let blind = false, blindNo = {}, openPiece = null;
@@ -1397,17 +1405,34 @@ function renderCompare() {
     if (!p) { p = cpanes[s] = { el: document.createElement("div") }; S.appendChild(p.el); }
     p.el.className = "cpane " + s + (unlocked() === s ? " moves" : "");
     if (p.key !== key || p.status !== x.t.status) buildCPane(s, x); else renderCap(s);
-    p.el.classList.toggle("hide", flip && st.show !== s);
+    p.el.classList.toggle("under", flip && st.show !== s);
   }
+  placeWipe(flip);
   if (cpanes.A && cpanes.B && cpanes.A.el.nextSibling !== cpanes.B.el) S.appendChild(cpanes.B.el);
   if (!st[st.heard] || flip) st.heard = flip ? st.show : (st[st.heard] ? st.heard : st.A ? "A" : "B");
   const two = sides.length === 2;
-  $("#cmode").textContent = st.mode === "side" ? "Flip in Place (S)" : "Side by Side (S)";
+  $("#cmode").textContent = st.mode === "side" ? "Overlay (S)" : "Side by Side (S)";
   $("#cmode").disabled = !two;
   $("#cother").style.display = flip ? "" : "none"; $("#cother").textContent = `Show ${st.show === "A" ? "B" : "A"} (F)`;
   $("#csame").checked = st.same; $("#csame").disabled = blind;
   applyAudio(); renderRows(); renderHint(); renderScrubs(); fitFrames(); renderProgress();
 }
+// the wipe line: it sits on the frame of the take underneath-on-top (the one not flipped to); left of it that take shows
+const wipeEl = document.createElement("div"); wipeEl.className = "wipe"; wipeEl.title = "Drag to wipe the other take in from the left"; wipeEl.innerHTML = "<i></i>";
+function setWipe(f) { st.wipe = Math.min(1, Math.max(0, f)); $("#cstage").style.setProperty("--wipe", (st.wipe * 100).toFixed(2) + "%"); }
+function placeWipe(flip) {
+  setWipe(st.wipe);
+  const p = flip && cpanes[st.show === "A" ? "B" : "A"];
+  if (p && p.frame) { if (wipeEl.parentNode !== p.frame) p.frame.appendChild(wipeEl); } else wipeEl.remove();
+}
+wipeEl.addEventListener("pointerdown", (e) => {
+  e.preventDefault(); e.stopPropagation(); wipeEl.setPointerCapture(e.pointerId);
+  const r = wipeEl.parentNode.getBoundingClientRect();
+  const move = (ev) => setWipe((ev.clientX - r.left) / r.width);
+  const up = () => { wipeEl.removeEventListener("pointermove", move); wipeEl.removeEventListener("pointerup", up); wipeEl.removeEventListener("pointercancel", up); RY.pref("wipe", st.wipe); };
+  wipeEl.addEventListener("pointermove", move); wipeEl.addEventListener("pointerup", up); wipeEl.addEventListener("pointercancel", up);
+});
+wipeEl.addEventListener("click", (e) => e.stopPropagation());
 function where(k) { if (!k) return "end of the run"; return nameOf(getTake(k), "short"); }
 function vertWords(dir) { return dir < 0 ? "the row above" : "the row below"; }
 // what can be done with one finished take: from its card in the grid (as icons) and its ... menu in compare
@@ -1957,7 +1982,7 @@ function copyRatings() {
 // ------------------------------------------------------------ the foot: what is kept, the cache
 const KEYS = ["Click: pick a take (A, then B)", "Shift-click: pick B", "Double-click: open a take alone", "Enter: A/B compare; Esc goes back", "Space: play or pause",
   ", and . : one frame back or forward", "[ and ] : the previous or next join", "Arrows: move through the grid; after a click in the run list, up and down browse the runs",
-  "0-9: score the take", "+ and - : the first thumb up or down", "G: swap across and down", "S: side by side or flip in place", "F: show the other side", "L: step the other side instead",
+  "0-9: score the take", "+ and - : the first thumb up or down", "G: swap across and down", "S: side by side or overlay (F flips, drag the line to wipe)", "F: show the other side", "L: step the other side instead",
   "M: the map, in compare", "I: info", "/ : search the runs"];
 async function renderFoot() {
   let s; try { s = await RY.status(); } catch (err) { return; }

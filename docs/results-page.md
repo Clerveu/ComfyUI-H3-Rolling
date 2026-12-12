@@ -191,8 +191,9 @@ https://github.com/user-attachments/assets/ae1175cc-4ec1-40c9-9682-415f15778a5c
 
 
 ```
-Side by Side / Flip in Place (S)     two pictures next to each other, or one place you flip between
-Show A / Show B (F)                  in flip mode
+Side by Side / Overlay (S)           two pictures next to each other, or overlaid in one place
+Show A / Show B (F)                  in overlay: flip to the other take
+the line at the picture's left edge  in overlay: drag it right to wipe the other take in, left of the line
 Previous / Up / Down / Next, arrows  step one side through the run while the other stays put
 Step A Instead / Step B Instead (L)  swap which side stays
 Same Seed                            left and right step through the arms on the seed of the side that stays
@@ -201,7 +202,7 @@ Info (I)                             settings and prompt, beside the picture
 ```
 
 - The rating row under the pictures (0-10, thumbs, note) is for the side that moves; the side that stays is what you are rating against.
-- Flip in Place, Same Seed and the playback speed are remembered in this browser.
+- Overlay, where the wipe line sits, Same Seed and the playback speed are remembered in this browser.
 - Both sides run on one playhead: play, one frame back and forward (`,` `.`), speed, volume and a scrub bar.
 - **Joins.** For a take made of several pieces, the Join buttons and `[` and `]` jump to where the pieces join, and the scrub bar shows each piece and the frames a bridge holds from the shots it holds (one side only for a `hold start` or `hold end` bridge).
 - In side by side, click a picture to hear that side.
@@ -295,7 +296,7 @@ Space        play / pause
 arrows       move through the grid; in compare, step the side that moves
 Enter        compare the picked takes
 Esc          back
-S            side by side / flip in place
+S            side by side / overlay
 F            show the other side
 L            swap which side stays
 G            swap the grid's rows and columns
