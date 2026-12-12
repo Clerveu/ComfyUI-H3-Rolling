@@ -83,8 +83,11 @@ Needs the Minimax H3 Latent Upscaler pack.
   - `min 12288` shorter sequences stay dense, so a short test may not use it at all. min 0 forces it
 - Sparse attention is not repeatable: the same seed twice gives two slightly different takes.
 
-## The reader and the model family
-- `encoder = nvfp4 | int8` the text encoder: it reads the prompt and looks at the references. nvfp4 is 4-bit, the usual one; int8 is 8-bit and slower to load
+## The model's own files, and its family
+Picked on the box beside the model (`text encoder`, `video VAE`, `audio VAE`); left on auto, the H3 file in ComfyUI's folder is used. Nothing is wired.
+- `encoder = nvfp4 | h3_int8` the text encoder: it reads the prompt and looks at the references. nvfp4 is 4-bit, the usual one; int8 is 8-bit and slower to load. Any part of the file's name that only one file has
+- `video vae = int8 | fp16` the video VAE: it turns what the model makes into frames. int8 is the usual one and decodes faster; fp16 is the full-size file
+- `audio vae = fp32` the audio VAE, the same for sound
 - `model kind = reference | image` which family the checkpoint is. Reference if nothing is said
   - `reference` ref2va: the prompt points at pictures, a video and sounds by tag
   - `image` fl2va: text or image to video. A picture pinned on the first or last frame is that frame. Reference pictures, videos, sounds and RefMods are left out, and a Picture tag in the words is refused
@@ -99,11 +102,13 @@ Needs the Minimax H3 Latent Upscaler pack.
 - A video's switch in the loader: `paired` its soundtrack goes with it, as an `<Audio N>` of its own; `alone` its sound is a sound on its own; `off` no sound
 - H3 takes 9 pictures, 3 videos and 3 sounds on their own in one shot or bridge. More is refused before rendering, with what to type
 - With nothing said in the storyboard, every piece gets everything loaded. `start: image 1, video 1, audio 2`, then `image 12`, `-video 1`, `audio 4` on a shot's line, say which (see the storyboard cheat sheet)
+- `pin audio 4 frame 48` on a shot's line: sound 4, from its start, is anchored from that frame of the shot on. H3 is steered to it there and still makes the sound itself (`pin hold sound` is how firmly)
+- `copy audio 4` on a shot's line: sound 4 is that shot's sound, the recording itself, from the shot's first frame, and the picture is drawn to fit it. Longer than the shot, it is cut at the shot's end; shorter, H3 makes the rest. On a line of its own above the first shot: it is the whole take's sound, running along every shot and bridge
+- A clip marked for editing in the loader, with the mask drawn in its mask window, is the take's edit (below). Grow, feather, invert, keep audio and hide come across; crop to mask and a reference strength below 1 are refused with a message
 - A long video to be re-made piece by piece is something else: `reference video file` on the box, below
 - If the loader pack changes and this stops working, the loader goes back to 9, 3 and 3 and a popup says what to do
 
 ## Pictures and RefMods
-- `picture_1` the sockets, up to nine, for pictures from any other box: picture_1 is `<Picture 1>`. A new socket shows when the last one is wired. Any node that outputs an image works
 - `pictures = match | max` how big reference pictures are handed over: match scales them down to the take's size, max leaves them large
 - `refmod 1 look = 0.6 | 1.0` needs a Fantastic H3 RefMod Stack wired into mods. By place in the stack, or by name
 - `refmod 1 voice = 1 | 2 | 3` above 1 means copies
@@ -113,39 +118,35 @@ Needs the Minimax H3 Latent Upscaler pack.
 - Keep encoder arms and refmod pictures arms in separate runs: the take after the two has come out as a different roll of its seed, cause not known. A control line at the end shows whether anything moved.
 
 ## Sound
-- `audio = generate | copy | reference | source` what the sound wired into ref_audio is for
-  - `generate` H3 makes the sound. The wired one isn't used
-  - `copy` the wired sound is the take's sound, from the first frame, and the picture is drawn to fit it. If it is shorter than the video, H3 makes the rest. The recording is put in before H3 renders, so H3 cannot change it. (For a sound from the loader, copying is prompt wording: `fully_copy`)
-  - `reference` a voice to imitate. Not copied
-  - `source` a video's own soundtrack: it goes with the source video if one is wired, otherwise with the reference video
-- `audio 2 = off | copy | reference | source` the same for ref_audio_2. One copy and one source at most between the two
+- A sound in the media loader is handed over (`audio 4`), pinned (`pin audio 4 frame 48`) or copied (`copy audio 4`) from the storyboard: see the loader section above
 - `sound = on | off` whether the file gets sound. Off renders nothing new
 - `volume = off | level | match` the saved file's volume. Renders nothing new
   - `level` rides the volume so every shot sits at one level, like a livestream, then sets the file to online loudness (-14). Applause comes up to the voice's level
   - `match` one gain for the whole file to -14. Loud and quiet parts keep their distance
-- These settings are about the two sound sockets on the box. A sound from the media loader is a plain reference, and its tag is the loader's number
-- Audio tags count in this order: the media loader's sounds as it numbers them, then the reference video's own sound, then reference and copied sounds (ref_audio before ref_audio_2), then RefMod voices. The plan says which is which.
+- Audio tags count in this order: the media loader's sounds as it numbers them, then a picked video's own sound, then RefMod voices. The plan says which is which.
 
-## A source video: carry on from it, or edit it
-- `source video file` / `reference video file` on the box: a video from the input folder (Upload adds one), start and end in seconds (end 0 = its end). Read a stretch at a time, so a long video doesn't fill the RAM. Its sound goes into the first sound input nothing is wired into. Picked and wired at once is refused
+## A long video, or a video to carry on from
+Two videos can be picked on the box. Each is read a stretch at a time, so its length doesn't matter, and each has `its sound` beside it.
+- `reference video file` a long video to re-make piece by piece: every shot and bridge is handed its own stretch of it as a reference video. `shots = 0` makes as many shots as fill it
+  - its sound: `audio = source | copy | reference | generate`. source (auto): it goes with the video, stretch for stretch. copy: it is the take's sound, the recording itself. reference: a voice to imitate. generate: not used
+- `source video file` a video the take carries on from, or whose frames are pinned
+  - its sound: `audio 2 = source | off`. source (auto): it goes where the source video goes
 - `Set in / out…` beside start and end: opens the video in a window. Scrub it, then Set in and Set out put the playhead's time into start and end
-- `source = off | pins | continue | edit` what the video wired into source_video is for. (ref_video is something else: a video the prompt points at, a stretch for each piece along the take. A video for H3 to take whole goes in the media loader.)
+- `source = off | pins | continue | edit` what the source video is for
   - `continue` the take carries on from it: its last 22 frames are held at the start
   - `continue 5` that many frames instead: 5, 22, 39, 56
-  - `edit` video to video. Needs source_mask: white is made again, the rest is held
-  - `edit grow 24` widen the mask by 24 pixels (16 if not said)
-  - `edit feather 8` a soft edge
-  - `edit invert` make everything again except the masked thing
-  - `edit no paste` leave the held area as H3 decoded it (otherwise it is put back from the source's own frames)
   - `pins` used only where a pin names it
-- With nothing said: edit when a mask is wired, else pins when a pin names it, else continue.
-- An edit takes the source video's shape at the node's megapixels and can't be longer than it. For its sound, wire it into ref_audio and set audio = source.
+  - `edit` video to video: white in the mask is made again, the rest is held. The clip and its mask come from the media loader: mark the clip for editing there and draw the mask in its mask window. Any length; each shot reads its own stretch of both
+  - `edit grow 24` widen the mask by 24 pixels; `edit feather 8` a soft edge; `edit invert` make everything again except the masked thing. Left unsaid, the loader's mask window's own
+  - `edit no paste` leave the held area as H3 decoded it (otherwise it is put back from the source's own frames)
+- With nothing said: edit when the loader has a clip marked for editing, else pins when a pin names it, else continue.
+- An edit takes the clip's shape at the node's megapixels and can't be longer than it. Its sound is kept when the loader's mask window says keep audio.
 
 ## Structure lock
 Comfy's H3 Fun ControlNet: a control video steers the take, and the prompt and references draw it.
 - `lock = off | on | strength 0.6`
-  - `control_video` wired (edges, a pose, depth, from any node): the lock is on unless lock = off
-  - `lock = on` with none wired: the node draws one from the source video, an edge drawing with one person tracked and blanked out. Scene and camera follow the source; the person is drawn freely
+  - `lock = video 3` the media loader's third video is the control video (edges, a pose, depth). It is then not handed to H3 as a reference unless the storyboard names it
+  - `lock = on` with no video named: the node draws one from the source video, an edge drawing with one person tracked and blanked out. Scene and camera follow the source; the person is drawn freely
   - `strength 0.8` how hard it steers. 1 if not said
   - `start 0.1 end 0.7` which part of the steps it is on for
   - `track "woman in red"` a drawn lock: who is tracked, in plain words. A person if not said

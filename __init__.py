@@ -38,8 +38,9 @@ STORYBOARD_TIP = """Optional. Empty = the prompt above, for every piece ('shots'
 >  starts a shot,  ~  starts a bridge. Everything up to the next marker is that piece's text. It goes where {beat} is in the prompt, or on the end of the prompt if there is no {beat}, or is the whole prompt if the prompt box is empty.
 
 Settings are bare lowercase words right after the marker:
-  7s or 158f = length    image 3 = start handing picture_3 over    -image 2 = stop handing picture_2 over
+  7s or 158f = length    image 3 = start handing picture 3 over    -image 2 = stop handing picture 2 over
   video 2, -video 2, audio 4, -audio 4 = the same for the media loader's videos and sounds, by its numbers
+  pin audio 4 frame 48 = anchor sound 4 from that frame of this shot on    copy audio 4 = sound 4 is this shot's sound, the recording itself
   take 2 = another roll of this piece    seed 5001 = this exact seed    solo = render only this piece
 
 Above the first piece, optional:
@@ -50,9 +51,10 @@ Above the first piece, optional:
   audio 2: <Audio> is the voice-timbre reference for <Subject 1> (S1).
     keep: reference - its timbre guides the delivery without copying the signal
   start: image 1, image 2, video 1, audio 2
+  copy audio 4        (on a line of its own: sound 4 is the whole take's sound, along every shot and bridge)
 The node then writes the subject_definitions and retention_analysis lines for each piece from the images that piece has, with the picture numbers filled in.
 
-<Picture N> typed by hand always means picture_N. JSON (a list of pieces) is still accepted here."""
+<Picture N> typed by hand always means the media loader's picture N. JSON (a list of pieces) is still accepted here."""
 
 
 ARMS_TIP = """The node's own settings are the baseline. Each line here is one more arm and only says what is different.
@@ -66,7 +68,9 @@ ARMS_TIP = """The node's own settings are the baseline. Each line here is one mo
   refmod 1 look = 0.6 | 1.0                     a RefMod from the stack wired into mods (by place or name)
   shift = 6 | 12                                where the steps are spent (12 = H3's own); audio shift = 3 | 6
   lora 2 sound = 0 | 0.3 | 1                    how much of that LoRA reaches the sound (1 = left alone); loras sound = 0 is every row
-  audio = generate | copy | reference           what the sound wired into ref_audio is for; also source.  audio 2 = the second sound
+  encoder = nvfp4 | h3_int8; video vae = int8 | fp16; audio vae = fp32      the model's own files, by any part of the name
+  audio = source | copy | reference | generate  what the reference video file's own sound is for.  audio 2 = source | off: the source video file's
+  lock = video 3 | on | off, strength 0.8       the structure lock; video 3: the media loader's third video is the control video
   sound = on | off                              whether the file gets sound (changes nothing that is rendered)
   volume = off | level | match                  the saved file's volume: level rides it to one level like a livestream, match is one gain for the file
   lora 2 picture = 0.5; lora 2 words = 0        how much of it reaches the picture rows / the text rows. An arm that sets one off 1 puts that LoRA on through the H3 Modality LoRA Loader's node
@@ -82,7 +86,7 @@ Settings: model, lora N (on / off / a strength; 0 is off), lora N strength, lora
 mp (megapixels), aspect (9:16), size (an exact 1024x576), shot seconds, bridge seconds, hold (5 / 22), upscale (on / off), upscale mp, upscale steps,
 upscale denoise, upscaler, pictures (match / max), keystone, same seed, lead in (on / off), bridge colour (on / off),
 bridge method (mask / keyframe), attention, sparse attention, shift, audio shift, eta, s noise,
-pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, audio 2, sound, volume, encoder (the text encoder file),
+pin hold, pin hold sound, lora N picture, lora N words, lora N blocks, audio, audio 2, sound, volume, encoder (the text encoder file), video vae, audio vae,
 refmod pictures (every 4th / all), refmod N (on / off / a weight), refmod N look, refmod N voice,
 seeds, and any slot letter.
 

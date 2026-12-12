@@ -18,7 +18,7 @@ The H3 Royale Words box has a **prompt** and a **storyboard**.
 So every piece gets the same who, where and camera, and its own action. If something changes during the video, it belongs in a storyboard line and not in the prompt.
 
 ## A complete example
-One picture is wired into picture_1: a photo of the woman.
+One picture is in the media loader: a photo of the woman.
 
 The prompt:
 ```
@@ -96,13 +96,14 @@ Pictures stay in play from piece to piece until you say otherwise.
 ~ She pulls on the coat from the hook by the door.
 > image 2 -image 1 She stands at the counter in the coat.
 ```
-- `image 2` hand picture_2 to this piece and every piece after it
-- `-image 1` stop handing picture_1 over, from this piece on
+- `image 2` hand picture 2 to this piece and every piece after it
+- `-image 1` stop handing picture 1 over, from this piece on
 - The switch goes on the shot after the change. The bridge before it keeps the old picture and arrives at a shot made from the new one.
 - `video 2` / `-video 2` and `audio 4` / `-audio 4` do the same for the media loader's videos and sounds, by the numbers the loader shows. A video brings its paired soundtrack with it; `-audio 1` drops just the soundtrack. Each is handed to H3 whole, and the prompt says what it is for (edit, continue, structure; `fully_copy`, `reference`). H3 takes 3 videos and 3 sounds on their own in a piece
-- `pin image 3 first` on a shot: lock picture_3 onto that shot's first frame. Also last, or a frame number
+- `pin image 3 first` on a shot: lock picture 3 onto that shot's first frame. Also last, or a frame number
 - `pin source first` on a shot: the source video, starting on that shot's first frame
-- `pin audio frame 48` on a shot: the sound wired into ref_audio, from that frame on
+- `pin audio 4 frame 48` on a shot: the media loader's sound 4, from its start, anchored from that frame on. H3 is steered to it there
+- `copy audio 4` on a shot: sound 4 is that shot's sound, the recording itself, from the shot's first frame
 
 ## Describing the pictures once
 Optional, above the first line of the storyboard. Say what each picture is, and the node writes the matching lines into every piece's prompt for the pictures that piece has. It saves rewriting them when pictures come and go.
@@ -113,7 +114,7 @@ image 1: <Subject 1> is the woman from the sheet <Picture>.
 image 2, 3: <Subject 2> is the kitchen in <Picture>.
 start: image 1, image 2
 ```
-- `start:` which pictures the first piece has. Left off, every wired picture. Videos and sounds from the loader go in the same line: `start: image 1, video 1, audio 2`
+- `start:` which pictures the first piece has. Left off, every picture loaded. Videos and sounds from the loader go in the same line: `start: image 1, video 1, audio 2`
 - `video 1:` and `audio 2:` lines describe a loader video or sound the same way, with `<Video>` / `<Audio>` for its tag. A `keep:` under one is written into retention_analysis as typed (`keep: fully_copy - reused 1:1 as the complete audio track`); without one, no retention line is written for it
 - A picture with no description is just handed over.
 
@@ -139,7 +140,9 @@ She walks out, paced like <Video 2>, over the music of <Audio 4>.
 - The loader counts sounds in this order: the soundtracks of videos set to `paired`, then the sounds on their own (a video set to `alone` gives one)
 - H3 takes 3 videos and 3 sounds on their own in a piece. More is refused, with the lines to type
 - No `keep:` under a video or a sound, no retention line: copy or reference, edit or structure are yours to say
-- A copied sound or an edited video isn't fitted to the shot: make the clip the length the shot needs
+- `copy audio 4` on a shot's line puts the recording itself into that shot from its first frame, and the picture is drawn to fit it (lip-sync to a line, a music bed that must not change). Longer than the shot, it is cut at the shot's end; shorter, H3 makes the rest. On a line of its own above the first shot it is the whole take's sound, running along every shot and bridge
+- `pin audio 4 frame 48` on a shot's line anchors the sound from that frame of the shot on: H3 is steered to it there and still makes the sound itself
+- Nothing is fitted to the shot: make a clip the length the shot needs
 
 ## Lengths and joins
 Settings on the node. Each is also something an arm line can change.
@@ -156,7 +159,7 @@ Each shot is drawn fresh, so a room that is only described in words can come out
 - A picture of the place: wire one in and say so in the prompt. Every piece gets it.
 - `keystone = on` on the node: shot 1's first frame is locked into the hidden start of every later shot, so every shot opens the way shot 1 did. For one act in one spot. Off when people move or change and stay changed
 - `{still} shows the place and how the camera frames <Subject 1> in it.` a line of its own in the prompt: a frame from the middle of shot 1 is handed to every later piece
-- `{still 2} is a bedroom, used as the environment.` the same, starting from a photo: picture_2 goes to shot 1 only, and every later piece gets a frame of shot 1 under the same tag
+- `{still 2} is a bedroom, used as the environment.` the same, starting from a photo: picture 2 goes to shot 1 only, and every later piece gets a frame of shot 1 under the same tag
 - `keystone on` / `keystone off` on a storyboard line: for that shot only
 
 ## When a piece comes out wrong

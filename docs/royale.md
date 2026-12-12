@@ -27,7 +27,7 @@ Some of what an arm can change takes extra boxes and careful wiring in a plain H
 - **A LoRA's picture, sound and words apart** (`lora 2 sound = 0`). A style LoRA can change the picture and leave every seed its own voice.
 - **RefMods**: characters saved in the Fantastic H3 pack as a set of pictures and a voice. An arm sets one's look and voice separately (`refmod 1 look = 0.6 | 1.0`, `refmod 1 voice = 0`) or switches it off by name (`refmod anna = off`).
 - **Pins**: a picture, a stretch of video or a sound held at a frame you choose, first, last or any in between, and how hard it holds.
-- **Structure lock**: a control video steers the take while the prompt and pictures draw it. With none wired, the box can draw one from the source video and leave one tracked person free.
+- **Structure lock**: a control video steers the take while the prompt and pictures draw it. It is a video in the media loader (`lock = video 3`); with none named, the box can draw one from the source video and leave one tracked person free.
 - **A source video**, carried on from its last frames, or edited under a mask.
 - **The upscale pass**, on or off, and its size, steps and denoise.
 
@@ -35,13 +35,13 @@ Each take is saved as its own video, and the [results page](results-page.md) sho
 
 ## The boxes
 
-- **H3 Royale**: the box with every setting in one panel. It takes the text encoder, the two VAEs and whatever pictures, video and sounds you wire in. It loads the model and LoRAs itself, so an arm can swap them.
+- **H3 Royale**: the box with every setting in one panel. It loads the model, its LoRAs, its text encoder and its two VAEs itself, from the files picked on the panel, so an arm can swap any of them. Four wires go in: the prompt, the storyboard, the media loader and the RefMod stack.
 - **H3 Royale Words**: two text areas, the prompt and the storyboard, wired into the Royale box. The storyboard is optional: empty, a take is one shot (or `shots` of them). Any box that outputs text can be wired there instead.
 - **H3 Royale How To** and **H3 Storyboard How To**: boxes that show the two cheat sheets inside the workflow.
 
 <img src="media/royale-box.png" alt="The H3 Royale box with its panel open: every setting for the render on the left, what to compare on the right" width="720">
 
-The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack's media loader, which has to be installed for that workflow; the loader's one wire, `references`, goes into the Royale box. The Royale box itself also takes ordinary picture, video and audio wires from any box.
+The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack's media loader, which has to be installed for that workflow; the loader's one wire, `references`, goes into the Royale box.
 
 ### Pictures, videos and sounds
 
@@ -56,11 +56,22 @@ image 12   -video 1   audio 4              on a shot's line: hand over / stop, f
 
 What H3 does with a video or a sound is said in the prompt, in H3's own wording: `The target video is an edited version of <Video 1>`, `<Audio 2>: fully_copy`, `<Audio 3>: reference`. Nothing is fitted for you: a sound to be copied onto a shot should be as long as the shot.
 
-The box's own `ref_video`, `ref_audio` and `ref_audio_2` sockets are separate from all of this. `ref_video` (or `reference video file` on the box) is the video for a [long take re-made piece by piece](long-scenes.md): each piece gets its own stretch of it. The two sound sockets are what the `audio` settings are about, including `audio = copy`, which puts a recording into the take before H3 renders. Their tags are numbered after the loader's.
+Three more things come from the loader, said in the storyboard or the settings:
+
+```
+pin audio 4 frame 48      on a shot's line: sound 4 is anchored from that frame on; H3 is steered to it there
+copy audio 4              on a shot's line: sound 4 is that shot's sound, the recording itself; above the first shot, the whole take's
+lock = video 3            the loader's third video is the structure lock's control video, and not a reference
+```
+
+A clip marked for editing in the loader, with the mask drawn in its mask window, is the take's edit: each shot reads its own stretch of the clip and of the mask, so the clip can be any length.
+
+Two videos are picked on the box itself, because they are read a stretch at a time: `reference video file`, a [long video re-made piece by piece](long-scenes.md), and `source video file`, a video the take carries on from. Each has `its sound` beside it.
+
+The box has four sockets: `prompt`, `storyboard`, `references` and `mods`. The model, its text encoder and its two VAEs are picked on the panel. A workflow saved before 12-12-2026 still has the older sockets on its box, and they still work as they were wired.
 
 The loader is the Fantastic pack's own, unchanged on disk; the Royale lifts its limits while Comfy runs. If an update of that pack changes how the loader works, it goes back to 9 pictures, 3 videos and 3 sounds, and a popup says what happened and how to get more back.
 
-Pictures from any other box go into `picture_1` to `picture_9`; `picture_1` is `<Picture 1>` in the prompt. A new socket shows when the last one is wired.
 
 ## The baseline and the arms
 
@@ -113,7 +124,8 @@ lora grain = 0.6                        a row by part of its file name
 lora 2 blocks = 0-24 | 25-49            which of H3's 50 blocks it goes onto
 lora 2 picture = 0.5                    how much of it reaches the picture; also sound, words
 loras sound = 0                         the sound number of every row at once
-encoder = nvfp4 | int8                  the text encoder file
+encoder = nvfp4 | h3_int8               the text encoder file
+video vae = int8 | fp16                 the video VAE file; audio vae = fp32 the audio VAE
 model kind = reference | image
 ```
 
@@ -169,12 +181,12 @@ pictures = match | max
 pin 1 = off | on | first frame | last frame | frame 48
 pin hold = 0.9 | 0.999
 pin hold sound = 0.9 | 1
-audio = generate | copy | reference | source
-audio 2 = off | copy | reference | source
+audio = source | copy | reference | generate    the reference video file's own sound
+audio 2 = source | off                           the source video file's own sound
 sound = on | off
 volume = off | level | match
 source = off | pins | continue 22 | edit
-lock = off | on | strength 0.6
+lock = off | on | video 3 | strength 0.6
 refmod 1 look = 0.6 | 1.0
 refmod 1 voice = 0
 refmod anna = off
@@ -188,7 +200,7 @@ What each of these does, with an example for every one, is in the [cheat sheet](
 Every setting is on the box, in two columns.
 
 ```
-Every render          name, model, model kind, LoRAs, seed
+Every render          name, model, text encoder, video VAE, audio VAE, model kind, LoRAs, seed
 Size and length       aspect_ratio, megapixels, shot_seconds
 Sampling              steps, sampler, scheduler, shift, audio_shift, eta, s_noise, attention, sparse attention
 Upscale               upscale_pass, upscaler, upscale model, megapixels, steps, denoise
@@ -196,8 +208,9 @@ Reference pictures    picture size, refmod_pictures
 For review            frame_labels
 What to compare       Arms, seeds_per_arm, mode
 Pins: lock a frame    pin rows, how hard a pin holds (picture / sound)
-Audio                 audio (ref_audio), audio 2 (ref_audio_2), the file gets sound, volume
-Source video          source video file, reference video file, source video, structure lock
+Audio                 the file gets sound, volume
+A long video, or a video to carry on from
+                      reference video file and its sound, source video file and its sound, source video, structure lock
 Long scenes           shots, bridge_seconds, bridge_hold, keystone, same_seed, lead-in, bridge colour easing, bridge method
 The place             place, place_prompt, place_seed, more places
 ```

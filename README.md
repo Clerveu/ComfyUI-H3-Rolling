@@ -53,6 +53,8 @@ And the part about nothing building up, as one run: 16 clips and the 15 stretche
 
 H3 takes nine pictures, three videos and three sounds at a time. A run doesn't have to stop there: load as many as you like in the media loader, and the storyboard hands each shot the ones it needs, up to H3's limit per shot. Videos and sounds go to H3 whole, exactly as its own box takes them, so everything H3's prompting guide describes (editing or continuing a video, copying a soundtrack, a voice to imitate) is said in the prompt and works per shot.
 
+Nothing else needs wiring. The model, its text encoder and its VAEs are picked on the box, so any of them can be compared like any other setting, and a clip to edit, its mask and a control video come through the loader too. The box has four connections: the words, the storyboard, the loader and RefMods.
+
 [Read more: pictures, videos and sounds](docs/royale.md#pictures-videos-and-sounds)
 
 ### How they fit together
@@ -103,7 +105,7 @@ The boxes show up under **MiniMax H3/rolling**. The starter workflow is `workflo
 
 | Pack | Needed for |
 |---|---|
-| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) | The starter workflow's media loader, and RefMods: saved characters, pictures and a voice, whose look and voice an arm can turn up, down or off. Wired into the Royale box, the loader holds any number of pictures, videos and sounds. The Royale box itself also takes ordinary picture, video and audio wires from any box. |
+| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) | The starter workflow's media loader, and RefMods: saved characters, pictures and a voice, whose look and voice an arm can turn up, down or off. Wired into the Royale box, the loader holds any number of pictures, videos and sounds; it is the one way media comes in. |
 | [Minimax H3 Latent Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) (optional) | The upscale pass. Its [model files](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) go in `models/latent_upscale_models`. |
 | [H3 Modality LoRA Loader](https://github.com/Dantemss/ComfyUI-H3-Modality-Lora-Loader) (optional) | Setting how much of a LoRA reaches the picture, the sound and the words, each on its own number. A style LoRA can stay off the voice. |
 
@@ -123,7 +125,7 @@ If a take runs out of memory, these are what set it:
 - `shot seconds` and `bridge seconds`: the longest piece decides the most memory a take uses.
 - `mp` and `upscale mp`: the picture size of each piece.
 - `upscaler = tiled`: polishes the upscale in 512 px tiles when the card can't hold the whole piece. Single shots only.
-- A source or reference video that comes in on a wire is held in RAM whole while the take renders: about 7 GB a minute at 480p, 36 GB a minute at 1080p. Picked on the box instead (`source video file`, `reference video file`), it is read a stretch at a time, so its length doesn't matter.
+- A video in the media loader is held in RAM whole while the take renders: about 7 GB a minute at 480p, 36 GB a minute at 1080p. The long videos are read a stretch at a time, so their length doesn't matter: the two picked on the box (`reference video file`, `source video file`), and a clip marked for editing in the loader.
 
 ### What it keeps on disk
 

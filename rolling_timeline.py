@@ -486,7 +486,7 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None, wired=(False, Fa
                 continue
             if slot is None:  # a clip out of the source video
                 if sv is None:
-                    raise ValueError(f"{nm}: {storyboard.pin_words(g)}: nothing is plugged into source_video")
+                    raise ValueError(f"{nm}: {storyboard.pin_words(g)}: there is no source video: pick one on the node as the source video file")
                 if not sv["on"]:
                     left_out.append(f"{nm}: source = off, so its pin of {storyboard.pin_words(g)} is left out")
                     continue
@@ -499,7 +499,7 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None, wired=(False, Fa
             else:
                 who = f"picture {slot}"
                 if slot not in loaded:
-                    raise ValueError(f"{nm}: {storyboard.pin_words(g)}: nothing is plugged into picture_{slot}")
+                    raise ValueError(f"{nm}: {storyboard.pin_words(g)}: there is no picture {slot} in the media loader")
             f = 0 if w == "first" else ln - n if w == "last" else w if w >= 0 else ln + w
             if not 0 <= f < ln or f + n > ln:
                 raise ValueError(f"{nm}: {storyboard.pin_words(g)}: the shot is {ln} frames, 0 to {ln - 1}"

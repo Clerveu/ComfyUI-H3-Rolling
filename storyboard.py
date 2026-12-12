@@ -363,7 +363,7 @@ def compose(prompt, beat, have, images, where, notes, refs=None):
         n = int(m.group(1))
         if n in pos:
             return f"<Picture {pos[n]}>"
-        notes.append(f"{where}: the words mention <Picture {n}> and this piece isn't handed picture_{n}; "
+        notes.append(f"{where}: the words mention <Picture {n}> and this piece isn't handed picture {n}; "
                      "the tag was left as typed")
         return m.group(0)
 
@@ -512,12 +512,11 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
     if sb["start"] is not None:
         missing = [n for n in sb["start"] if n not in have]
         if missing:
-            notes.append("start: names " + ", ".join(f"image {n}" for n in missing) + " and nothing is plugged into "
-                         + ("that slot" if len(missing) == 1 else "those slots"))
+            notes.append("start: names " + ", ".join(f"image {n}" for n in missing) + " and the media loader has no such picture")
         have = {n for n in sb["start"] if n in have}
     for n in sorted(images):
         if n not in loaded:
-            notes.append(f"image {n} has a description and nothing is plugged into picture_{n}")
+            notes.append(f"image {n} has a description and there is no picture {n} in the media loader")
     # the media loader's videos and sounds, by its numbers: every one, or what the start line names
     there = {"video": refs["videos"] if refs else 0, "audio": len(ref_items)}
     have_refs = {k: set(range(1, there[k] + 1)) for k in there}
@@ -544,12 +543,12 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
                          + " and ".join(f"{{still {n}}}" for n in sorted(named)))
     stand_in = named.pop() if named else None
     if stand_in is not None and stand_in not in loaded:
-        notes.append(f"{{still {stand_in}}}: nothing is plugged into picture_{stand_in}, so it was read as a plain {{still}}")
+        notes.append(f"{{still {stand_in}}}: there is no picture {stand_in} in the media loader, so it was read as a plain {{still}}")
         stand_in, no_stand_in = None, True
     else:
         no_stand_in = False
     if stand_in is not None:
-        notes.append(f"{{still {stand_in}}}: picture_{stand_in} goes to shot 1 only; every later piece gets the "
+        notes.append(f"{{still {stand_in}}}: picture {stand_in} goes to shot 1 only; every later piece gets the "
                      "frame of shot 1 in its place")
 
     def still_words(text, first):
@@ -564,7 +563,7 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
             if n in loaded:
                 have.add(n)
             else:
-                notes.append(f"{where}: image {n} asked for and nothing is plugged into picture_{n}")
+                notes.append(f"{where}: image {n} asked for and there is no picture {n} in the media loader")
         for n in p["remove"]:
             have.discard(n)
         for kind, n, on in p.get("refs") or ():

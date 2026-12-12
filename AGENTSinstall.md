@@ -19,14 +19,14 @@ is a plain HTTP request to it, so it works whether you are on that machine or be
 | ComfyUI with native MiniMax H3 support | everything | step 2 |
 | The H3 model files | everything | step 3 |
 | ffmpeg on the Comfy machine's PATH | every take is written with it; a run is refused without it | step 5 |
-| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) pack | the starter workflow the person opens in Comfy, and RefMods | step 5 |
+| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) pack | its media loader (every picture, video and sound a run is handed comes through it), and RefMods | step 5 |
 | [Minimax H3 Latent Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) pack (optional) | the upscale pass | step 5 |
 | [H3 Modality LoRA Loader](https://github.com/Dantemss/ComfyUI-H3-Modality-Lora-Loader) pack (optional) | a LoRA's picture / sound / words numbers | step 5 |
 
 The pack has no Python packages of its own to install: it uses what ComfyUI already ships with.
 
-The test in step 6 is queued through Comfy's API and needs none of the three other packs. The Fantastic pack matters
-as soon as the person opens the starter workflow themselves, so install it unless they say otherwise.
+The test in step 6 is queued through Comfy's API. It needs the Fantastic pack, whose media loader hands the node its
+picture, and neither of the two optional packs.
 
 ## 2. Check the Comfy
 
@@ -130,17 +130,14 @@ renders nothing.
 ```json
 {
   "prompt": {
-    "3":  {"class_type": "CLIPLoader", "inputs": {"clip_name": "<H3 text encoder file>", "type": "minimax", "device": "default"}},
-    "4":  {"class_type": "VAELoader",  "inputs": {"vae_name": "<H3 video VAE file>"}},
-    "5":  {"class_type": "VAELoader",  "inputs": {"vae_name": "<H3 audio VAE file>"}},
     "10": {"class_type": "H3RoyaleWords", "inputs": {"words": {
       "prompt": "The person in <Picture 1> looks at the camera and slowly nods. A static, locked-off view.",
       "storyboard": ""}}},
-    "20": {"class_type": "LoadImage", "inputs": {"image": "<the picture's name>"}},
+    "20": {"class_type": "MiniMaxH3MediaLoader", "inputs": {"media_state":
+           "[{\"kind\": \"picture\", \"file\": \"<the picture's name>\", \"name\": \"<the picture's name>\"}]"}},
     "50": {"class_type": "H3RollingRoyale", "inputs": {
-      "clip": ["3", 0], "vae": ["4", 0], "audio_vae": ["5", 0],
       "prompt": ["10", 0], "storyboard": ["10", 1],
-      "picture_1": ["20", 0],
+      "references": ["20", 0],
       "settings": {
         "name": "install test",
         "model": "<H3 diffusion model file>",
@@ -155,13 +152,14 @@ renders nothing.
 ```
 
 - No turbo LoRA: leave `loras` out, set `"steps": 18` and make the arm `steps = 24`.
-- The same picture through the pack's usual loader (any number of pictures, videos and sounds; AGENTS.md, "Pictures,
-  videos and sounds"): in place of node 20 and `picture_1`, add
-  `"20": {"class_type": "MiniMaxH3MediaLoader", "inputs": {"media_state": "[{\"kind\": \"picture\", \"file\": \"<the picture's name>\", \"name\": \"<the picture's name>\"}]"}}`
-  and `"references": ["20", 0]` on node 50. `GET <comfy>/h3royale/loader` should answer `"ok": true`; if it doesn't,
-  its `told` says what to tell the person (the loader is then limited to 9 pictures, 3 videos and 3 sounds).
+- The text encoder and the two VAEs are found by themselves (H3's own files in `models/text_encoders` and
+  `models/vae`); the plan names the three. To pick one, add `"encoder"`, `"video_vae"` or `"audio_vae"` to `settings`
+  with a file name from step 3.
+- `GET <comfy>/h3royale/loader` should answer `"ok": true`: the media loader can then hold any number of pictures,
+  videos and sounds. If it doesn't, its `told` says what to tell the person (the loader is then limited to 9
+  pictures, 3 videos and 3 sounds, and everything else works).
 - The model is an image-to-video or text-to-video checkpoint, not Reference to Video: add `"model_kind": "image"`,
-  take `<Picture 1>` out of the prompt, and leave `picture_1` unwired.
+  take `<Picture 1>` out of the prompt, and leave node 20 and `references` out.
 
 `POST <comfy>/prompt` answers with a `prompt_id`. When the job is done, `GET <comfy>/history/<prompt_id>` has the plan
 at `outputs["50"].text[0]`. A good plan reads like:
