@@ -1,6 +1,5 @@
-"""Every setting the Royale node has, once. The node's panel (web/h3_royale_node.js) is drawn from this list, the
-Timeline node's own inputs are generated from it, and a saved job is read back through it, so the three can't
-drift apart.
+"""Every setting the Royale node has, once. The node's panel (web/h3_royale_node.js) is drawn from this list and
+a saved job is read back through it, so the two can't drift apart.
 
 The Royale node keeps all of its settings in one input, `settings`: a dict (or the same as JSON text) with any of
 the keys below; a key left out is at its default. From an API graph that is all there is to it:
@@ -34,7 +33,6 @@ def _f(key, t, lab, default, group, tip="", **more):
 
 # t: text | area | bool | int | num | optnum (a number that may be left empty = the engine's own) | combo |
 #    loras | arms | pins | source | lock | places (the last six are drawn by their own code in the panel)
-# timeline: the Timeline node has this input too (it takes a model wire, so nothing about loading one).
 FIELDS = [
     _f("name", "text", "name", "", "every", "How this run is listed on the results page. Empty: it is listed by its time.",
        ph="how this run is listed on the page"),
@@ -44,14 +42,14 @@ FIELDS = [
        "(Comfy's Reference to Video). image: text to video and image to video (Comfy's Image to Video); a picture "
        "pinned on the first or last frame goes in as that frame, and reference pictures, the reference video, "
        "reference sounds and RefMods are left out. It can't be read off the file.",
-       opts=["reference", "image"], timeline=True),
+       opts=["reference", "image"]),
     _f("loras", "loras", "LoRAs", [], "every",
        "Any number of rows. Off = in the list but not used by the baseline; an arm can turn it on (lora 2 = on). "
        "A row with no file picked isn't used, and a strength of 0 is that LoRA off. Behind the arrow: how much of it reaches the picture, the sound and the words (1 = left alone), and which "
        "of H3's 50 blocks it goes onto."),
     _f("seed", "int", "seed", 0, "every",
        "Every arm uses this seed. With more seeds per arm, take 2 uses seed + 1000, take 3 seed + 2000.",
-       min=0, max=SEED_MAX, timeline=True),
+       min=0, max=SEED_MAX),
     _f("aspect_ratio", "combo", "aspect_ratio", "16:9 (Widescreen)", "size", "The shape of the picture. Same as the video: the reference video's own shape (the source video's when "
        "there is no reference video), at the megapixels below; with no video it is 16:9.", opts=[ASPECT_VIDEO] + list(ASPECTS)),
     _f("megapixels", "num", "megapixels", 0.4, "size",
@@ -59,7 +57,7 @@ FIELDS = [
        min=0.1, max=4.0, step=0.1),
     _f("shot_seconds", "num", "shot_seconds", 5.0, "size",
        "Length of a shot that doesn't give its own. Snapped to the nearest length H3 can make (17k+5 frames), "
-       "the same as a length typed on a storyboard line.", min=0.9, max=15.0, step=0.1, timeline=True),
+       "the same as a length typed on a storyboard line.", min=0.9, max=15.0, step=0.1),
     _f("steps", "int", "steps", 6, "sampling", "", min=1, max=100),
     _f("sampler_name", "combo", "sampler", "er_sde", "sampling", "", opts="samplers"),
     _f("scheduler", "combo", "scheduler", "beta", "sampling", "", opts="schedulers"),
@@ -69,9 +67,9 @@ FIELDS = [
     _f("audio_shift", "num", "audio_shift", 3.0, "sampling", "The same for the sound. 3 is H3's own.", min=0.01, max=100.0, step=0.5),
     _f("eta", "optnum", "eta", "", "sampling",
        "The sampler's eta: how much fresh noise each step adds. Empty: the sampler's own (er_sde: 1; 0 makes it a "
-       "plain ODE). A sampler without one is refused.", step=0.05, ph="sampler's own", timeline=True),
+       "plain ODE). A sampler without one is refused.", step=0.05, ph="sampler's own"),
     _f("s_noise", "optnum", "s_noise", "", "sampling",
-       "The sampler's s_noise: how strong the noise it adds is. Empty: the sampler's own (1).", step=0.05, ph="sampler's own", timeline=True),
+       "The sampler's s_noise: how strong the noise it adds is. Empty: the sampler's own (1).", step=0.05, ph="sampler's own"),
     _f("attention", "combo", "attention", "default", "sampling",
        "comfy kitchen: Comfy's INT8 attention (the Model Attention Backend node's 'comfy kitchen attention'). "
        "default: the model as loaded. The same seed gives a slightly different take under each.",
@@ -81,26 +79,26 @@ FIELDS = [
        "start 0.2, end 1, sink exact_kv, dense 0,1,47-49, extra 256, min 12288. Faster on long pieces; sla and "
        "vsa want weights trained for them.", ph="off"),
     _f("upscale_pass", "bool", "upscale_pass", False, "upscale",
-       "Per piece: a latent upscale, then a short polish pass. Pieces already rendered at preview size are reused.", timeline=True),
+       "Per piece: a latent upscale, then a short polish pass. Pieces already rendered at preview size are reused."),
     _f("upscaler", "combo", "upscaler", "3d", "upscale",
        "What the upscale pass runs. 3d: the 3D latent upscaler, then the polish steps on the whole piece. 2d: the "
        "pack's 2D upscaler, then the same polish. tiled: the 3D upscaler, then the polish in 512 px tiles, for "
        "sizes the card can't polish whole (a single shot only, and not an edit).",
-       opts=["3d", "2d", "tiled"], timeline=True),
+       opts=["3d", "2d", "tiled"]),
     _f("upscale_model", "combo", "upscale model", AUTO, "upscale",
        "The latent upscaler's model file. auto: the one whose name says 3d (or 2d, for the 2D upscaler).",
-       opts="upscale_models", timeline=True),
-    _f("upscale_megapixels", "num", "upscale_megapixels", 1.5, "upscale", "", min=0.2, max=4.0, step=0.1, timeline=True),
-    _f("upscale_steps", "int", "upscale_steps", 2, "upscale", "", min=1, max=30, timeline=True),
-    _f("upscale_denoise", "num", "upscale_denoise", 0.4, "upscale", "", min=0.05, max=1.0, step=0.05, timeline=True),
+       opts="upscale_models"),
+    _f("upscale_megapixels", "num", "upscale_megapixels", 1.5, "upscale", "", min=0.2, max=4.0, step=0.1),
+    _f("upscale_steps", "int", "upscale_steps", 2, "upscale", "", min=1, max=30),
+    _f("upscale_denoise", "num", "upscale_denoise", 0.4, "upscale", "", min=0.05, max=1.0, step=0.05),
     _f("ref_image_size", "combo", "picture size", "max", "refs",
-       "How big the reference pictures are handed over: max, or matched to the take's size.", opts=["max", "match"], timeline=True),
+       "How big the reference pictures are handed over: max, or matched to the take's size.", opts=["max", "match"]),
     _f("refmod_pictures", "combo", "refmod_pictures", "every 4th", "refs",
        "For a RefMod made from several pictures: how many of them H3's text encoder is shown. every 4th: the first "
        "and every fourth after it (the RefMod pack's default). all: every picture; a little slower. The model "
        "itself always gets all of them.", opts=["every 4th", "all"]),
     _f("frame_labels", "bool", "frame_labels", False, "review",
-       "Burn in which piece and which frame of it every frame is, plus the frame number and time.", timeline=True),
+       "Burn in which piece and which frame of it every frame is, plus the frame number and time."),
     _f("arms", "arms", "Arms", "", "compare",
        "The node's own settings are the baseline. Each row is one more arm and only says what is different."),
     _f("seeds_per_arm", "int", "seeds_per_arm", 1, "compare",
@@ -112,27 +110,27 @@ FIELDS = [
     _f("pins", "pins", "Pins", [], "pins",
        "A picture locked onto a frame: the first frame, the last, or a frame number (negative counts from the end). "
        "One picture per frame. A row can also be a clip of the source video, or a wired sound from a frame on. On "
-       "a storyboard a frame number counts inside shot 1.", timeline=True),
+       "a storyboard a frame number counts inside shot 1."),
     _f("pin_hold", "optnum", "how hard a pin holds (picture)", "", "pins",
        "How clean H3 is shown the pictures it is handed, 0 to 1. Empty: H3's own (0.999). Lower mixes that much "
        "noise in, so they hold less hard. One number for pinned pictures and clips and reference pictures and "
        "videos alike. Frames held by a mask (a bridge's shared frames, the keystone, an edit) aren't touched.",
-       step=0.001, ph="0.999", timeline=True),
+       step=0.001, ph="0.999"),
     _f("pin_hold_sound", "optnum", "how hard a pin holds (sound)", "", "pins",
        "The same for sounds, 0 to 1. Empty: H3's own (1). A copied sound is held by a mask and isn't touched.",
-       step=0.01, ph="1", timeline=True),
+       step=0.01, ph="1"),
     _f("audio", "combo", "audio (ref_audio)", AUTO, "audio",
        "What the sound wired into ref_audio is for. generate: H3 makes the sound, the wired one isn't used. "
        "reference: it is an <Audio n> in the prompt, a voice to imitate. copy: it is the take's sound, held from "
        "the first frame, and the picture is drawn to fit it. source: it is a video's own soundtrack and goes where "
        "that video goes. auto: a wired sound is a reference.",
-       opts=[AUTO, "generate", "reference", "copy", "source"], timeline=True),
+       opts=[AUTO, "generate", "reference", "copy", "source"]),
     _f("audio_2", "combo", "audio 2 (ref_audio_2)", AUTO, "audio",
        "The same for the second sound, so a voice to imitate can ride beside a video's own sound or a copied one. "
        "Only one of the two can be copy, and only one source. auto: a wired second sound is a reference.",
-       opts=[AUTO, "off", "reference", "copy", "source"], timeline=True),
+       opts=[AUTO, "off", "reference", "copy", "source"]),
     _f("sound", "bool", "the file gets sound", True, "audio",
-       "Off changes nothing that is rendered: the same pieces, from the cache if they are there, saved without sound.", timeline=True),
+       "Off changes nothing that is rendered: the same pieces, from the cache if they are there, saved without sound."),
     _f("volume", "combo", "volume", "off", "audio",
        "The saved file's volume. off: as it was made. level: the volume is ridden so every shot sits at one level, "
        "the way a livestream sounds (applause comes up to the voice's level), then set to online loudness (-14). "
@@ -149,45 +147,43 @@ FIELDS = [
        "What the source video is for. pins: used only where a pin names it. continue: the take carries on from it, "
        "its last frames pinned from the first frame (5, 22, 39 ... work). edit: video to video; each piece starts "
        "from its own stretch of it and the mask's white is made again (grow 16, feather 8, invert, no paste). "
-       "auto: edit when a mask is wired, else pins when a pin names it, else continue.", timeline=True),
+       "auto: edit when a mask is wired, else pins when a pin names it, else continue."),
     _f("lock", "lock", "structure lock", "", "source",
        "Comfy's H3 Fun ControlNet. With a control video wired it is on unless this says off. With none wired, on "
        "draws one from the source video: the tracked person is blanked out of an edge drawing of the frame, so the "
        "scene, framing and camera follow the source and the person is drawn freely. strength 0 to 10; start and end "
        "are the share of the steps it is on for; track says who (person if empty); grow widens the blank; people "
-       "is how many. Needs the Fun ControlNet Union patch in models/model_patches.", timeline=True),
+       "is how many. Needs the Fun ControlNet Union patch in models/model_patches."),
     _f("shots", "int", "shots", 0, "long", "How many shots when the storyboard has no pieces in it (one bridge between each pair). "
        "0: as many as it takes to fill the reference video (under an edit, the source video) from its start to its "
        "end, at shot_seconds each; the last shot is cut to fit, so the take ends where the video does. With no "
-       "video, 0 is one shot.", min=0, max=500, timeline=True),
+       "video, 0 is one shot.", min=0, max=500),
     _f("bridge_seconds", "num", "bridge_seconds", 5.0, "long",
        "Length of a bridge that doesn't give its own, including the frames it shares with the shot on each side. "
        "Snapped to the nearest length H3 can make.",
-       min=0.9, max=15.0, step=0.25, timeline=True),
+       min=0.9, max=15.0, step=0.25),
     _f("bridge_hold", "combo", "bridge_hold", "5 frames", "long",
        "How much of its two neighbours a bridge holds. 5 frames: the last 5 of the shot before and 5 of the shot "
        "after; good for short storyboard transitions. 22 frames: 22 at each end, about a second of real motion to "
        "match, so pace carries across the join; shots and bridges then need to be about 3 seconds or longer. One "
-       "bridge can say 'hold 5' or 'hold 22' on its storyboard line.", opts=list(BRIDGE_HOLDS), timeline=True),
+       "bridge can say 'hold 5' or 'hold 22' on its storyboard line.", opts=list(BRIDGE_HOLDS)),
     _f("keystone", "bool", "keystone", False, "long",
        "Shot 1's first frame is locked into the hidden first frame of every later shot, so each shot starts from "
-       "shot 1's place, framing and pose. One shot can say 'keystone on' or 'keystone off' on its storyboard line.",
-       timeline=True),
+       "shot 1's place, framing and pose. One shot can say 'keystone on' or 'keystone off' on its storyboard line."),
     _f("same_seed", "bool", "same_seed", False, "long",
        "On: every shot and bridge renders on the take's seed, so only the words and what is locked into a piece "
        "make it different. Off: shot N uses seed + N - 1 and bridge N seed + 50000 + N - 1."),
     _f("lead_in", "bool", "lead-in on later shots", True, "long",
        "Every shot after the first renders 17 extra frames at its start that are never shown, so the bridge before "
-       "it arrives on the shot already in motion. Off: a later shot is rendered from its first shown frame.",
-       timeline=True),
+       "it arrives on the shot already in motion. Off: a later shot is rendered from its first shown frame."),
     _f("bridge_color", "bool", "bridge colour easing", True, "long",
        "After decoding, each bridge's free frames are eased onto the colours of the shot on each side, which takes "
-       "out a brightness step where they meet. Changes nothing that is rendered.", timeline=True),
+       "out a brightness step where they meet. Changes nothing that is rendered."),
     _f("bridge_method", "combo", "bridge method", "mask", "long",
        "How a bridge holds its two shots. mask: the shots' own frames are written into the bridge and locked, so "
        "the joins are plain cuts. keyframe: they are handed over as guides, the bridge draws its own copy of them "
        "and each join is a 5-frame crossfade (a keyframe bridge holds 5 frames whatever bridge_hold says).",
-       opts=["mask", "keyframe"], timeline=True),
+       opts=["mask", "keyframe"]),
     _f("place", "bool", "place (H3 draws it)", False, "place",
        "Before any take, the node renders one 3-second clip from place_prompt alone, with the baseline's settings "
        "and the scene's pictures and RefMods, and puts its middle frame in the first free picture slot for every "
@@ -376,33 +372,3 @@ def panel(lists):
         fields.append(f)
     return {"fields": fields, "groups": GROUPS, "loras": ["none"] + list(lists.get("loras") or []),
             "lora_row": LORA_ROW, "place_row": PLACE_ROW, "has": dict(lists.get("has") or {})}
-
-
-def native_inputs(keys=None, lists=None):
-    """Plain Comfy inputs for the fields the Timeline node shares (or the keys given), from the same list."""
-    lists = lists or {}
-    out = {}
-    for f in FIELDS:
-        if keys is not None and f["key"] not in keys:
-            continue
-        if keys is None and not f.get("timeline"):
-            continue
-        t, tip = f["t"], ({"tooltip": f["tip"]} if f["tip"] else {})
-        if t == "bool":
-            out[f["key"]] = ("BOOLEAN", dict(tip, default=f["default"]))
-        elif t == "int":
-            more = {"control_after_generate": True} if f["key"] == "seed" else {}
-            out[f["key"]] = ("INT", dict(tip, default=f["default"], min=f["min"], max=f["max"], **more))
-        elif t == "num":
-            out[f["key"]] = ("FLOAT", dict(tip, default=f["default"], min=f["min"], max=f["max"], step=f["step"]))
-        elif t == "combo":
-            opts = list(lists.get(f["opts"]) or [AUTO]) if isinstance(f["opts"], str) else f["opts"]
-            out[f["key"]] = (opts, dict(tip, default=f["default"] if f["default"] in opts else opts[0]))
-        elif t == "pins":
-            out[f["key"]] = ("STRING", dict(default="", tooltip=f["tip"] + " As JSON: [{\"what\": \"picture 1\", \"where\": \"first\"}, "
-                                            "{\"what\": \"source\", \"start\": 10, \"frames\": 22, \"where\": 48}, {\"what\": \"audio\", \"where\": 0}]."))
-        else:  # text, optnum, source, lock: a line of text; empty = nothing said
-            more = (" As words: continue 22, or edit grow 16 feather 8." if t == "source" else
-                    " As words: on strength 0.8 start 0.1 end 0.7 track \"woman in red\" grow 40 people 2." if t == "lock" else "")
-            out[f["key"]] = ("STRING", dict(default="", tooltip=f["tip"] + more))
-    return out

@@ -22,8 +22,6 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
 - **H3 Royale Words** (`H3RoyaleWords`): the prompt and the storyboard, wired into the Royale.
 - `H3RollingSource` / `H3RollingPicture`: two helper boxes. A video file cut to a time range, as frames and sound
   for any video or sound input; and a picture slot that may be left empty. Not covered here.
-- `H3RollingTimeline`: retired. It is still registered and still runs, but it is not maintained and nothing documents
-  it. Everything it did is a Royale take. Do not use it or point anyone to it.
 
 ## Before you render anything
 - One GPU, one job at a time. `GET <comfy>/queue` and look at `queue_running` and `queue_pending` before you queue;

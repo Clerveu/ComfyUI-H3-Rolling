@@ -4,16 +4,13 @@
                         page at /h3royale. Its settings are one input, drawn as a panel by web/h3_royale_node.js
                                                                rolling_royale.py, royale_server.py, royale_page/
   H3 Royale Words       the prompt and the storyboard, wired into H3 Royale
-  H3 Timeline           a long video from shots and bridges, inside your own graph
-                                                               rolling_timeline.py, storyboard.py
   H3 Rolling Source     a video file cut to a time range, as frames and sound for any video or sound input
   H3 Rolling Picture    a picture slot that may be left empty
   H3 Notes              a text box kept in Comfy's user folder, not in the workflow
 
-royale_fields.py is the one list of settings (the panel, the Timeline node's inputs and saved jobs all come from
-it). royale_config.py reads h3_royale.json in Comfy's user folder: keep_words, and where the caches are and how big.
+royale_fields.py is the one list of settings (the panel and saved jobs both come from it). royale_config.py reads h3_royale.json in Comfy's user folder: keep_words, and where the caches are and how big.
 
-The Royale and the Timeline share one engine (rolling_timeline.run_timeline) and one piece cache. rolling_core,
+The Royale's engine is rolling_timeline.run_timeline (shots, bridges and the piece cache) with storyboard.py. rolling_core,
 rolling_timeline, rolling_royale, rolling_refmods, royale_fields, royale_config and storyboard are reloaded on every run, so an edit to them
 needs no restart; this file, royale_server.py and royale_proxy.py do."""
 
@@ -265,91 +262,6 @@ def _packs():
     return has, models
 
 
-class H3RollingTimeline:
-    """A long H3 video from pictures and prompts, inside your own graph: it hands out frames and audio. The video
-    is a list of pieces: shots rendered on their own, and bridges pinned between each pair of shots. The same
-    engine as H3 Royale, and its settings come from the same list (royale_fields), minus the arms."""
-
-    CATEGORY = "MiniMax H3/rolling"
-    RETURN_TYPES = ("IMAGE", "AUDIO", "STRING")
-    RETURN_NAMES = ("frames", "audio", "plan")
-    FUNCTION = "run"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        optional = _wires({
-            "sampler": ("SAMPLER", {"tooltip": "Not wired = er_sde"}),
-            "sigmas": ("SIGMAS", {"tooltip": "Not wired = 6 steps, beta"}),
-        })
-        required = {
-            "model": ("MODEL",),
-            "clip": ("CLIP",),
-            "vae": ("VAE", {"tooltip": "Video VAE"}),
-            "audio_vae": ("VAE", {"tooltip": "Audio VAE"}),
-            "prompt": ("STRING", {"multiline": True, "default": "",
-                                  "tooltip": "Sent to H3 as typed, for every piece, with the pictures that piece has. Optional: {beat} marks where each storyboard piece's text goes."}),
-            "storyboard": ("STRING", {"multiline": True, "default": "", "tooltip": STORYBOARD_TIP}),
-            "width": ("INT", {"default": 864, "min": 256, "max": 2048, "step": 32}),
-            "height": ("INT", {"default": 480, "min": 256, "max": 2048, "step": 32}),
-        }
-        required.update(royale_fields.native_inputs(lists={"upscale_models": [royale_fields.AUTO] + _packs()[1]}))
-        # hidden: the job as queued and this node's id in it, so the piece cache can tell what was wired into `model`
-        return {"required": required, "optional": optional, "hidden": {"job_graph": "PROMPT", "node_id": "UNIQUE_ID"}}
-
-    def run(self, model, clip, vae, audio_vae, prompt, storyboard="", width=864, height=480, sampler=None, sigmas=None,
-            ref_video=None, ref_audio=None, ref_audio_2=None, mods=None, source_video=None, source_mask=None,
-            control_video=None,
-            # not on the node; honoured from an API graph
-            timeline="", beat="", steps=6, sampler_name="er_sde", scheduler="beta", pin_mode=None,
-            job_graph=None, node_id=None, **kw):
-        from . import storyboard as storyboard_mod
-        for mod in (royale_fields, royale_config, rolling_core, rolling_refmods, rolling_timeline, storyboard_mod):
-            importlib.reload(mod)
-        wired = rolling_timeline.wired_id(job_graph, node_id, "model")
-        st = royale_fields.defaults()
-        st.update({k: kw.pop(k) for k in list(kw) if k in royale_fields.BY_KEY})
-        pictures, said = kw, royale_fields.said
-        mod_groups = rolling_refmods.groups(mods)
-        box = (storyboard or "").strip() or (timeline or "").strip()
-        solo, notes = None, []
-        pins = storyboard_mod.read_pins(said(st["pins"]))
-        sound = st["sound"] if isinstance(st["sound"], str) else ("on" if st["sound"] else "off")
-        audio, sound = rolling_timeline.node_sound(said(st["audio"]), sound, ref_audio is not None)
-        audio_2 = said(st["audio_2"])
-        roles = rolling_timeline.sound_roles(audio, audio_2, ref_audio is not None, ref_audio_2 is not None,
-                                             ref_video is not None, source_video is not None)
-        if box[:1] in ("[", "{"):  # a timeline as JSON
-            tl = box
-        else:
-            loaded = [i for i in range(1, 10) if pictures.get(f"picture_{i}") is not None]
-            built = storyboard_mod.build(box, prompt, st["shots"], st["seed"], loaded, ref_video is not None,
-                                         rolling_timeline.sound_media(roles), beat, pins=pins,
-                                         fill=rolling_timeline.fill_of(
-                                             ref_video, source_video, source_mask, said(st["source"]), st["shot_seconds"],
-                                             st["bridge_seconds"], BRIDGE_HOLDS.get(st["bridge_hold"], (5, 0)),
-                                             pin_mode or st["bridge_method"]))
-            tl, solo, notes, pins = {"pieces": built["pieces"]}, built["solo"], built["notes"], None
-            if royale_config.keep_words():
-                for k, p in enumerate(built["pieces"]):
-                    print(f"[H3 Rolling Timeline] piece {k + 1} ({p['kind']}) is sent:\n{p['prompt']}\n")
-        return rolling_timeline.run_timeline(
-            model, clip, vae, audio_vae, tl, prompt, beat, round(st["shot_seconds"] * rolling_core.FPS),
-            round(st["bridge_seconds"] * rolling_core.FPS), width, height, steps, sampler_name, scheduler, st["seed"],
-            st["ref_image_size"], pin_mode=pin_mode or st["bridge_method"], runup=17 if st["lead_in"] else 0,
-            bridge_color=st["bridge_color"], audio=audio, audio_2=audio_2, ref_audio_2=ref_audio_2, sound=sound,
-            upscale_pass=st["upscale_pass"], upscale_megapixels=st["upscale_megapixels"],
-            upscale_steps=st["upscale_steps"], upscale_denoise=st["upscale_denoise"],
-            frame_labels=st["frame_labels"], pictures=[pictures.get(f"picture_{i}") for i in range(1, 10)],
-            ref_video=ref_video, ref_audio=ref_audio, sampler=sampler, sigmas=sigmas, solo=solo, extra_notes=notes,
-            hold=BRIDGE_HOLDS.get(st["bridge_hold"], (5, 0)), keystone=st["keystone"], frame_pins=pins,
-            source_video=source_video, source_mask=source_mask, source=said(st["source"]),
-            model_kind=said(st["model_kind"]), eta=said(st["eta"]), s_noise=said(st["s_noise"]),
-            pin_hold=said(st["pin_hold"]), pin_hold_sound=said(st["pin_hold_sound"]), upscaler=said(st["upscaler"]),
-            upscale_model=said(st["upscale_model"]), control_video=control_video, lock=said(st["lock"]),
-            mods=rolling_refmods.rows(mod_groups, rolling_refmods.state(mod_groups)) if mods is not None else None,
-            cond_tag=[["wired model", wired]] if wired else None)
-
-
 class H3RoyaleWords:
     """The prompt and the storyboard, in two boxes that can be as big as you like, wired into H3 Royale's prompt
     and storyboard inputs. Any node that outputs text can be wired there instead."""
@@ -526,7 +438,6 @@ NODE_CLASS_MAPPINGS = {
     "H3StoryboardHowTo": H3StoryboardHowTo,
     "H3RollingSource": H3RollingSource,
     "H3RollingPicture": H3RollingPicture,
-    "H3RollingTimeline": H3RollingTimeline,
     "H3RollingRoyale": H3RollingRoyale,
     "H3RoyaleWords": H3RoyaleWords,
 }
@@ -536,7 +447,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "H3StoryboardHowTo": "H3 Storyboard How To (several shots in one take)",
     "H3RollingSource": "H3 Rolling Source (scrub)",
     "H3RollingPicture": "H3 Rolling Picture (may be empty)",
-    "H3RollingTimeline": "H3 Timeline (shots + bridges)",
     "H3RollingRoyale": "H3 Royale",
     "H3RoyaleWords": "H3 Royale Words",
 }

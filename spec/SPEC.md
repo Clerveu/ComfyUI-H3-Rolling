@@ -37,7 +37,7 @@ new row                   gets the next free spot: first frame, last frame, then
 two rows typed onto one frame number     both rows red, one line saying why; the run does not start
 the same picture at several frames       allowed; the node sorts pins by frame
 ```
-**The Timeline node stays**, as a second node for a long video inside someone's own graph (it hands out frames and audio). Same engine. Its inputs are generated from the same list as the Royale node's, minus arms, so the two can't drift. Nobody should have to work around it.
+**The Timeline node** (a second node on the same engine, handing frames and audio into a graph) was removed from the pack on 12-11.
 
 ## 2. The results page
 
@@ -145,7 +145,6 @@ loras sound = 0                every row                        also: lora audio
 ```
 eta, s noise              on er_sde through Comfy's ER-SDE sampler node (eta 1, s noise 1 are its own; eta 0 is a plain ODE).
                           On another sampler, handed to it by name; a sampler that has no such number is refused in the plan.
-                          The Timeline node refuses them when a sampler is wired in (they belong on that node)
 pin hold                  the conditioning value minimax_visual_cond_noise_aug. H3 keeps ONE number for every picture in the
                           conditioning, so it covers pins (Add Guide's and Image to Video's), a bridge held as keyframe guides,
                           and reference pictures and videos. Set once on every piece's conditioning as it goes to the sampler.
@@ -252,7 +251,6 @@ its size                  Comfy's node fits the stretch to the latent it is aske
 the preview               a drawn lock is drawn once per run for the arms that share it, before the first take, and in a
                           plan only run too. Its preview (tracked person in red | the drawing; flagged frames bordered) and
                           the tracking's check list go in the plan; copies are in the run folder, manifest `lock_previews`.
-                          The Timeline node writes it to output/h3_rolling
 works with                source = edit / continue / pins, model kind = image, the keystone, bridges, copy
 refused                   upscaler = tiled under a lock (each tile would be shown the whole control video)
 an arm                    lock = off | strength 0.5 | 1 | track "man" grow 80
