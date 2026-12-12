@@ -126,7 +126,7 @@ function tell() {
     "Nothing else is affected: up to 9 pictures, everything works as before.",
     "To get more than 9 back, do one of these and restart Comfy:",
     "1. Update H3 Royale (ComfyUI-H3-Royale) in the Manager. A newer Royale may already work with this version.",
-    `2. Or, in the Manager, switch the Fantastic pack back to ${checked ? `version ${checked}, the last one Royale was checked with` : "the version you had before"}.`,
+    `2. Or, in the Manager, switch the Fantastic pack to ${checked ? `version ${checked}, the last one Royale was checked with` : "the version you had before"}.`,
     found ? `What was found: ${found}.` : "",
   ].filter(Boolean);
   const d = document.createElement("div");

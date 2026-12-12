@@ -118,7 +118,7 @@ def told(why=None):
     return ("The Fantastic H3 pack" + (f" (version {v})" if v else "") + " has changed in a way H3 Royale doesn't know, "
             "so its media loader is back to 9 pictures. Up to 9 pictures everything works as before. To get more than 9 "
             "back: update H3 Royale (ComfyUI-H3-Royale) in the Manager and restart Comfy; or, in the Manager, switch "
-            f"the Fantastic pack back to version {CHECKED}, the last one Royale was checked with, and restart Comfy."
+            f"the Fantastic pack to version {CHECKED}, the last one Royale was checked with, and restart Comfy."
             + (f" What was found: {why}." if why else ""))
 
 

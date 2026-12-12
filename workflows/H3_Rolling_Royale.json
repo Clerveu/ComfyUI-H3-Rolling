@@ -2,7 +2,7 @@
  "id": "00000000-0000-4000-8000-0000000000a1",
  "revision": 0,
  "last_node_id": 10,
- "last_link_id": 19,
+ "last_link_id": 11,
  "nodes": [
   {
    "id": 1,
@@ -236,49 +236,54 @@
      "link": null
     },
     {
+     "name": "references",
+     "type": "H3_REFS",
+     "link": 11
+    },
+    {
      "name": "picture_1",
      "type": "IMAGE",
-     "link": 11
+     "link": null
     },
     {
      "name": "picture_2",
      "type": "IMAGE",
-     "link": 12
+     "link": null
     },
     {
      "name": "picture_3",
      "type": "IMAGE",
-     "link": 13
+     "link": null
     },
     {
      "name": "picture_4",
      "type": "IMAGE",
-     "link": 14
+     "link": null
     },
     {
      "name": "picture_5",
      "type": "IMAGE",
-     "link": 15
+     "link": null
     },
     {
      "name": "picture_6",
      "type": "IMAGE",
-     "link": 16
+     "link": null
     },
     {
      "name": "picture_7",
      "type": "IMAGE",
-     "link": 17
+     "link": null
     },
     {
      "name": "picture_8",
      "type": "IMAGE",
-     "link": 18
+     "link": null
     },
     {
      "name": "picture_9",
      "type": "IMAGE",
-     "link": 19
+     "link": null
     }
    ],
    "outputs": [
@@ -381,7 +386,8 @@
      "name": "references",
      "type": "H3_REFS",
      "links": [
-      6
+      6,
+      11
      ]
     }
    ],
@@ -420,65 +426,47 @@
     {
      "name": "picture_1",
      "type": "IMAGE",
-     "links": [
-      11
-     ]
+     "links": null
     },
     {
      "name": "picture_2",
      "type": "IMAGE",
-     "links": [
-      12
-     ]
+     "links": null
     },
     {
      "name": "picture_3",
      "type": "IMAGE",
-     "links": [
-      13
-     ]
+     "links": null
     },
     {
      "name": "picture_4",
      "type": "IMAGE",
-     "links": [
-      14
-     ]
+     "links": null
     },
     {
      "name": "picture_5",
      "type": "IMAGE",
-     "links": [
-      15
-     ]
+     "links": null
     },
     {
      "name": "picture_6",
      "type": "IMAGE",
-     "links": [
-      16
-     ]
+     "links": null
     },
     {
      "name": "picture_7",
      "type": "IMAGE",
-     "links": [
-      17
-     ]
+     "links": null
     },
     {
      "name": "picture_8",
      "type": "IMAGE",
-     "links": [
-      18
-     ]
+     "links": null
     },
     {
      "name": "picture_9",
      "type": "IMAGE",
-     "links": [
-      19
-     ]
+     "links": null
     },
     {
      "name": "video_1",
@@ -721,75 +709,11 @@
   ],
   [
    11,
-   7,
+   6,
    0,
    5,
    13,
-   "IMAGE"
-  ],
-  [
-   12,
-   7,
-   1,
-   5,
-   14,
-   "IMAGE"
-  ],
-  [
-   13,
-   7,
-   2,
-   5,
-   15,
-   "IMAGE"
-  ],
-  [
-   14,
-   7,
-   3,
-   5,
-   16,
-   "IMAGE"
-  ],
-  [
-   15,
-   7,
-   4,
-   5,
-   17,
-   "IMAGE"
-  ],
-  [
-   16,
-   7,
-   5,
-   5,
-   18,
-   "IMAGE"
-  ],
-  [
-   17,
-   7,
-   6,
-   5,
-   19,
-   "IMAGE"
-  ],
-  [
-   18,
-   7,
-   7,
-   5,
-   20,
-   "IMAGE"
-  ],
-  [
-   19,
-   7,
-   8,
-   5,
-   21,
-   "IMAGE"
+   "H3_REFS"
   ]
  ],
  "groups": [],
