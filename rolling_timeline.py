@@ -598,7 +598,7 @@ def set_kind(pieces, kind, runup, loaded=(), has_video=False, roles=(None, None)
     out = [f"picture_{n}" for n in loaded if n not in pinned]
     if has_video:
         out.append("the reference video")
-    out += [("ref_audio", "ref_audio_2")[k] + (" as a voice" if r == "reference" else " as the reference video's sound")
+    out += [("the node's first sound", "the node's second sound")[k] + (" as a voice" if r == "reference" else " as the reference video's sound")
             for k, r in enumerate(roles) if r in ("reference", "source")]
     if has_mods:
         out.append("the RefMods")
@@ -991,7 +991,7 @@ def lock_words(lk):
 
 def lock_line(lk, n_frames=None):
     """One plan line for a lock."""
-    what = ("the wired control video" if lk["from"] == "wire" else
+    what = ("the control video" if lk["from"] == "wire" else
             f"an edge drawing of the source video with \"{lk['track']}\" tracked and blanked out (grown {lk['grow']} px, "
             f"up to {lk['people']})") + (f", {n_frames} frames" if n_frames else "")
     return (f"structure lock: {what}, strength {lk['strength']:g}"
@@ -1406,7 +1406,7 @@ def sound_words(text, roles, has_video, auds, video, ended, where, voices=0):
             return f"<Audio {n - len(full) + len(mine)}>"
         if n not in pos:
             k = full[n - 1]
-            name = "ref_audio" if k == 0 else "ref_audio_2"
+            name = "the node's first sound" if k == 0 else "the node's second sound"
             if roles[k] == "copy" and ended:
                 return f"<Audio {len(mine) + voices + 1}>"
             raise ValueError(f"{where}: its words say <Audio {n}> ({name}) and this piece's media leaves that "
@@ -1422,7 +1422,7 @@ def sound_lines(roles, has, has_video, sound=True, sv=None, pinned=(), tags=True
     full = sound_order(roles, has_video)
     out = []
     for k, r in enumerate(roles):
-        name = "ref_audio" if k == 0 else "ref_audio_2"
+        name = "the node's first sound" if k == 0 else "the node's second sound"
         tag = f"<Audio {full.index(k) + 1 + after}>" if k in full else ""   # after: how many loader sounds come first
         if r == "reference":
             out.append(f"{name} is {tag}, a voice to imitate")
