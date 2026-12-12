@@ -90,7 +90,8 @@ Needs the Minimax H3 Latent Upscaler pack.
   - `image` fl2va: text or image to video. A picture pinned on the first or last frame is that frame. Reference pictures, videos, sounds and RefMods are left out, and a Picture tag in the words is refused
 
 ## Pictures and RefMods
-- `picture_1` the sockets, up to nine: picture_1 is `<Picture 1>`. A new socket shows when the last one is wired. Any node that outputs an image works
+- `references` the media loader's output, one wire: every picture switched on in the loader, any number of them. The first is `<Picture 1>` and image 1 in the storyboard. H3 takes 9 at a time: with more than 9 loaded, the storyboard says which each shot gets (`start: image 1, image 2`, then `image 12` or `-image 2` on a shot's line)
+- `picture_1` the sockets, up to nine, for pictures from any other box: picture_1 is `<Picture 1>`. A new socket shows when the last one is wired. Any node that outputs an image works
 - `pictures = match | max` how big reference pictures are handed over: match scales them down to the take's size, max leaves them large
 - `refmod 1 look = 0.6 | 1.0` needs a Fantastic H3 RefMod Stack wired into mods. By place in the stack, or by name
 - `refmod 1 voice = 1 | 2 | 3` above 1 means copies

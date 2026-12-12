@@ -62,7 +62,7 @@ No storyboard at all. Type a prompt into the **H3 Royale Words** box, wire your 
 
 **A long video, re-made piece by piece.** Pick the video on the Royale box as the `reference video file` (the `Set in / out…` button opens it in a window to scrub and set where it starts and ends), point at it in the prompt as `<Video 1>`, and leave **shots** at 0. The box makes as many shots as it takes to fill the video from its in to its out, `shot_seconds` each with a bridge between each pair, and cuts the last shot to fit. Every shot and bridge is handed its own stretch of the video, and of its sound with `audio = source`. Set `aspect_ratio` to `Same as the video` for the video's own shape.
 
-`<Picture 1>` in the prompt is whatever is wired into `picture_1`, up to nine pictures.
+`<Picture 1>` in the prompt is the first picture in the media loader (or whatever is wired into `picture_1`). A run can have any number of pictures; each shot and bridge is handed up to nine of them.
 
 ## Writing a storyboard
 

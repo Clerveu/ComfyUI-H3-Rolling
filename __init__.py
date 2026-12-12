@@ -17,7 +17,7 @@ import os
 import comfy.samplers
 import folder_paths
 
-from . import rolling_core, rolling_refmods, rolling_royale, rolling_timeline, royale_config, royale_fields
+from . import rolling_core, rolling_refmods, rolling_royale, rolling_timeline, royale_config, royale_fields, royale_loader
 
 VIDEO_EXTS = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v")
 
@@ -98,6 +98,10 @@ WIRE_TIPS = {
                      "that sound set to source."),
     "source_mask": ("For an edit of the source video: white is the area that is made again, the rest is held. One mask "
                     "per frame of the source video, or a single mask for the whole clip."),
+    "references": ("The media loader's references output: every picture switched on in the loader, any number of "
+                   "them. The first is image 1 in the storyboard and <Picture 1> in the prompt, and so on down "
+                   "the loader. H3 takes 9 at a time, so with more than 9 the storyboard says which each shot gets. "
+                   "Used in place of the picture sockets below."),
     "control_video": ("A control video for the structure lock (Comfy's H3 Fun ControlNet): edges, a pose or depth, made by "
                       "any node. It runs along the take from its first frame and steers every piece with its own stretch."),
 }
@@ -109,6 +113,8 @@ def _wires(optional=None):
     for name, kind in (("ref_video", "IMAGE"), ("ref_audio", "AUDIO"), ("ref_audio_2", "AUDIO"), ("mods", "H3_REF_MODS"),
                        ("source_video", "IMAGE"), ("source_mask", "MASK"), ("control_video", "IMAGE")):
         optional[name] = (kind, {"tooltip": WIRE_TIPS[name]})
+    # every picture in the media loader on one wire, any number of them (royale_loader.py)
+    optional["references"] = ("H3_REFS", {"tooltip": WIRE_TIPS["references"]})
     # the pictures come last: on the Royale node only the wired ones and one free socket are shown, and the list grows
     for i in range(1, 10):
         optional[f"picture_{i}"] = ("IMAGE", {"tooltip": f"image {i} in the storyboard, <Picture {i}> in the prompt"})
@@ -212,6 +218,7 @@ class H3RollingRoyale:
     @classmethod
     def INPUT_TYPES(cls):
         has, up_models = _packs()
+        royale_loader.install()
         panel = royale_fields.panel({
             "unets": folder_paths.get_filename_list("diffusion_models"),
             "loras": folder_paths.get_filename_list("loras"),
@@ -240,7 +247,7 @@ class H3RollingRoyale:
 
     def run(self, clip, vae, audio_vae, prompt, settings=None, storyboard="", ref_video=None, ref_audio=None,
             ref_audio_2=None, mods=None, source_video=None, source_mask=None, control_video=None,
-            job_graph=None, node_id=None, extra=None, **kw):
+            references=None, job_graph=None, node_id=None, extra=None, **kw):
         from . import storyboard as storyboard_mod
         for mod in (royale_fields, royale_config, rolling_core, rolling_refmods, rolling_timeline, storyboard_mod, rolling_royale):
             importlib.reload(mod)
@@ -258,9 +265,12 @@ class H3RollingRoyale:
         # "base": what a run started from the page was handed beside the job, so Continue can hand it over again
         job = ({"prompt": job_graph, "node_id": str(node_id), "base": extra.get("h3royale_base") or {}}
                if job_graph and node_id is not None else None)
+        pictures = [kw.get(f"picture_{i}") for i in range(1, 10)]
+        if references is not None:
+            pictures = royale_loader.pictures(references, pictures)
         report, folder = rolling_royale.run_royale(
             clip, vae, audio_vae, prompt or "", storyboard or "", st["arms"], base, st["shots"], st["seed"],
-            st["frame_labels"], st["mode"], [kw.get(f"picture_{i}") for i in range(1, 10)], ref_video=ref_video,
+            st["frame_labels"], st["mode"], pictures, ref_video=ref_video,
             ref_audio=ref_audio, ref_audio_2=ref_audio_2, source_video=source_video, source_mask=source_mask,
             control_video=control_video, job=job, origin=extra.get("h3royale_origin"), mods=mods,
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),

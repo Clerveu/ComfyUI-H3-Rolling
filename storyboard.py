@@ -202,8 +202,8 @@ def read_pins(pins):
         clip = what in ("source", "source video", "clip")
         snd = re.fullmatch(r"audio ?([12])?", what)
         m = re.fullmatch(r"(?:(?:picture|image) ?)?(\d+)", what)
-        if not clip and not snd and (not m or not 1 <= int(m.group(1)) <= 9):
-            raise ValueError(f"pin {n}: \"what\" is picture 1 to picture 9, source, audio or audio 2, got {p['what']!r}")
+        if not clip and not snd and (not m or int(m.group(1)) < 1):
+            raise ValueError(f"pin {n}: \"what\" is a picture (picture 1, picture 2 ...), source, audio or audio 2, got {p['what']!r}")
         shot = p.get("shot")
         if shot is not None and (isinstance(shot, bool) or not isinstance(shot, int) or shot < 1):
             raise ValueError(f"pin {n}: \"shot\" is a shot number, 1 or more, got {shot!r}")
@@ -401,7 +401,7 @@ def fill_shots(n, shot, bridge, hold=5, drop=0):
 
 def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), beat="", pins=None, fill=None):
     """Everything the node was given -> {"pieces": timeline pieces, "solo": piece index or None, "notes": [...]}.
-    loaded = the picture slot numbers (1-9) that have a picture plugged in.
+    loaded = the picture slot numbers (1, 2 ...) that have a picture plugged in.
     audios = the media names of the sounds every piece is handed as references (rolling_timeline.sound_media).
     pins = the run's own pins (see read_pins). Each lands on its shot, beside any that shot's line names; a pin
     that says "ref": false takes its picture out of what that shot is handed as references."""
@@ -507,7 +507,10 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
             notes.append(f"{where}: a pin goes on a shot (>); on a bridge it does nothing")
         mine = sorted(mine)
         if len(mine) > 9:
-            mine = mine[:9]
+            raise ValueError(f"{where} is handed {len(mine)} pictures (" + ", ".join(f"image {n}" for n in mine) + ") and H3 "
+                             "takes 9 at a time. Say in the storyboard which pictures the take starts with "
+                             "(start: image 1, image 2), then image 5 or -image 2 on a shot's line to hand one over "
+                             "or stop handing it over from there on")
         out = {"kind": p["kind"], "final": True,
                "prompt": compose(still_words(prompt, i == 0), still_words(p["text"] or beat, i == 0), mine,
                                  images, where, notes),

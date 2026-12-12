@@ -1209,9 +1209,13 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     if place_on:
         free = [i for i, p in enumerate(pictures) if p is None]
         rows_ = [{"words": place.get("words"), "seed": place.get("seed", -1)}] + [r for r in place.get("more") or [] if isinstance(r, dict)]
-        if len(free) < len(rows_):
-            raise ValueError("place is on and all nine picture slots are in use; it needs one free" if len(rows_) == 1 else
-                             f"{len(rows_)} places need {len(rows_)} free picture slots and {len(free)} " + ("is" if len(free) == 1 else "are") + " free")
+        had = sum(1 for p in scene_pictures if p is not None)
+        if had > 9:
+            raise ValueError(f"place is on and {had} pictures are loaded: a place is drawn with every loaded picture, "
+                             "and H3 takes 9 at a time. Switch place off, or load 9 pictures or fewer")
+        while len(free) < len(rows_):   # a place takes a free picture slot, or a new one after the last
+            pictures.append(None)
+            free.append(len(pictures) - 1)
         for n, r in enumerate(rows_, 1):
             words = fill_slots(r.get("words") or "", base["slots"]).strip()
             if not words:
@@ -1237,7 +1241,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         return PLACE_TAG.sub(lambda m: f"<Picture {place_slots[int(m.group(1) or 1)] + 1}>"
                              if int(m.group(1) or 1) in place_slots else m.group(0), text)
 
-    loaded = [i for i in range(1, 10) if pictures[i - 1] is not None or i - 1 in place_slots.values()]
+    loaded = [i for i in range(1, len(pictures) + 1) if pictures[i - 1] is not None or i - 1 in place_slots.values()]
 
     def timeline_for(S, take_seed):
         p_text = place_words(fill_slots(prompt, S["slots"]))
@@ -1511,7 +1515,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     mpath = os.path.join(folder, "royale.json")
 
     def keep_picture(slot, img):
-        """A small copy of a picture the run was handed (slot: 1 to 9), for the page's per-piece view. Not with
+        """A small copy of a picture the run was handed (slot: 1, 2 ...), for the page's per-piece view. Not with
         words not kept."""
         if not keep:
             return

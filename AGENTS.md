@@ -79,7 +79,7 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
 - **`arms`** is text, one arm per line, in the cheat sheet's grammar. A file name may be any unique part of the name.
   An arm that comes out the same as the baseline or an earlier arm is left out, and the plan says so.
 - **Slots.** `{a: some words}` in the prompt or storyboard is a spot an arm can fill (`a = other words`).
-- **Other inputs** on the Royale node, all optional wires: `picture_1` to `picture_9` (IMAGE), `ref_video` (IMAGE),
+- **Other inputs** on the Royale node, all optional wires: `references` (the Fantastic media loader's output: all its pictures, any number), `picture_1` to `picture_9` (IMAGE), `ref_video` (IMAGE),
   `ref_audio`, `ref_audio_2` (AUDIO), `source_video` (IMAGE), `source_mask` (MASK), `control_video` (IMAGE), `mods` (a
   Fantastic H3 RefMod Stack). `prompt` and `storyboard` may also be plain strings.
 - **Videos picked on the box.** `ref_file` and `source_file` in `settings` stand in for the `ref_video` and

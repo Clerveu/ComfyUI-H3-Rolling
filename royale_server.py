@@ -547,6 +547,13 @@ def register(routes):
         rid = request.query.get("run", "")
         return _json({"root": os.path.dirname(_dir(rid)) if RUN_ID.match(rid) else _root(), "sep": os.sep})
 
+    @routes.get("/h3royale/loader")
+    async def loader(request):
+        # can the media loader hand over more than nine pictures (royale_loader.py), and what to tell the user if not
+        from . import royale_loader
+        st = royale_loader.status()
+        return _json(dict(st, told=royale_loader.told()))
+
     @routes.get("/h3royale/status")
     async def status(request):
         size = await asyncio.get_running_loop().run_in_executor(None, _cache_size)

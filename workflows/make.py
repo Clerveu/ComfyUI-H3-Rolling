@@ -34,7 +34,8 @@ WIRES = [("clip", "CLIP", "royale", "clip"), ("vae", "VAE", "royale", "vae"), ("
          ("words", "prompt", "royale", "prompt"), ("words", "storyboard", "royale", "storyboard"),
          ("media", "references", "split", "references"), ("refmods", "mods", "royale", "mods"),
          ("split", "video_1", "royale", "ref_video"), ("split", "video_audio_1", "royale", "ref_audio"),
-         ("split", "audio_1", "royale", "ref_audio_2")] + [("split", f"picture_{i}", "royale", f"picture_{i}") for i in range(1, 10)]
+         ("split", "audio_1", "royale", "ref_audio_2"),
+         ("media", "references", "royale", "references")]   # every picture in the loader, any number of them
 
 
 def info(node):

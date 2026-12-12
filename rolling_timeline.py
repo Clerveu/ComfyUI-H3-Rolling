@@ -314,7 +314,7 @@ def plan_pins(pieces, run_pins, loaded, hold=(PIN, 0), sv=None, wired=(False, Fa
 
     pieces: from parse_timeline; a shot may carry its own "pins". run_pins: the run's own list, for a timeline
     that didn't come from the storyboard box (the box has already put the run's pins on its shots).
-    loaded: the picture slot numbers (1-9) with a picture plugged in.
+    loaded: the picture slot numbers (1, 2 ...) with a picture plugged in.
     hold: the run's (hold, drop) for bridges that don't set their own. A bridge with a drop draws the last
     `drop` frames of the shot before it itself, so a pin there would be rendered and never shown: refused.
     sv: the source video as read_source gives it (None: none is wired). wired: is a sound wired into ref_audio,
