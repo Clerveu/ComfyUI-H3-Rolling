@@ -517,6 +517,8 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
                              + (f"{there[k]} of them" if there[k] else "none"))
             have_refs[k] = {n for n in sb["start_refs"][k] if 1 <= n <= there[k]}
     track_no = {v + 1: a + 1 for a, (kind, v) in enumerate(ref_items) if kind == "t"}   # video -> its soundtrack's number
+    if sb["start_refs"] is not None:   # a video comes with its paired soundtrack, on the start line as on a shot's
+        have_refs["audio"] |= {track_no[n] for n in have_refs["video"] if n in track_no}
 
     # {still N}: picture_N stands in for the still in shot 1, and is dropped once the still exists
     words = [prompt or "", beat or ""] + [p["text"] for p in raw]
