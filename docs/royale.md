@@ -200,19 +200,20 @@ What each of these does, with an example for every one, is in the [cheat sheet](
 Every setting is on the box, in two columns.
 
 ```
-Every render          name, model, text encoder, video VAE, audio VAE, model kind, LoRAs, seed
-Size and length       aspect_ratio, megapixels, shot_seconds
-Sampling              steps, sampler, scheduler, shift, audio_shift, eta, s_noise, attention, sparse attention
+Run and model         name, model, text encoder, video VAE, audio VAE, model kind
+LoRAs                 the LoRA rows
+Size and length       aspect_ratio, megapixels (or, with Custom Resolution, width x height), shot_seconds
+Sampling              seed, steps, sampler, scheduler, shift, audio_shift, eta, s_noise, attention, sparse attention
 Upscale               upscale_pass, upscaler, upscale model, megapixels, steps, denoise
 Reference pictures    picture size, refmod_pictures
 For review            frame_labels
 What to compare       Arms, seeds_per_arm, mode
 Pins: lock a frame    pin rows, how hard a pin holds (picture / sound)
 Audio                 the file gets sound, volume
-A long video, or a video to carry on from
+Storyboard Scenes     shots, bridge_seconds, bridge_hold, keystone, same_seed, lead-in, bridge colour easing, bridge method
+Places                place, place_prompt, place_seed, more places
+Long rolling reference video / continuation
                       reference video file and its sound, source video file and its sound, source video, structure lock
-Long scenes           shots, bridge_seconds, bridge_hold, keystone, same_seed, lead-in, bridge colour easing, bridge method
-The place             place, place_prompt, place_seed, more places
 ```
 
 - **LoRAs** are rows: a file, an on/off switch and a strength. A row that is switched off stays in the list so an arm can turn it on. Behind the arrow on a row: how much of it reaches the picture, the sound and the words, and which blocks it goes onto.

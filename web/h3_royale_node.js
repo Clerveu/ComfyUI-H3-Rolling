@@ -196,8 +196,8 @@ function makePanel(node, panel) {
       const d = s[1] - node.size[1], left = node.pos[0], right = node.pos[0] + node.size[0], bottom = node.pos[1] + node.size[1];
       const under = (node.graph?._nodes || []).filter((m) => m !== node && m.pos[1] >= bottom - 4 && m.pos[0] < right && m.pos[0] + m.size[0] > left);
       node.setSize([node.size[0], s[1]]);
-      if (node.h3fitted) for (const m of under) m.pos = [m.pos[0], m.pos[1] + d];   // not the first fit: a workflow opens as it was saved
-      node.h3fitted = true; node.graph?.setDirtyCanvas?.(true, true);
+      for (const m of under) m.pos = [m.pos[0], m.pos[1] + d];
+      node.graph?.setDirtyCanvas?.(true, true);
     } catch {} }); };
   const has = panel.has || {};
   const need = (f) => f.key.startsWith("upscale") && f.key !== "upscale_pass" && !has.upscaler ? "needs the Minimax H3 Latent Upscaler pack" :

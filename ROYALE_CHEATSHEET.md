@@ -57,7 +57,7 @@ Needs the H3 Modality LoRA Loader pack.
 - `mp = 0.5 | 0.8` megapixels
 - `aspect = 9:16`
 - `aspect = video` the shape of the reference video (the source video if there is no reference video). On the node: Same as the video
-- `size = 1024x576` an exact size, in place of mp and aspect
+- `size = 1024x576` an exact size, in place of mp and aspect. On the node: aspect_ratio on Custom Resolution, then a width and a height where megapixels was
 - `shot seconds = 5 | 10` snaps to the nearest length H3 can make
 - `shots = 0` on the node: as many shots as it takes to fill the reference video from its in to its out, shot seconds each, a bridge between each pair. The last shot is cut to fit. Any other number is that many shots
 

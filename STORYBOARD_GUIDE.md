@@ -157,7 +157,7 @@ Settings on the node. Each is also something an arm line can change.
 ## Keeping the place the same from shot to shot
 Each shot is drawn fresh, so a room that is only described in words can come out different each time. Three ways to hold it:
 - A picture of the place: wire one in and say so in the prompt. Every piece gets it.
-- `keystone = on` on the node: shot 1's first frame is locked into the hidden start of every later shot, so every shot opens the way shot 1 did. For one act in one spot. Off when people move or change and stay changed
+- `keystone = on` on the node (Geiru Keystone, from roycho87's Geiru Context Suite): shot 1's first frame is locked into the hidden start of every later shot, so every shot opens the way shot 1 did. For one act in one spot. Off when people move or change and stay changed
 - `{still} shows the place and how the camera frames <Subject 1> in it.` a line of its own in the prompt: a frame from the middle of shot 1 is handed to every later piece
 - `{still 2} is a bedroom, used as the environment.` the same, starting from a photo: picture 2 goes to shot 1 only, and every later piece gets a frame of shot 1 under the same tag
 - `keystone on` / `keystone off` on a storyboard line: for that shot only
