@@ -7,7 +7,8 @@
 //   the draw loop  empty slots are drawn from the number of pictures up to MAX.picture
 //   .mml-pics      the pictures' grid, three across and three down
 // With a loader wired into a Royale box, MAX.picture reads as "the pictures loaded, and one more", so there is
-// always one free slot after the last picture, and the grid and the box grow a row at a time. Any other loader is
+// always one free slot after the last picture, and the grid and the box grow a row at a time; a box right under
+// the loader moves down and back up with it. Any other loader is
 // as its author made it. When one of the three isn't found, the loader stays at nine and the user is told what
 // happened and what to do (royale_loader.py does the same for the half that runs with the job).
 import { app } from "../../scripts/app.js";
@@ -85,17 +86,29 @@ function grow(n, root, grid, rows) {
     const around = root.clientHeight && grid.clientHeight ? root.clientHeight - grid.clientHeight : n._h3around;
     if (around == null) return;
     n._h3around = around;
-    const h = Math.round(bh + (rows - 3) * (bh - around + gap) / 3);
+    const extra = (r) => Math.round((r - 3) * (bh - around + gap) / 3);
+    const h = bh + extra(rows);
     const now = w.computeSize.h3base ? w.computeSize()[1] : bh;
-    if (h === now && (h === bh) === !w.computeSize.h3base) return;
-    if (h === bh) w.computeSize = base;
-    else { w.computeSize = () => [bw, h]; w.computeSize.h3base = base; }
-    w.computedHeight = h;
-    const e = w.element || w.inputEl;
-    if (e?.style) { e.style.height = `${h}px`; e.style.minHeight = `${h}px`; }
-    root.style.height = `${h}px`;
-    const size = [n.size[0], Math.max(0, n.size[1] + (h - now))];
+    if (h !== now || (h === bh) === !!w.computeSize.h3base) {
+      if (h === bh) w.computeSize = base;
+      else { w.computeSize = () => [bw, h]; w.computeSize.h3base = base; }
+      w.computedHeight = h;
+      const e = w.element || w.inputEl;
+      if (e?.style) { e.style.height = `${h}px`; e.style.minHeight = `${h}px`; }
+      root.style.height = `${h}px`;
+    }
+    // the box itself, and the boxes under it: by how many rows the box has already been made taller, which is
+    // kept in the workflow, so a workflow saved with five rows opens as it was saved and isn't grown again
+    n.properties = n.properties || {};
+    const had = Math.max(3, +n.properties.h3r_rows || 3);
+    const d = extra(rows) - extra(had);
+    if (rows === 3) delete n.properties.h3r_rows; else n.properties.h3r_rows = rows;
+    if (!d) return;
+    const left = n.pos[0], right = n.pos[0] + n.size[0], bottom = n.pos[1] + n.size[1];
+    const under = (n.graph?._nodes || []).filter((m) => m !== n && m.pos[1] >= bottom - 4 && m.pos[0] < right && m.pos[0] + m.size[0] > left);
+    const size = [n.size[0], Math.max(0, n.size[1] + d)];
     if (typeof n.setSize === "function") n.setSize(size); else { n.size[1] = size[1]; }
+    for (const m of under) m.pos = [m.pos[0], m.pos[1] + d];   // a box right under the loader keeps its distance
     n.setDirtyCanvas?.(true, true);
     n.graph?.setDirtyCanvas?.(true, true);
   } catch (e) { console.warn("H3 Royale: the media loader's box couldn't be made taller", e); }
