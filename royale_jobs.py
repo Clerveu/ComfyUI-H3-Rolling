@@ -133,10 +133,9 @@ def open_take(manifest, arm_n, take_i):
         patch["aspect_ratio"], patch["megapixels"] = S["aspect"], float(S["mp"])
     else:
         w, h = int(S["width"]), int(S["height"])
-        patch["aspect_ratio"] = min(ASPECTS, key=lambda k: abs(ASPECTS[k][0] / ASPECTS[k][1] - w / h))
+        # an exact size: the node's Custom Resolution, with megapixels set for when the shape is changed back
+        patch["aspect_ratio"], patch["resolution"] = royale_fields.ASPECT_CUSTOM, [w, h]
         patch["megapixels"] = max(0.1, round(w * h / (1024 * 1024), 2))
-        notes.append(f"This take was {w}x{h}, an exact size from an arm. The node holds a shape and megapixels, so it "
-                     f"is set to the nearest; an arm 'size = {w}x{h}' gives the exact one.")
     base = next((a["settings"] for a in manifest["arms"] if a.get("n") == 0), {})
     if S.get("refmods") != base.get("refmods"):
         notes.append("This take's arm changed RefMod weights. Those are set on the RefMod boxes, not on the Royale "

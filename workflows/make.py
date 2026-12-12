@@ -18,12 +18,14 @@ OWN_WIDGETS = ("H3_ROYALE_SETTINGS", "H3_ROYALE_WORDS", "H3_ROYALE_HOWTO")  # dr
 
 # (key, node type, title, pos, size, widget values). None as widget values: filled in below.
 NODES = [
-    ("words", "H3RoyaleWords", None, [40, 66], [725, 556], [{"prompt": "", "storyboard": ""}]),
-    ("royale", "H3RollingRoyale", None, [780, 60], [900, 1434], None),
-    ("media", "MiniMaxH3MediaLoader", None, [41, 666], [697, 594], ["[]", None, None, ""]),
-    ("howto", "H3RoyaleHowTo", None, [1720, 60], [960, 1328], None),   # the cheat sheet, read from the pack each time
+    # laid out as the user has it (12-12): the words beside the node, the media loader under the words and the
+    # RefMod stack under the node, so each of those two moves down as the box above it grows
+    ("words", "H3RoyaleWords", None, [40, 60], [720, 1190], [{"prompt": "", "storyboard": ""}]),
+    ("royale", "H3RollingRoyale", None, [780, 60], [900, 1171], None),
+    ("media", "MiniMaxH3MediaLoader", None, [40, 1300], [720, 720], ["[]", None, None, ""]),
+    ("howto", "H3RoyaleHowTo", None, [1700, 60], [960, 5478], None),   # the cheat sheet, read from the pack each time
     ("storyhow", "H3StoryboardHowTo", None, [-620, 60], [640, 1192], None),   # the storyboard guide, left of the Words box
-    ("refmods", "MiniMaxH3RefModStack", None, [43, 1303], [693, 702], ['{"picks":[],"budget":0}', ""]),
+    ("refmods", "MiniMaxH3RefModStack", None, [780, 1300], [900, 720], ['{"picks":[],"budget":0}', ""]),
 ]
 # (from node, its output, to node, its input)
 WIRES = [("words", "prompt", "royale", "prompt"), ("words", "storyboard", "royale", "storyboard"),

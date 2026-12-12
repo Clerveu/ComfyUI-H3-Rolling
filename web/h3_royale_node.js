@@ -189,8 +189,16 @@ function makePanel(node, panel) {
   const watchers = [];
   const changed = () => { watchers.forEach((f) => f()); fit(); node.graph?.setDirtyCanvas?.(true, true); };
   let fitting = 0;
+  // The node is as tall as what is in its panel. When a row is added (an arm, a pin, a place, a LoRA) or taken
+  // away, a box right under the node moves down or back up by as much, so it keeps its distance.
   const fit = () => { if (fitting) return; fitting = requestAnimationFrame(() => { fitting = 0;
-    try { const s = node.computeSize?.(); if (s && Math.abs(node.size[1] - s[1]) > 2) node.setSize([node.size[0], s[1]]); } catch {} }); };
+    try { const s = node.computeSize?.(); if (!s || Math.abs(node.size[1] - s[1]) <= 2) return;
+      const d = s[1] - node.size[1], left = node.pos[0], right = node.pos[0] + node.size[0], bottom = node.pos[1] + node.size[1];
+      const under = (node.graph?._nodes || []).filter((m) => m !== node && m.pos[1] >= bottom - 4 && m.pos[0] < right && m.pos[0] + m.size[0] > left);
+      node.setSize([node.size[0], s[1]]);
+      if (node.h3fitted) for (const m of under) m.pos = [m.pos[0], m.pos[1] + d];   // not the first fit: a workflow opens as it was saved
+      node.h3fitted = true; node.graph?.setDirtyCanvas?.(true, true);
+    } catch {} }); };
   const has = panel.has || {};
   const need = (f) => f.key.startsWith("upscale") && f.key !== "upscale_pass" && !has.upscaler ? "needs the Minimax H3 Latent Upscaler pack" :
     f.key === "upscale_pass" && !has.upscaler ? "needs the Minimax H3 Latent Upscaler pack" : "";
@@ -223,6 +231,17 @@ function makePanel(node, panel) {
       const a = el("span", "step", "&#9664;"), b = el("span", "step", "&#9654;"); a.onclick = () => nudge(-1); b.onclick = () => nudge(1); v.append(a, i, b);
       if (key === "seed") { const s = el("select", "after"); s.title = "what the seed does after each queue"; s.innerHTML = opts(["fixed", "increment", "randomize"], S._seed_after);
         s.onchange = () => { S._seed_after = s.value; changed(); }; v.appendChild(s); r.seedBox = i; } }
+    watchers.push(() => r.classList.toggle("changed", JSON.stringify(S[key]) !== JSON.stringify(f.default)));
+    return r;
+  }
+
+  // Custom Resolution: a width and a height in one row, where megapixels is for the other shapes
+  function size(key) {
+    const f = F[key], r = el("div", "row", `<span class="lab">${esc(f.lab)}</span><span class="val"></span>`), v = r.querySelector(".val");
+    r.title = f.tip || ""; r.dataset.key = key;
+    const box = (k) => numBox(() => (S[key] || f.default)[k], (n) => { const a = [...(S[key] || f.default)]; a[k] = n; S[key] = a; }, { ...f, t: "int" });
+    const x = el("span", "", "&times;"); x.style.padding = "0 6px";
+    v.append(box(0), x, box(1));
     watchers.push(() => r.classList.toggle("changed", JSON.stringify(S[key]) !== JSON.stringify(f.default)));
     return r;
   }
@@ -498,14 +517,16 @@ function makePanel(node, panel) {
   tpl.subs.add(onTpl); wordsTyped.add(onWords);
   if (tpl.all == null && !tpl.reading) tplRead();
 
-  const special = { loras, pins, arms, source, lock, places, video };
+  const special = { loras, pins, arms, source, lock, places, video, size };
   const parts = [];
   function build() {
     root.innerHTML = ""; watchers.length = 0; parts.length = 0;
     const L = el("div", "col"), R = el("div", "col");
     for (const [id, title, side] of panel.groups) {
       const col = side === "left" ? L : R; col.appendChild(el("div", "sec", esc(title)));
-      for (const f of panel.fields.filter((x) => x.group === id)) { const p = special[f.t] ? special[f.t](f.key) : row(f.key); parts.push(p); col.appendChild(p); }
+      for (const f of panel.fields.filter((x) => x.group === id)) { const p = special[f.t] ? special[f.t](f.key) : row(f.key); parts.push(p); col.appendChild(p);
+        const cond = f.when || f.unless;   // a row shown only while (or except while) another setting has a value
+        if (cond) watchers.push(() => { const hit = Object.entries(cond).every(([k, val]) => S[k] === val); p.style.display = (f.when ? hit : !hit) ? "" : "none"; }); }
     }
     const t = templates(); watchers.push(t.mark);
     root.append(t, L, R); watchers.forEach((f) => f()); fit();

@@ -10,6 +10,7 @@ No Comfy imports here, so it can be read and tested on its own.
 import json
 
 FPS = 24
+ASPECT_CUSTOM = "Custom Resolution"   # an exact width and height, typed on the panel in place of megapixels
 ASPECT_VIDEO = "Same as the video"   # the shape of the reference video (else the source video); 16:9 with neither
 ASPECTS = {"1:1 (Square)": (1, 1), "2:3 (Portrait Photo)": (2, 3), "3:2 (Photo)": (3, 2), "3:4 (Portrait Standard)": (3, 4),
            "4:3 (Standard)": (4, 3), "9:16 (Portrait Widescreen)": (9, 16), "16:9 (Widescreen)": (16, 9),
@@ -20,10 +21,11 @@ AUTO = "auto"  # a dropdown left on this is "nothing said": the engine decides f
 
 # the sections, in the order the panel draws them: (id, title, column)
 GROUPS = [
-    ("every", "Every render", "left"), ("size", "Size and length", "left"), ("sampling", "Sampling", "left"),
+    ("every", "Run and model", "left"), ("loras", "LoRAs", "left"), ("size", "Size and length", "left"), ("sampling", "Sampling", "left"),
     ("upscale", "Upscale", "left"), ("refs", "Reference pictures", "left"), ("review", "For review", "left"),
     ("compare", "What to compare", "right"), ("pins", "Pins: lock a frame", "right"), ("audio", "Audio", "right"),
-    ("source", "A long video, or a video to carry on from", "right"), ("long", "Long scenes", "right"), ("place", "The place", "right"),
+    ("long", "Storyboard Scenes", "right"), ("place", "Places", "right"),
+    ("source", "Long rolling reference video / continuation", "right"),
 ]
 
 
@@ -32,7 +34,8 @@ def _f(key, t, lab, default, group, tip="", **more):
 
 
 # t: text | area | bool | int | num | optnum (a number that may be left empty = the engine's own) | combo |
-#    loras | arms | pins | source | lock | places (the last six are drawn by their own code in the panel)
+#    loras | arms | pins | source | lock | places | size (the last seven are drawn by their own code in the panel)
+# when / unless: {another key: its value}: the row is shown only while (or except while) that setting has that value
 FIELDS = [
     _f("name", "text", "name", "", "every", "How this run is listed on the results page. Empty: it is listed by its time.",
        ph="how this run is listed on the page"),
@@ -53,21 +56,25 @@ FIELDS = [
        "pinned on the first or last frame goes in as that frame, and reference pictures, the reference video, "
        "reference sounds and RefMods are left out. It can't be read off the file.",
        opts=["reference", "image"]),
-    _f("loras", "loras", "LoRAs", [], "every",
+    _f("loras", "loras", "LoRAs", [], "loras",
        "Any number of rows. Off = in the list but not used by the baseline; an arm can turn it on (lora 2 = on). "
        "A row with no file picked isn't used, and a strength of 0 is that LoRA off. Behind the arrow: how much of it reaches the picture, the sound and the words (1 = left alone), and which "
        "of H3's 50 blocks it goes onto."),
-    _f("seed", "int", "seed", 0, "every",
-       "Every arm uses this seed. With more seeds per arm, take 2 uses seed + 1000, take 3 seed + 2000.",
-       min=0, max=SEED_MAX),
     _f("aspect_ratio", "combo", "aspect_ratio", "16:9 (Widescreen)", "size", "The shape of the picture. Same as the video: the reference video's own shape (the source video's when "
-       "there is no reference video), at the megapixels below; with no video it is 16:9.", opts=[ASPECT_VIDEO] + list(ASPECTS)),
+       "there is no reference video), at the megapixels below; with no video it is 16:9. Custom Resolution: an exact width "
+       "and height, typed below.", opts=[ASPECT_VIDEO] + list(ASPECTS) + [ASPECT_CUSTOM]),
     _f("megapixels", "num", "megapixels", 0.4, "size",
        "How big. 0.4 at 16:9 is 864x480, 0.6 is 1056x608; the plan shows the exact size (snapped to 32).",
-       min=0.1, max=4.0, step=0.1),
+       min=0.1, max=4.0, step=0.1, unless={"aspect_ratio": ASPECT_CUSTOM}),
+    _f("resolution", "size", "width x height", [864, 480], "size",
+       "The exact size of the picture, in pixels. Each side is brought down to a multiple of 32, as H3 needs.",
+       min=64, max=4096, step=32, when={"aspect_ratio": ASPECT_CUSTOM}),
     _f("shot_seconds", "num", "shot_seconds", 5.0, "size",
        "Length of a shot that doesn't give its own. Snapped to the nearest length H3 can make (17k+5 frames), "
        "the same as a length typed on a storyboard line.", min=0.9, max=15.0, step=0.1),
+    _f("seed", "int", "seed", 0, "sampling",
+       "Every arm uses this seed. With more seeds per arm, take 2 uses seed + 1000, take 3 seed + 2000.",
+       min=0, max=SEED_MAX),
     _f("steps", "int", "steps", 6, "sampling", "", min=1, max=100),
     _f("sampler_name", "combo", "sampler", "er_sde", "sampling", "", opts="samplers"),
     _f("scheduler", "combo", "scheduler", "beta", "sampling", "", opts="schedulers"),
@@ -181,8 +188,9 @@ FIELDS = [
        "match, so pace carries across the join; shots and bridges then need to be about 3 seconds or longer. One "
        "bridge can say 'hold 5' or 'hold 22' on its storyboard line.", opts=list(BRIDGE_HOLDS)),
     _f("keystone", "bool", "keystone", False, "long",
-       "Shot 1's first frame is locked into the hidden first frame of every later shot, so each shot starts from "
-       "shot 1's place, framing and pose. One shot can say 'keystone on' or 'keystone off' on its storyboard line."),
+       "Geiru Keystone, from roycho87's Geiru Context Suite: shot 1's first frame, the only frame from before any "
+       "drift, is locked into the hidden first frame of every later shot, so each shot starts from shot 1's place, "
+       "framing and pose. One shot can say 'keystone on' or 'keystone off' on its storyboard line."),
     _f("same_seed", "bool", "same_seed", False, "long",
        "On: every shot and bridge renders on the take's seed, so only the words and what is locked into a piece "
        "make it different. Off: shot N uses seed + N - 1 and bridge N seed + 50000 + N - 1."),
@@ -267,6 +275,12 @@ def read(settings):
                 v = [place_row(r, n) for n, r in enumerate(v or [], 2)]
             elif t == "video":
                 v = video_pick(v)
+            elif t == "size":
+                if isinstance(v, str):
+                    v = [x for x in v.lower().replace("x", " ").replace(",", " ").split()]
+                v = [int(float(x)) for x in v]
+                if len(v) != 2 or not all(f["min"] <= x <= f["max"] for x in v):
+                    raise ValueError("two numbers")
             elif t == "pins":
                 if isinstance(v, str) and v.strip():
                     v = json.loads(v)
@@ -329,6 +343,8 @@ def base_of(st):
                    "picture": r["picture"], "words": r["words"], "blocks": r["blocks"] or None} for r in st["loras"]],
         "steps": st["steps"], "sampler": st["sampler_name"], "scheduler": st["scheduler"],
         "aspect": st["aspect_ratio"], "mp": st["megapixels"], "shot_seconds": st["shot_seconds"],
+        # Custom Resolution: the exact size (the node hands it on as the run's exact size, with the nearest shape)
+        "resolution": [x // 32 * 32 for x in st["resolution"]] if st["aspect_ratio"] == ASPECT_CUSTOM else None,
         "bridge_seconds": st["bridge_seconds"], "hold": BRIDGE_HOLDS.get(st["bridge_hold"], (5, 0))[0],
         "upscale": st["upscale_pass"], "upscale_mp": st["upscale_megapixels"], "upscale_steps": st["upscale_steps"],
         "upscale_denoise": st["upscale_denoise"], "upscaler": said(st["upscaler"]), "upscale_model": said(st["upscale_model"]),

@@ -263,6 +263,11 @@ class H3RollingRoyale:
         old = any(x is not None for x in (ref_video, ref_audio, ref_audio_2, source_video, source_mask, control_video))
         ref_video, source_video, ref_audio, ref_audio_2, mine = _picked(st, ref_video, source_video, ref_audio, ref_audio_2, old)
         base = royale_fields.base_of(st)
+        size = base.pop("resolution")
+        if size:   # Custom Resolution on the panel: that width and height, and the shape nearest to it for an arm to start from
+            A = royale_fields.ASPECTS
+            base["exact"], base["mp"] = size, max(0.1, round(size[0] * size[1] / (1024 * 1024), 2))
+            base["aspect"] = min(A, key=lambda k: abs(A[k][0] / A[k][1] - size[0] / size[1]))
         base["pins"] = storyboard_mod.read_pins(base["pins"])
         pictures, refs, edit = [kw.get(f"picture_{i}") for i in range(1, 10)], None, None
         if references is not None:   # the media loader's bundle: its pictures, and its videos and sounds whole
