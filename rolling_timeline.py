@@ -25,7 +25,7 @@ import torch
 
 from . import rolling_refmods, royale_config
 from .rolling_core import FPS, FrameSink, _mark, _stream_path, _T, align, read_volume, video_latent_t
-from .storyboard import nearest_length
+from .storyboard import nearest_length, ref_sounds   # ref_sounds: the loader's sounds in its own numbering
 
 PIN = 5       # frames a bridge shares with the shot on each side (one 1-frame latent + one 4-frame latent)
 MIN_LEN = 22  # shortest piece: 17 + 5
@@ -160,9 +160,108 @@ def pick_media(media, n_pics, has_video, has_audio, where):
             if k >= len(has_audio) or not has_audio[k]:
                 raise ValueError(f"{where}: media asks for " + ("the audio" if k == 0 else "audio_2") + " and none is loaded")
             aud.add(k)
+        elif REF_NAME.fullmatch(m):   # a video or sound out of the media loader: pick_refs
+            continue
         else:
-            raise ValueError(f"{where}: media entry {m!r} isn't picture_N, video, audio or audio_2")
+            raise ValueError(f"{where}: media entry {m!r} isn't picture_N, video, audio, audio_2, clip_N, track_N or sound_N")
     return sorted(set(idx)), vid, sorted(aud)
+
+
+# ---------------------------------------------------------------- videos and sounds out of the media loader
+# Beside the pictures, the media loader hands over videos and sounds, any number of them. Each is given to H3
+# whole, as its own Reference to Video node takes it: a video (ref_video_N), the soundtrack paired with it when
+# the loader has that video on "paired" (ref_video_audio_N), a sound on its own (ref_audio_N). What H3 does with
+# one is the prompt's business. H3 takes three videos and three sounds on their own at a time.
+#   refs (the run's):   {"videos": [frames], "tracks": [sound or None, one per video], "sounds": [sound],
+#                        "names": {"videos": [...], "sounds": [...]}}
+#   shape:              the same without the media, for the plan: {"videos": n, "tracks": [bool], "sounds": n}
+#   in a piece's media: clip_N (video N), track_N (video N's paired soundtrack; only with clip_N), sound_N
+# The words name them as the loader numbers them, and those numbers come first: <Video 1> is the loader's first
+# video, <Audio 1> its first paired soundtrack, then the sounds on their own. The reference video and the sounds
+# wired into the node's own sockets are numbered after them, RefMods after those. all_sound_words and
+# video_words rewrite each tag to what H3 calls that thing in the piece at hand.
+REF_NAME = re.compile(r"(clip|track|sound)[_ ]?(\d+)")
+REF_MAX = 3
+
+
+def refs_shape(refs):
+    if not refs:
+        return {"videos": 0, "tracks": [], "sounds": 0}
+    if isinstance(refs.get("videos"), int):
+        return refs
+    return {"videos": len(refs["videos"]), "tracks": [t is not None for t in refs["tracks"]], "sounds": len(refs["sounds"])}
+
+
+def pick_refs(media, shape, where):
+    """A piece's media choice -> (videos, soundtracks (the videos whose paired sound goes along), sounds), each
+    a list of indexes into the loader's. Nothing said: all of them."""
+    shape = refs_shape(shape)
+    if media in (None, "all"):
+        return (list(range(shape["videos"])), [v for v, t in enumerate(shape["tracks"]) if t], list(range(shape["sounds"])))
+    got = {"clip": set(), "track": set(), "sound": set()}
+    for m in [media] if isinstance(media, str) else media:
+        mm = REF_NAME.fullmatch(str(m).strip().lower())
+        if not mm:
+            continue
+        n = int(mm.group(2))
+        if not 1 <= n <= shape["sounds" if mm.group(1) == "sound" else "videos"]:
+            raise ValueError(f"{where}: media asks for {mm.group(1)}_{n} and the media loader has "
+                             f"{shape['videos']} video(s) and {shape['sounds']} sound(s) on their own")
+        got[mm.group(1)].add(n - 1)
+    return (sorted(got["clip"]), sorted(v for v in got["track"] if v in got["clip"] and shape["tracks"][v]), sorted(got["sound"]))
+
+
+def video_words(text, shape, vids, had_video, video):
+    """A piece's words with the loader's video tags, and the reference video's after them, as H3 numbers the
+    videos this piece is handed: the loader's first, then the reference video. A tag for one the piece isn't
+    handed is left as typed. RefMod looks come after every video: look_words."""
+    n_all = shape["videos"]
+    if not n_all:
+        return text
+
+    def sub(m):
+        n = int(m.group(1))
+        if n <= n_all:
+            return f"<Video {vids.index(n - 1) + 1}>" if n - 1 in vids else m.group(0)
+        if n == n_all + 1 and had_video and video:
+            return f"<Video {len(vids) + 1}>"
+        return m.group(0)
+
+    return re.sub(r"<Video (\d+)>", sub, text)
+
+
+def all_sound_words(text, roles, has_video, auds, video, ended, where, voices=0, shape=None, mine=((), (), ())):
+    """sound_words for a run that also has the loader's sounds. Typed, the loader's come first (ref_sounds), then
+    the node's own as sound_order has them, then RefMod voices. H3 numbers what a piece is handed: the paired
+    soundtracks in the order of their videos (the loader's, then the reference video's own), then the sounds on
+    their own (the loader's, then the node's), then RefMod voices. A tag for a loader sound the piece isn't
+    handed is left as typed."""
+    shape = refs_shape(shape)
+    items = ref_sounds(shape)
+    if not items:
+        return sound_words(text, roles, has_video, auds, video, ended, where, voices)
+    _, tracks, snds = mine
+    own = sound_order(roles, has_video, auds, video)
+    src_in = any(roles[k] == "source" for k in own)
+
+    def first(m):   # the loader's: settled here, and kept out of sound_words' sight. The node's: as it knows them
+        n = int(m.group(1))
+        if n > len(items):
+            return f"<Audio {n - len(items)}>"
+        kind, j = items[n - 1]
+        if kind == "t" and j in tracks:
+            return f"<Audio\x00{tracks.index(j) + 1}>"
+        if kind == "s" and j in snds:
+            return f"<Audio\x00{len(tracks) + src_in + snds.index(j) + 1}>"
+        return f"<Audio\x00{n}>"
+
+    text = sound_words(re.sub(r"<Audio (\d+)>", first, text), roles, has_video, auds, video, ended, where, voices)
+
+    def second(m):  # the node's own, among everything the piece has: the video's soundtrack sits with the paired ones
+        n = int(m.group(1))
+        return f"<Audio {len(tracks) + 1}>" if src_in and n == 1 else f"<Audio {n + len(tracks) + len(snds)}>"
+
+    return re.sub(r"<Audio (\d+)>", second, text).replace("<Audio\x00", "<Audio ")
 
 
 def renumber_pictures(text, idx, n_pics, where):
@@ -223,17 +322,20 @@ def sent_words(p, all_pics, all_video, looks, with_the_still):
     render, its cache name and the Royale's plan all read the words here."""
     n = len(p["pics"])
     k = n + 1 if p["still"] and with_the_still else n
-    text = look_words(p["text"], all_pics, k, int(bool(all_video)), int(bool(p["video"])), looks)
+    text = look_words(p["text"], all_pics, k, int(bool(all_video)) + p.get("refs_all", 0),
+                      int(bool(p["video"])) + len(p.get("refs", ((),))[0]), looks)
     return with_still(text, f"<Picture {k}>" if k > n else None), k
 
 
-def piece_media(p, where, n_pics, slot_at, had_video, wired, roles, cp, ended, image, voices, has_video, later):
+def piece_media(p, where, n_pics, slot_at, had_video, wired, roles, cp, ended, image, voices, has_video, later, shape=None):
     """What one piece is handed, settled on the piece: p["pics"] (which of the loaded pictures), p["video"],
     p["auds"], whether it gets the still, and p["text"] with its picture and sound tags renumbered to what H3 will
     call them in this piece. where: the piece's name for a refusal. n_pics, slot_at: the loaded pictures and their
     slots. wired: is a sound wired, per input. cp: which sound is copied (None: none); ended: that sound has run
     out before this piece. voices: how many RefMod voices follow the sounds. later: not the first piece."""
     p["pics"], p["video"], p["auds"] = pick_media(p["media"], n_pics, had_video, wired, where)
+    shape = refs_shape(shape)
+    p["refs"], p["refs_all"] = pick_refs(p["media"], shape, where), shape["videos"]   # shape: the loader's videos and sounds
     # a media list may name a sound whatever it is for; it is a reference only when its setting makes it one.
     # A copied sound that has run out before this piece: nothing to hold, nothing to refer to
     p["auds"] = [k for k in p["auds"] if roles[k] in ("reference", "copy") and not (k == cp and ended)]
@@ -245,12 +347,19 @@ def piece_media(p, where, n_pics, slot_at, had_video, wired, roles, cp, ended, i
             p["pics"].remove(g["pic"])
     if image:  # nothing is handed over as a reference, and set_kind has refused any tag
         p["pics"], p["video"], p["auds"], p["still"] = [], False, [], False
+        p["refs"] = ([], [], [])
         p["text"] = with_still(p["text"], None)
         return
     if not p["final"]:  # the storyboard box has already numbered its pieces' pictures
         p["text"] = renumber_pictures(p["text"], p["pics"], n_pics, where)
-    p["text"] = sound_words(p["text"], roles, has_video, p["auds"], p["video"], ended, where, voices)
+    p["text"] = all_sound_words(p["text"], roles, has_video, p["auds"], p["video"], ended, where, voices, shape, p["refs"])
+    p["text"] = video_words(p["text"], shape, p["refs"][0], had_video, p["video"])
     p["still"] = later and "{still}" in p["text"]
+    n_vid, n_snd = len(p["refs"][0]) + bool(p["video"]), len(p["refs"][2]) + len(p["auds"])
+    if n_vid > REF_MAX or n_snd > REF_MAX:
+        raise ValueError(f"{where}: H3 takes {REF_MAX} videos and {REF_MAX} sounds on their own at a time, and this piece has "
+                         f"{n_vid} video(s) and {n_snd} sound(s)"
+                         + (" (the reference video and the sounds wired into the node count)" if p["video"] or p["auds"] else ""))
     if len(p["pics"]) + p["still"] > 9:
         raise ValueError(f"{where}: H3 takes 9 pictures and this piece has {len(p['pics'])} plus the still")
 
@@ -1288,14 +1397,14 @@ def sound_words(text, roles, has_video, auds, video, ended, where, voices=0):
     return re.sub(r"<Audio (\d+)>", sub, text)
 
 
-def sound_lines(roles, has, has_video, sound=True, sv=None, pinned=(), tags=True):
+def sound_lines(roles, has, has_video, sound=True, sv=None, pinned=(), tags=True, after=0):
     """The plan's words for the sound settings, one phrase each. sv: the source video, settled (set_source).
     pinned: the sounds (0, 1) a pin names. tags: False for model kind = image, where no sound has an <Audio n>."""
     full = sound_order(roles, has_video)
     out = []
     for k, r in enumerate(roles):
         name = "ref_audio" if k == 0 else "ref_audio_2"
-        tag = f"<Audio {full.index(k) + 1}>" if k in full else ""
+        tag = f"<Audio {full.index(k) + 1 + after}>" if k in full else ""   # after: how many loader sounds come first
         if r == "reference":
             out.append(f"{name} is {tag}, a voice to imitate")
         elif r == "source":
@@ -1322,7 +1431,7 @@ def sound_left(sound, f0):
     return sound["waveform"].shape[-1] - round(f0 / FPS * sound["sample_rate"]) >= SOUND_MIN * sound["sample_rate"]
 
 
-def check_sound_words(pieces, roles, sounds, has_video, n_pics, runup):
+def check_sound_words(pieces, roles, sounds, has_video, n_pics, runup, shape=None):
     """The refusal sound_words makes (a tag for a sound the piece's media list leaves out), for a plan drawn up
     ahead of the render (the Royale's). pieces: after set_holds."""
     starts, _ = layout(pieces)
@@ -1332,7 +1441,7 @@ def check_sound_words(pieces, roles, sounds, has_video, n_pics, runup):
         _, video, auds = pick_media(p["media"], n_pics, has_video, [x is not None for x in sounds], where)
         ended = cp is not None and not sound_left(sounds[cp], starts[i] - (runup if (p["kind"] == "shot" and i > 0) else 0))
         auds = [k for k in auds if roles[k] in ("reference", "copy") and not (k == cp and ended)]
-        sound_words(p["text"], roles, has_video, auds, video, ended, where)
+        all_sound_words(p["text"], roles, has_video, auds, video, ended, where, 0, shape, pick_refs(p["media"], shape, where))
 
 
 def sound_slice(sound, f0, n, loop_frames=None):
@@ -1365,7 +1474,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
                  model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
                  control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True,
-                 names_only=False):
+                 names_only=False, refs=None):
     # runup: frames every shot after the first renders ahead of the ones that are shown (0 or a multiple of 17).
     # bridge_color: ease each bridge's free frames onto the colours of its two shots, after decoding.
     # pin_mode: how a bridge holds its shots, mask or keyframe (read_bridge_method).
@@ -1429,6 +1538,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     holds = read_holds(pin_hold, pin_hold_sound)
     up_kind = read_upscaler(upscaler)
     had_video, had_mods, wired_roles = ref_video is not None, bool(mods), roles
+    # refs: the videos and sounds out of the media loader (see "videos and sounds out of the media loader")
+    refs = refs if refs and (refs.get("videos") or refs.get("sounds")) else None
+    shape = refs_shape(refs)
     if image:  # no references: see set_kind for the plan's line about what is left out
         roles, ref_video, mods = kind_roles(kind, roles), None, None
     cp = next((k for k, r in enumerate(roles) if r == "copy"), None)   # which sound is the take's own, if one is
@@ -1578,7 +1690,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     for i, p in enumerate(pieces):
         piece_media(p, name(i), len(pics), slot_at, had_video, [x is not None for x in sounds], roles, cp,
                     copied is not None and p["snd"] is None, image, sum(1 for m, _ in mods or () if m.kind == "audio"),
-                    ref_video is not None, i > 0)
+                    ref_video is not None, i > 0, shape)
         for g in p["fpins"]:
             if "aud" in g:  # a wired sound from this frame on: as much of it as the shot has left
                 g["snd"] = fitted(sounds[g["aud"]], 0, p["render"] - p["lead"] - g["frame"])
@@ -1611,8 +1723,15 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     refmod_encoder = rolling_refmods.encoder() if mods is not None else None
     if mods:
         notes.append("RefMods, with all the media: " + "; ".join(
-            rolling_refmods.tags(mods, len(pics), ref_video is not None,
-                                 len(sound_order(roles, ref_video is not None)))))
+            rolling_refmods.tags(mods, len(pics), (ref_video is not None) + shape["videos"],
+                                 len(sound_order(roles, ref_video is not None)) + len(ref_sounds(shape)))))
+    if refs and not image:
+        nm = refs.get("names") or {}
+        vn, sn = nm.get("videos") or [], nm.get("sounds") or []
+        said = [f"<Video {v + 1}> = {vn[v] if v < len(vn) else 'video ' + str(v + 1)}" for v in range(shape["videos"])]
+        said += [f"<Audio {n + 1}> = " + ((vn[j] if j < len(vn) else f"video {j + 1}") + "'s soundtrack" if k == "t" else
+                                           (sn[j] if j < len(sn) else f"sound {j + 1}")) for n, (k, j) in enumerate(ref_sounds(shape))]
+        notes.append("from the media loader, each handed to H3 whole: " + "; ".join(said))
     keystone = any(p["key"] for p in pieces)
     if keystone and pieces[0]["gi"] != 0:
         keystone = any(p.update(key=False) for p in pieces)
@@ -1684,7 +1803,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                if edit else f" | carries on from the source video: its last {sv['tail']} frames are pinned from shot 1's first frame"
                if sv["mode"] == "continue" else "")
             + "".join(" | " + x for x in sound_lines(roles, [x is not None for x in sounds], ref_video is not None, sound, sv,
-                                                     {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}, tags=not image))
+                                                     {g["aud"] for p in pieces for g in p["fpins"] if "aud" in g}, tags=not image,
+                                                     after=len(ref_sounds(shape))))
             + (f" | upscale to {upscale_megapixels} MP with {up_model}" + (", polished in tiles" if up_kind == "tiled" else "")
                + f", {upscale_steps} steps @ {upscale_denoise}" if upscaler else "")
             + (" | sampler " + ", ".join(f"{k.replace('_', ' ')} {v:g}" for k, v in dials.items()) if dials else "")
@@ -1720,6 +1840,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             pic_ids = [_tensor_id(p) for p in pics]
             vid_id = _tensor_id(ref_video) if ref_video is not None else None
             aud_ids = [[_tensor_id(x["waveform"]), x["sample_rate"]] if x is not None else None for x in sounds]
+            snd_id = lambda x: [_tensor_id(x["waveform"]), x["sample_rate"]] if x is not None else None
+            ref_ids = ({"v": [_tensor_id(v) for v in refs["videos"]], "t": [snd_id(t) for t in refs["tracks"]],
+                        "s": [snd_id(x) for x in refs["sounds"]]} if refs else None)
             up_parts = ([upscale_megapixels, up_model, [round(float(x), 6) for x in up_sigmas]] if upscaler else None)
             if upscaler and up_kind != "3d":
                 up_parts.append(up_kind)
@@ -1769,6 +1892,9 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
               still_from if p["still"] else None]
         if mod_ids is not None:
             lo += ["refmods", mod_ids]
+        if any(p["refs"]):   # the loader's videos (each with its paired sound or without) and sounds this piece is handed
+            lo += ["loader", [[ref_ids["v"][v], ref_ids["t"][v] if v in p["refs"][1] else None] for v in p["refs"][0]],
+                   [ref_ids["s"][j] for j in p["refs"][2]]]
         if cond_tag:
             lo += ["cond", cond_tag]
         if copied is not None and p["snd"] is not None:  # the sound itself and which stretch of it this piece holds
@@ -1846,13 +1972,18 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         voices = [p["snd"] if k == cp else sounds[k] for k in p["auds"]]  # a copied sound: this piece's stretch of it
         track = (sound_slice(sounds[src], p["vstart"], p["render"], ref_video.shape[0])
                  if src is not None and video is not None else None)
+        # the loader's come first, whole; then the reference video's stretch and the node's own sounds
+        rv, rt, rs = p["refs"]
+        videos = [refs["videos"][v] for v in rv] + ([video] if video is not None else [])
+        tracks = [refs["tracks"][v] if v in rt else None for v in rv] + ([track] if video is not None else [])
+        voices = [refs["sounds"][j] for j in rs] + voices
         if refmod_encoder is not None:
             cond, ref_map, latent = refmod_encoder.encode(
                 clip, words, width=w, height=h, length=p["render"],
                 ref_image_size=ref_image_size, mods=list(mods), vae=vae, audio_vae=audio_vae,
                 stack_pictures="all" if stack_pictures == "all" else "every 4th",
-                references={"pictures": images, "videos": [video] if video is not None else [],
-                            "video_audios": [track] if track is not None else [],
+                references={"pictures": images, "videos": videos,
+                            "video_audios": tracks if any(t is not None for t in tracks) else [],
                             "audios": voices})
             if not p.get("map_shown"):
                 p["map_shown"] = True
@@ -1862,8 +1993,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
             clip=clip, prompt=words, width=w, height=h, length=p["render"],
             ref_image_size=ref_image_size, vae=vae, audio_vae=audio_vae,
             ref_images={f"ref_image_{j + 1}": im for j, im in enumerate(images)} or None,
-            ref_videos={"ref_video_1": video} if video is not None else None,
-            ref_video_audios={"ref_video_audio_1": track} if track is not None else None,
+            ref_videos={f"ref_video_{j + 1}": v for j, v in enumerate(videos)} or None,
+            ref_video_audios={f"ref_video_audio_{j + 1}": t for j, t in enumerate(tracks) if t is not None} or None,
             ref_audios={f"ref_audio_{j + 1}": v for j, v in enumerate(voices)} or None)
         return out.args
 
@@ -2429,6 +2560,10 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                                    "sent": {"words": p.get("sent_text") or resolved(p, False)[0],
                                             "pictures": [j + 1 for j in p["pics"]], "still": bool(p.get("still")),
                                             "video": bool(p.get("video")), "sounds": len(p.get("auds") or []),
+                                            # out of the media loader, by its numbers: videos, and sounds (ref_sounds)
+                                            "loader_videos": [v + 1 for v in p["refs"][0]],
+                                            "loader_sounds": [n + 1 for n, (k, j) in enumerate(ref_sounds(shape))
+                                                              if j in p["refs"][1 if k == "t" else 2]],
                                             "rendered": p["render"], "runup": p.get("lead", 0),
                                             "keystone": bool(p.get("key"))},
                                    "pins": [{"frame": g["frame"], "sound": ("ref_audio", "ref_audio_2")[g["aud"]]} if "aud" in g else

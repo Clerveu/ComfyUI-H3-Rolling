@@ -39,13 +39,17 @@ STORYBOARD_TIP = """Optional. Empty = the prompt above, for every piece ('shots'
 
 Settings are bare lowercase words right after the marker:
   7s or 158f = length    image 3 = start handing picture_3 over    -image 2 = stop handing picture_2 over
+  video 2, -video 2, audio 4, -audio 4 = the same for the media loader's videos and sounds, by its numbers
   take 2 = another roll of this piece    seed 5001 = this exact seed    solo = render only this piece
 
 Above the first piece, optional:
   image 1: <Subject 1> is the woman in <Picture>.
     keep: her appearance and clothing from <Picture>
   image 2, 3: <Subject 2> is the room in <Picture>.
-  start: image 1, image 2
+  video 1: <Video> is the source video for the target video edit.
+  audio 2: <Audio> is the voice-timbre reference for <Subject 1> (S1).
+    keep: reference - its timbre guides the delivery without copying the signal
+  start: image 1, image 2, video 1, audio 2
 The node then writes the subject_definitions and retention_analysis lines for each piece from the images that piece has, with the picture numbers filled in.
 
 <Picture N> typed by hand always means picture_N. JSON (a list of pieces) is still accepted here."""
@@ -98,9 +102,10 @@ WIRE_TIPS = {
                      "that sound set to source."),
     "source_mask": ("For an edit of the source video: white is the area that is made again, the rest is held. One mask "
                     "per frame of the source video, or a single mask for the whole clip."),
-    "references": ("The media loader's references output: every picture switched on in the loader, any number of "
-                   "them. The first is image 1 in the storyboard and <Picture 1> in the prompt, and so on down "
-                   "the loader. H3 takes 9 at a time, so with more than 9 the storyboard says which each shot gets. "
+    "references": ("The media loader's references output: every picture, video and sound switched on in the "
+                   "loader, any number of them, numbered as the loader numbers them (<Picture 1>, <Video 1>, "
+                   "<Audio 1>). Each is handed to H3 whole, and the prompt says what it is for. H3 takes 9 pictures, "
+                   "3 videos and 3 sounds at a time, so with more the storyboard says which each shot gets. "
                    "Used in place of the picture sockets below."),
     "control_video": ("A control video for the structure lock (Comfy's H3 Fun ControlNet): edges, a pose or depth, made by "
                       "any node. It runs along the take from its first frame and steers every piece with its own stretch."),
@@ -265,9 +270,11 @@ class H3RollingRoyale:
         # "base": what a run started from the page was handed beside the job, so Continue can hand it over again
         job = ({"prompt": job_graph, "node_id": str(node_id), "base": extra.get("h3royale_base") or {}}
                if job_graph and node_id is not None else None)
-        pictures = [kw.get(f"picture_{i}") for i in range(1, 10)]
-        if references is not None:
-            pictures = royale_loader.pictures(references, pictures)
+        pictures, refs = [kw.get(f"picture_{i}") for i in range(1, 10)], None
+        if references is not None:   # the media loader's bundle: its pictures, and its videos and sounds whole
+            pictures, refs = royale_loader.media(references, pictures, (
+                ("ref_video", ref_video), ("ref_audio", ref_audio), ("ref_audio_2", ref_audio_2),
+                ("source_video", source_video), ("control_video", control_video)))
         report, folder = rolling_royale.run_royale(
             clip, vae, audio_vae, prompt or "", storyboard or "", st["arms"], base, st["shots"], st["seed"],
             st["frame_labels"], st["mode"], pictures, ref_video=ref_video,
@@ -276,7 +283,7 @@ class H3RollingRoyale:
             refmod_weights=(extra.get("h3royale_base") or {}).get("refmods"),
             place={"on": bool(st["place"]), "words": st["place_prompt"] or "", "seed": int(st["place_seed"]),
                    "more": st["more_places"]},
-            run_name=st["name"], canvas=extra.get("workflow"))
+            run_name=st["name"], canvas=extra.get("workflow"), refs=refs)
         return {"ui": {"text": [report]}, "result": (report, folder)}
 
 

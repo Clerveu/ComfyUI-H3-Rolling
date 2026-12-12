@@ -6,7 +6,7 @@ can't drift from the node: every socket, and every setting at its default, is re
     python workflows/make.py http://192.168.1.5:8188 --install    also puts it in that Comfy's own workflow list,
                                                                   as H3_Rolling_Royale, over the one of that name
 
-That Comfy needs this pack and the Fantastic H3 Prompt Builder pack (its Media Loader, Reference Splitter and
+That Comfy needs this pack and the Fantastic H3 Prompt Builder pack (its Media Loader and
 RefMod Stack are in the workflow). Run it again after any change to the Royale node's inputs or to royale_fields.py."""
 import json, os, sys, urllib.request
 
@@ -24,7 +24,6 @@ NODES = [
     ("words", "H3RoyaleWords", None, [40, 66], [725, 556], [{"prompt": "", "storyboard": ""}]),
     ("royale", "H3RollingRoyale", None, [780, 60], [900, 1434], None),
     ("media", "MiniMaxH3MediaLoader", None, [41, 666], [697, 594], ["[]", None, None, ""]),
-    ("split", "MiniMaxH3ReferenceSplitter", None, [783, 1564], [245, 366], None),
     ("howto", "H3RoyaleHowTo", None, [1720, 60], [960, 1328], None),   # the cheat sheet, read from the pack each time
     ("storyhow", "H3StoryboardHowTo", None, [-620, 60], [640, 1192], None),   # the storyboard guide, left of the Words box
     ("refmods", "MiniMaxH3RefModStack", None, [43, 1303], [693, 702], ['{"picks":[],"budget":0}', ""]),
@@ -32,10 +31,9 @@ NODES = [
 # (from node, its output, to node, its input)
 WIRES = [("clip", "CLIP", "royale", "clip"), ("vae", "VAE", "royale", "vae"), ("audio_vae", "VAE", "royale", "audio_vae"),
          ("words", "prompt", "royale", "prompt"), ("words", "storyboard", "royale", "storyboard"),
-         ("media", "references", "split", "references"), ("refmods", "mods", "royale", "mods"),
-         ("split", "video_1", "royale", "ref_video"), ("split", "video_audio_1", "royale", "ref_audio"),
-         ("split", "audio_1", "royale", "ref_audio_2"),
-         ("media", "references", "royale", "references")]   # every picture in the loader, any number of them
+         ("refmods", "mods", "royale", "mods"),
+         # every picture, video and sound in the loader, any number of them, each handed to H3 whole
+         ("media", "references", "royale", "references")]
 
 
 def info(node):

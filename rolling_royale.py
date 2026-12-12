@@ -1089,7 +1089,9 @@ def _set_args(values, quiet=False):
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
                place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, run_name="",
-               canvas=None):
+               canvas=None, refs=None):
+    # refs: the videos and sounds out of the media loader, each handed to H3 whole (rolling_timeline, "videos and
+    # sounds out of the media loader").
     # place: {"on", "words", "seed", "more": [{"words", "seed"}, ...]} from the node (see "The place" at the top
     # of this file). canvas: the workflow as Comfy has it on the canvas, saved into the run folder.
     # mods: a RefMod bundle from a RefMod Stack (rolling_refmods). refmod_weights: the weights a run started
@@ -1242,6 +1244,9 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                              if int(m.group(1) or 1) in place_slots else m.group(0), text)
 
     loaded = [i for i in range(1, len(pictures) + 1) if pictures[i - 1] is not None or i - 1 in place_slots.values()]
+    refs = refs if refs and (refs.get("videos") or refs.get("sounds")) else None
+    shape = rolling_timeline.refs_shape(refs)
+    after = len(rolling_timeline.ref_sounds(shape))   # the node's own sounds are numbered after the loader's
 
     def timeline_for(S, take_seed):
         p_text = place_words(fill_slots(prompt, S["slots"]))
@@ -1249,7 +1254,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         if s_text[:1] in ("[", "{"):  # a timeline as data: the engine puts the pins on its shots
             return s_text, p_text, None, [], S["pins"]
         built = storyboard_mod.build(s_text, p_text, shots, take_seed, loaded, ref_video is not None,
-                                     rolling_timeline.sound_media(roles_of(S)), "", pins=S["pins"],
+                                     rolling_timeline.sound_media(roles_of(S)), "", pins=S["pins"], refs=shape,
                                      fill=rolling_timeline.fill_of(ref_video, source_video, source_mask, S["source"],
                                                                    S["shot_seconds"], S["bridge_seconds"],
                                                                    HOLDS[S["hold"]], S["bridge_method"]))
@@ -1306,7 +1311,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             # a sound tag in a piece's words for a sound that piece won't be handed
             if not image:
                 rolling_timeline.check_sound_words(pieces, roles, sounds, ref_video is not None,
-                                                   len(loaded), runup)
+                                                   len(loaded), runup, shape)
             # the words piece 1 is sent, read the way a take reads them
             p1 = copy.deepcopy(pieces[0])
             bundle = rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None and not image else ()
@@ -1314,7 +1319,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             rolling_timeline.piece_media(
                 p1, "shot 1", len(loaded), loaded, ref_video is not None, wired, roles, cp,
                 cp is not None and not rolling_timeline.sound_left(sounds[cp], 0), image,
-                sum(1 for m, _ in bundle if m.kind == "audio"), ref_video is not None and not image, False)
+                sum(1 for m, _ in bundle if m.kind == "audio"), ref_video is not None and not image, False, shape)
             a["words1"] = rolling_timeline.sent_words(
                 p1, len(loaded), ref_video is not None and not image,
                 {kk: sum(1 for m, _ in bundle if m.kind == kk) for kk in ("image", "video")}, False)[0]
@@ -1347,8 +1352,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     if base["refmods"]:
         loaded_n = sum(1 for p in pictures if p is not None)
         plan += "\n  RefMods (baseline, with all the media): " + ("; ".join(rolling_refmods.tags(
-            rolling_refmods.rows(mod_groups, base["refmods"]), loaded_n, ref_video is not None,
-            len(rolling_timeline.sound_order(roles_of(base), ref_video is not None))))
+            rolling_refmods.rows(mod_groups, base["refmods"]), loaded_n, (ref_video is not None) + shape["videos"],
+            len(rolling_timeline.sound_order(roles_of(base), ref_video is not None)) + after))
             or "all switched off")
     if source_video is not None:
         plan += f"\n  source video ({source_video.shape[0]} frames): " + "; ".join(
@@ -1379,7 +1384,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         return rolling_timeline.kind_roles(S["model_kind"], roles_of(S))
 
     said = rolling_timeline.sound_lines(kroles(base), wired, ref_video is not None and base["model_kind"] != "image", base["sound"],
-                                        arms[0]["sv"], arms[0]["pinned"], tags=base["model_kind"] != "image")
+                                        arms[0]["sv"], arms[0]["pinned"], tags=base["model_kind"] != "image", after=after)
     if said:
         plan += "\n  sound (baseline): " + "; ".join(said)
     for a in arms[1:]:  # an arm that changes what a sound is for: its own tags, since they can move
@@ -1388,7 +1393,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
                 "clip" in roles_of(a["S"]) and a["source"] != arms[0]["source"])):  # the source video's sound goes where it goes
             plan += f"\n  sound (arm {a['n']}): " + ("; ".join(rolling_timeline.sound_lines(
                 kroles(a["S"]), wired, ref_video is not None and a["S"]["model_kind"] != "image", a["S"]["sound"], a["sv"],
-                a["pinned"], tags=a["S"]["model_kind"] != "image")) or "H3 makes it")
+                a["pinned"], tags=a["S"]["model_kind"] != "image", after=after)) or "H3 makes it")
     held = {}
     for a in arms:  # one line for whichever hold any arm uses: what the number covers
         held.update(rolling_timeline.read_holds(a["S"]["pin_hold"], a["S"]["pin_hold_sound"]))
@@ -1683,7 +1688,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
             model_kind=S["model_kind"], eta=S["eta"], s_noise=S["s_noise"], pin_hold=S["pin_hold"],
             pin_hold_sound=S["pin_hold_sound"], upscaler=S["upscaler"], upscale_model=S.get("upscale_model"),
             mods=rolling_refmods.rows(mod_groups, S["refmods"]) if mods is not None else None,
-            stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S), **more)
+            stack_pictures=S.get("refmod_pictures", "every 4th"), cond_tag=cond_tag(S), refs=refs, **more)
 
     # ---- which pieces of the waiting takes will come from the cache, for the page's strips and its time left.
     # A take is named once its model file and text encoder are loaded (its LoRAs go onto a copy, nothing new is

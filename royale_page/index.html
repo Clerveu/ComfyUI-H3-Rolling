@@ -1728,6 +1728,9 @@ function piecesHTML(x) {
       }
       if (s.video) got.push("the reference video");
       if (s.sounds) got.push(pl(s.sounds, "sound"));
+      // out of the media loader, by its numbers, each handed to H3 whole
+      if ((s.loader_videos || []).length) got.push("from the loader: " + s.loader_videos.map((n) => `video ${n}`).join(", "));
+      if ((s.loader_sounds || []).length) got.push((s.loader_videos || []).length ? s.loader_sounds.map((n) => `audio ${n}`).join(", ") : "from the loader: " + s.loader_sounds.map((n) => `audio ${n}`).join(", "));
       got.push(`rendered as ${s.rendered} frames${s.runup ? ` (${s.runup} of them a run-up that isn't shown)` : ""}`);
     }
     for (const g of p.pins || []) locked.push(`frame ${g.frame + 1}: ${g.picture != null ? `<Picture ${g.picture + 1}>` : g.source ? `${g.source[1]} frames of the source video from its frame ${g.source[0] + 1}` : `the sound ${g.sound}`}`);

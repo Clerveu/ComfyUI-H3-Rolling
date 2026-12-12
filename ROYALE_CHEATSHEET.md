@@ -90,7 +90,8 @@ Needs the Minimax H3 Latent Upscaler pack.
   - `image` fl2va: text or image to video. A picture pinned on the first or last frame is that frame. Reference pictures, videos, sounds and RefMods are left out, and a Picture tag in the words is refused
 
 ## Pictures and RefMods
-- `references` the media loader's output, one wire: every picture switched on in the loader, any number of them. The first is `<Picture 1>` and image 1 in the storyboard. H3 takes 9 at a time: with more than 9 loaded, the storyboard says which each shot gets (`start: image 1, image 2`, then `image 12` or `-image 2` on a shot's line)
+- `references` the media loader's output, one wire: every picture, video and sound switched on in the loader, any number of them, numbered as the loader shows them (`<Picture 1>`, `<Video 1>`, `<Audio 1>`). Videos and sounds are handed to H3 whole, as its own box takes them; what H3 does with one is the prompt's business. H3 takes 9 pictures, 3 videos and 3 sounds at a time: with more loaded, the storyboard says which each shot gets (`start: image 1, video 1, audio 2`, then `image 12`, `-video 1`, `audio 4` on a shot's line)
+- `ref_video`, `ref_audio`, `ref_audio_2` the box's own sockets are separate from the loader: the reference video that runs along a long take, and the two sounds the `audio` settings are about. Their tags come after the loader's
 - `picture_1` the sockets, up to nine, for pictures from any other box: picture_1 is `<Picture 1>`. A new socket shows when the last one is wired. Any node that outputs an image works
 - `pictures = match | max` how big reference pictures are handed over: match scales them down to the take's size, max leaves them large
 - `refmod 1 look = 0.6 | 1.0` needs a Fantastic H3 RefMod Stack wired into mods. By place in the stack, or by name

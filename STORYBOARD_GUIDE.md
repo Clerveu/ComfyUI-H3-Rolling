@@ -99,6 +99,7 @@ Pictures stay in play from piece to piece until you say otherwise.
 - `image 2` hand picture_2 to this piece and every piece after it
 - `-image 1` stop handing picture_1 over, from this piece on
 - The switch goes on the shot after the change. The bridge before it keeps the old picture and arrives at a shot made from the new one.
+- `video 2` / `-video 2` and `audio 4` / `-audio 4` do the same for the media loader's videos and sounds, by the numbers the loader shows. A video brings its paired soundtrack with it; `-audio 1` drops just the soundtrack. Each is handed to H3 whole, and the prompt says what it is for (edit, continue, structure; `fully_copy`, `reference`). H3 takes 3 videos and 3 sounds on their own in a piece
 - `pin image 3 first` on a shot: lock picture_3 onto that shot's first frame. Also last, or a frame number
 - `pin source first` on a shot: the source video, starting on that shot's first frame
 - `pin audio frame 48` on a shot: the sound wired into ref_audio, from that frame on
@@ -112,7 +113,8 @@ image 1: <Subject 1> is the woman from the sheet <Picture>.
 image 2, 3: <Subject 2> is the kitchen in <Picture>.
 start: image 1, image 2
 ```
-- `start:` which pictures the first piece has. Left off, every wired picture
+- `start:` which pictures the first piece has. Left off, every wired picture. Videos and sounds from the loader go in the same line: `start: image 1, video 1, audio 2`
+- `video 1:` and `audio 2:` lines describe a loader video or sound the same way, with `<Video>` / `<Audio>` for its tag. A `keep:` under one is written into retention_analysis as typed (`keep: fully_copy - reused 1:1 as the complete audio track`); without one, no retention line is written for it
 - A picture with no description is just handed over.
 
 ## Lengths and joins

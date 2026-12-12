@@ -14,6 +14,10 @@ leaves a placeholder, an empty section or a half-built line in what H3 receives.
      7s  or  158f    length (seconds snap to the nearest length H3 can make: 17k+5 frames, at least 22)
      image 3         hand picture_3 to this piece and every piece after it
      -image 2        stop handing picture_2 over, from this piece on
+     video 2         the same for the media loader's videos, by its numbers: hand video 2 over (with its paired
+     -video 2        soundtrack, when it has one) / stop
+     audio 4         and for its sounds: a paired soundtrack or a sound on its own, as the loader numbers them.
+     -audio 4        Each is handed to H3 whole; the prompt says what it is for. Three videos and three sounds a piece
      take 2          another roll of this piece (a different seed); take 1 is the normal one. Take N is the
                      seed the piece would have had + 7919 x (N - 1), which is not the piece any other seed of a
                      Royale run renders (short of 9 seeds and 82 shots at once)
@@ -76,6 +80,8 @@ SETTINGS = [
     ("seconds", re.compile(r"\[?(\d+(?:\.\d+)?)s\]?(?=[\s,]|$)")),
     ("frames", re.compile(r"\[?(\d+)f\]?(?=[\s,]|$)")),
     ("image", re.compile(r"\[?([+-]?)image\s+(\d+)\]?(?=[\s,]|$)")),
+    ("video", re.compile(r"\[?([+-]?)video\s+(\d+)\]?(?=[\s,]|$)")),
+    ("audio", re.compile(r"\[?([+-]?)audio\s+(\d+)\]?(?=[\s,]|$)")),
     ("take", re.compile(r"\[?take\s+(\d+)\]?(?=[\s,]|$)")),
     ("seed", re.compile(r"\[?seed\s+(\d+)\]?(?=[\s,]|$)")),
     ("solo", re.compile(r"\[?solo\]?(?=[\s,]|$)")),
@@ -84,6 +90,7 @@ SETTINGS = [
     ("keystone", re.compile(r"\[?keystone\s+(on|off)\]?(?=[\s,]|$)")),
 ]
 IMAGE_LINE = re.compile(r"(?i)^\s*images?\s+(\d+(?:\s*,\s*(?:images?\s+)?\d+)*)\s*:\s*(.*)$")
+REF_LINE = re.compile(r"(?i)^\s*(video|audio)s?\s+(\d+(?:\s*,\s*(?:(?:video|audio)s?\s+)?\d+)*)\s*:\s*(.*)$")
 KEEP_LINE = re.compile(r"(?i)^\s*keep\s*:\s*(.*)$")
 START_LINE = re.compile(r"(?i)^\s*start\s*:\s*(.*)$")
 STILL_N = re.compile(r"\{still (\d+)\}")
@@ -95,12 +102,21 @@ def nearest_length(frames):
     return 17 * k + 5
 
 
+def ref_sounds(shape):
+    """The media loader's sounds in its own numbering: the soundtracks paired with its videos, in the videos'
+    order ("t", video), then the sounds on their own ("s", sound). shape: {"videos": n, "tracks": [bool], "sounds": n}."""
+    return [("t", v) for v, t in enumerate(shape["tracks"]) if t] + [("s", j) for j in range(shape["sounds"])]
+
+
 def parse(text):
-    """Storyboard text -> {"images": {n: {"desc", "keep"}}, "start": [n] or None, "pieces": [...], "notes": [...]}."""
+    """Storyboard text -> {"images": {n: {"desc", "keep"}}, "videos": {...}, "audios": {...} (the same for the media
+    loader's videos and sounds), "start": [n] or None, "start_refs": {"video": [n], "audio": [n]} (with a start
+    line), "pieces": [...], "notes": [...]}."""
     text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
     marks = list(MARK.finditer(text))
     header = text[:marks[0].start()] if marks else text
     notes, images, start = [], {}, None
+    described, start_refs = {"video": {}, "audio": {}}, {"video": [], "audio": []}
 
     cur, last = None, None  # the entries being written, and which of their fields the last line went to
     for line in header.split("\n"):
@@ -113,6 +129,13 @@ def parse(text):
             for n in re.findall(r"\d+", m.group(1)):
                 images[int(n)] = cur
             continue
+        m = REF_LINE.match(line)
+        if m:
+            cur = {"desc": m.group(3).strip(), "keep": None}
+            last = "desc"
+            for n in re.findall(r"\d+", m.group(2)):
+                described[m.group(1).lower()][int(n)] = cur
+            continue
         m = KEEP_LINE.match(line)
         if m:
             if cur is None:
@@ -123,7 +146,10 @@ def parse(text):
             continue
         m = START_LINE.match(line)
         if m:
-            start = [int(n) for n in re.findall(r"\d+", m.group(1))]
+            start, kind = [], "image"   # image 1, 2, video 1, audio 2: a bare number is one more of the kind before it
+            for word, n in re.findall(r"(?i)(image|picture|video|audio)?s?\s*(\d+)", m.group(1)):
+                kind = {"picture": "image"}.get(word.lower(), word.lower()) if word else kind
+                (start if kind == "image" else start_refs[kind]).append(int(n))
             cur = None
             continue
         if cur is not None:  # a description or keep that runs onto another line
@@ -146,6 +172,8 @@ def parse(text):
                     p.setdefault("pins", []).append({"what": int(s.group(1)) if s.group(1) else s.group(2), "where": s.group(3)})
                 elif key == "image":
                     p["remove" if s.group(1) == "-" else "add"].append(int(s.group(2)))
+                elif key in ("video", "audio"):   # the media loader's, by its numbers: (kind, number, hand over or stop)
+                    p.setdefault("refs", []).append((key, int(s.group(2)), s.group(1) != "-"))
                 elif key == "solo":
                     p["solo"] = True
                 elif key == "hold":
@@ -164,7 +192,8 @@ def parse(text):
                 break
         p["text"] = body.strip()
         pieces.append(p)
-    return {"images": images, "start": start, "pieces": pieces, "notes": notes}
+    return {"images": images, "videos": described["video"], "audios": described["audio"], "start": start,
+            "start_refs": start_refs if start is not None else None, "pieces": pieces, "notes": notes}
 
 
 # ---------------------------------------------------------------- pins: a picture locked onto a frame of a shot
@@ -310,8 +339,11 @@ def _insert_under(text, header, lines, before=None):
     return (made + "\n\n" + text) if text else made
 
 
-def compose(prompt, beat, have, images, where, notes):
-    """The words one piece is sent. have = the picture slots this piece is handed, in order."""
+def compose(prompt, beat, have, images, where, notes, refs=None):
+    """The words one piece is sent. have = the picture slots this piece is handed, in order. refs: the media
+    loader's videos and sounds this piece is handed, {"video": [n], "audio": [n], "all": (videos, sounds),
+    "videos": described, "audios": described}; their tags stay as the loader numbers them, and the engine rewrites
+    them to what H3 calls each in the piece (rolling_timeline.all_sound_words, video_words)."""
     pos = {slot: k + 1 for k, slot in enumerate(have)}
     text = _fill_beat((prompt or "").replace("\r\n", "\n").strip(), (beat or "").strip())
 
@@ -347,6 +379,23 @@ def compose(prompt, beat, have, images, where, notes):
                              "it on; no retention line was written for it")
             continue
         keeps.append(line if line[-1] in ".!?" else line + ".")
+    for kind, word in (("video", "Video"), ("audio", "Audio")) if refs else ():
+        mine = refs[kind]
+        for n in sorted({int(x) for x in re.findall(rf"<{word} (\d+)>", text)}):
+            if n <= refs["all"][kind == "audio"] and n not in mine:
+                notes.append(f"{where}: the words mention <{word} {n}> and this piece isn't handed {kind} {n}; the tag "
+                             "was left as typed")
+        for n in mine:
+            d = refs[kind + "s"].get(n)
+            if not d:
+                continue
+            tag = f"<{word} {n}>"
+            if d["desc"]:
+                defs.append(d["desc"].replace(f"<{word}>", tag))
+            kept = (d["keep"] or "").replace(f"<{word}>", tag).strip()
+            if kept:   # only when typed: copy or reference, edit or structure are opposite instructions
+                line = kept if kept.startswith("<") else tag + (" " if kept.startswith("(") else ": ") + kept
+                keeps.append(line if line[-1] in ".!?" else line + ".")
     if defs:
         text = _insert_under(text, "subject_definitions:", defs)
     if keeps:
@@ -399,13 +448,17 @@ def fill_shots(n, shot, bridge, hold=5, drop=0):
     return pieces, total
 
 
-def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), beat="", pins=None, fill=None):
+def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), beat="", pins=None, fill=None, refs=None):
     """Everything the node was given -> {"pieces": timeline pieces, "solo": piece index or None, "notes": [...]}.
     loaded = the picture slot numbers (1, 2 ...) that have a picture plugged in.
     audios = the media names of the sounds every piece is handed as references (rolling_timeline.sound_media).
     pins = the run's own pins (see read_pins). Each lands on its shot, beside any that shot's line names; a pin
-    that says "ref": false takes its picture out of what that shot is handed as references."""
+    that says "ref": false takes its picture out of what that shot is handed as references.
+    refs = the media loader's videos and sounds, {"videos": n, "tracks": [bool], "sounds": n}: which of them each
+    piece is handed goes into its media as clip_N, track_N (video N's paired soundtrack) and sound_N."""
     sb = parse(storyboard)
+    refs = refs if refs and (refs["videos"] or refs["sounds"]) else None
+    ref_items = ref_sounds(refs) if refs else []
     notes, images = sb["notes"], sb["images"]
     raw = sb["pieces"]
     if not raw and int(shots) < 1 and fill:  # shots = 0 and a video to fill: as many as it takes
@@ -453,6 +506,17 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
     for n in sorted(images):
         if n not in loaded:
             notes.append(f"image {n} has a description and nothing is plugged into picture_{n}")
+    # the media loader's videos and sounds, by its numbers: every one, or what the start line names
+    there = {"video": refs["videos"] if refs else 0, "audio": len(ref_items)}
+    have_refs = {k: set(range(1, there[k] + 1)) for k in there}
+    if sb["start_refs"] is not None:
+        for k in there:
+            missing = [n for n in sb["start_refs"][k] if not 1 <= n <= there[k]]
+            if missing:
+                notes.append("start: names " + ", ".join(f"{k} {n}" for n in missing) + " and the media loader has "
+                             + (f"{there[k]} of them" if there[k] else "none"))
+            have_refs[k] = {n for n in sb["start_refs"][k] if 1 <= n <= there[k]}
+    track_no = {v + 1: a + 1 for a, (kind, v) in enumerate(ref_items) if kind == "t"}   # video -> its soundtrack's number
 
     # {still N}: picture_N stands in for the still in shot 1, and is dropped once the still exists
     words = [prompt or "", beat or ""] + [p["text"] for p in raw]
@@ -485,6 +549,27 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
                 notes.append(f"{where}: image {n} asked for and nothing is plugged into picture_{n}")
         for n in p["remove"]:
             have.discard(n)
+        for kind, n, on in p.get("refs") or ():
+            if not 1 <= n <= there[kind]:
+                notes.append(f"{where}: {kind} {n} asked for and the media loader has " + (f"{there[kind]} of them" if there[kind] else "none"))
+            elif on:
+                have_refs[kind].add(n)
+                if kind == "video" and n in track_no:   # a video comes with its paired soundtrack
+                    have_refs["audio"].add(track_no[n])
+                if kind == "audio" and ref_items[n - 1][0] == "t" and ref_items[n - 1][1] + 1 not in have_refs["video"]:
+                    notes.append(f"{where}: audio {n} is video {ref_items[n - 1][1] + 1}'s soundtrack, and it goes with "
+                                 "its video: this piece isn't handed that video")
+            else:
+                have_refs[kind].discard(n)
+        my_videos = sorted(have_refs["video"])
+        my_audio = [n for n in sorted(have_refs["audio"]) if ref_items[n - 1][0] == "s" or ref_items[n - 1][1] + 1 in have_refs["video"]]
+        my_alone = [n for n in my_audio if ref_items[n - 1][0] == "s"]
+        if len(my_videos) > 3 or len(my_alone) > 3:
+            raise ValueError(f"{where} is handed " + (f"{len(my_videos)} videos (" + ", ".join(f"video {n}" for n in my_videos) + ")"
+                                                      if len(my_videos) > 3 else f"{len(my_alone)} sounds (" + ", ".join(f"audio {n}" for n in my_alone) + ")")
+                             + " and H3 takes 3 at a time. Say in the storyboard which the take starts with "
+                             "(start: image 1, video 1, audio 2), then video 2 or -audio 1 on a shot's line to hand "
+                             "one over or stop handing it over from there on")
         mine = set(have)
         if stand_in is not None:
             (mine.add if i == 0 else mine.discard)(stand_in)
@@ -513,9 +598,13 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
                              "or stop handing it over from there on")
         out = {"kind": p["kind"], "final": True,
                "prompt": compose(still_words(prompt, i == 0), still_words(p["text"] or beat, i == 0), mine,
-                                 images, where, notes),
+                                 images, where, notes,
+                                 {"video": my_videos, "audio": my_audio, "all": (there["video"], there["audio"]),
+                                  "videos": sb["videos"], "audios": sb["audios"]} if refs else None),
                "media": [f"picture_{loaded.index(n) + 1}" for n in mine]
-                        + ["video"] * bool(has_video) + list(audios)}
+                        + ["video"] * bool(has_video) + list(audios)
+                        + [f"clip_{n}" for n in my_videos]
+                        + [("track_%d" if ref_items[n - 1][0] == "t" else "sound_%d") % (ref_items[n - 1][1] + 1) for n in my_audio]}
         if not out["prompt"]:
             notes.append(f"{where} has no words (nothing after its marker and no prompt in the prompt box); H3 gets an empty prompt")
         if my_pins:

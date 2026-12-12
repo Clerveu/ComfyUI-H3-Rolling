@@ -43,7 +43,7 @@ Each take is saved as its own video, and the [results page](results-page.md) sho
 
 The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack, which has to be installed for that workflow. The Royale box itself takes ordinary picture, video and audio wires from any box.
 
-Pictures come from the media loader on one wire, `references`: every picture switched on in the loader, any number of them, the first being `<Picture 1>` in the prompt. H3 takes 9 pictures at a time, so with more than 9 loaded the storyboard says which pictures each shot gets. Wired into a Royale box, the loader always shows one free slot after the last picture and grows as you fill it.
+Pictures, videos and sounds come from the media loader on one wire, `references`: everything switched on in the loader, any number of each, numbered as the loader shows them (`<Picture 1>`, `<Video 1>`, `<Audio 1>`). Videos and sounds are handed to H3 whole, the way its own box takes them, and the prompt says what each is for. H3 takes 9 pictures, 3 videos and 3 sounds at a time, so with more loaded the storyboard says which each shot gets. Wired into a Royale box, the loader always shows one free slot of each kind and grows as you fill it.
 
 Pictures from any other box go into `picture_1` to `picture_9`; `picture_1` is `<Picture 1>` in the prompt. A new socket shows when the last one is wired.
 
