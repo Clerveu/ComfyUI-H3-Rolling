@@ -1124,10 +1124,10 @@ def _set_args(values, quiet=False):
 def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots, seed, frame_labels,
                mode, pictures, ref_video=None, ref_audio=None, job=None, origin=None, mods=None, refmod_weights=None,
                place=None, ref_audio_2=None, source_video=None, source_mask=None, control_video=None, run_name="",
-               canvas=None, refs=None, models=None, edit=None):
+               canvas=None, refs=None, models=None, loader_edit=None):
     # clip, vae, audio_vae: None unless a job from before 12-12 wires them in; the node loads the files picked on
-    # its panel (model_file), the baseline's kept in `models` between runs. edit: the media loader's clip being
-    # edited is the source video; its mask window's grow, feather and invert (source_for).
+    # its panel (model_file), the baseline's kept in `models` between runs. loader_edit: the media loader's clip
+    # being edited is the source video; its mask window's grow, feather and invert (source_for).
     # refs: the videos and sounds out of the media loader, each handed to H3 whole (rolling_timeline, "videos and
     # sounds out of the media loader").
     # place: {"on", "words", "seed", "more": [{"words", "seed"}, ...]} from the node (see "The place" at the top
@@ -1192,9 +1192,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         and invert unless the setting says its own."""
         text = S["source"]
         t = text.split()
-        if not edit or (t and t[0] != "edit"):
+        if not loader_edit or (t and t[0] != "edit"):
             return text
-        return " ".join(["edit", "grow", str(edit["grow"]), "feather", str(edit["feather"])] + (["invert"] if edit["invert"] else []) + t[1:])
+        return " ".join(["edit", "grow", str(loader_edit["grow"]), "feather", str(loader_edit["feather"])]
+                        + (["invert"] if loader_edit["invert"] else []) + t[1:])
 
     LOCK_VIDEO = re.compile(r"\bvideo\s+(\d+)\b,?", re.I)
 
@@ -1419,8 +1420,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
     if clip is None:   # the files the node loads itself, as picked on its panel (auto: H3's own)
         plan += (f"\n  text encoder {short_encoder(base['encoder'])}, video VAE {short_encoder(base['video_vae'])}, "
                  f"audio VAE {short_encoder(base['audio_vae'])}")
-    if edit:
-        plan += f"\n  editing {edit['name'] if keep else 'the clip marked in the media loader'}, with its mask, from the media loader"
+    if loader_edit:
+        plan += f"\n  editing {loader_edit['name'] if keep else 'the clip marked in the media loader'}, with its mask, from the media loader"
     for x in skipped:
         plan += "\n  left out: " + x
     if base["refmods"]:

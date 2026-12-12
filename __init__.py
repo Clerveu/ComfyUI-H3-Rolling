@@ -110,6 +110,11 @@ OLD_WIRES = ("clip", "vae", "audio_vae", "ref_video", "ref_audio", "ref_audio_2"
 _MODELS = {}   # the baseline's text encoder and VAEs, kept between runs: {"encoder": (name, object), ...}
 
 
+def _named(files, word):
+    """The files with `word` in their name (H3's own are named so); every file when none is."""
+    return [x for x in files if word in x.lower()] or list(files)
+
+
 def _packs():
     """Which of the other packs are here: {"fantastic", "modality", "upscaler"} and the upscaler's model files.
     The Fantastic pack is required (the shipped workflow is built on it); the other two switch extras on."""
@@ -217,9 +222,9 @@ class H3RollingRoyale:
             "loras": folder_paths.get_filename_list("loras"),
             "samplers": list(comfy.samplers.KSampler.SAMPLERS), "schedulers": list(comfy.samplers.KSampler.SCHEDULERS),
             "upscale_models": [royale_fields.AUTO] + up_models, "videos": _video_files(), "has": has,
-            "encoders": [royale_fields.AUTO] + folder_paths.get_filename_list("text_encoders"),
-            "video_vaes": [royale_fields.AUTO] + folder_paths.get_filename_list("vae"),
-            "audio_vaes": [royale_fields.AUTO] + folder_paths.get_filename_list("vae")})
+            "encoders": [royale_fields.AUTO] + _named(folder_paths.get_filename_list("text_encoders"), "h3"),
+            "video_vaes": [royale_fields.AUTO] + _named(folder_paths.get_filename_list("vae"), "video"),
+            "audio_vaes": [royale_fields.AUTO] + _named(folder_paths.get_filename_list("vae"), "audio")})
         panel["arms_tip"] = ARMS_TIP
         required = {
             "prompt": ("STRING", {"forceInput": True, "tooltip": "The prompt, from H3 Royale Words or any node that outputs text."}),
@@ -298,7 +303,7 @@ class H3RollingRoyale:
             place={"on": bool(st["place"]), "words": st["place_prompt"] or "", "seed": int(st["place_seed"]),
                    "more": st["more_places"]},
             run_name=st["name"], canvas=extra.get("workflow"), refs=refs, models=_MODELS,
-            edit={k: edit[k] for k in ("grow", "feather", "invert", "name", "at")} if edit is not None else None)
+            loader_edit={k: edit[k] for k in ("grow", "feather", "invert", "name", "at")} if edit is not None else None)
         return {"ui": {"text": [report]}, "result": (report, folder)}
 
 
