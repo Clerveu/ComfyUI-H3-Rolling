@@ -60,22 +60,21 @@
 
   /* ---------------- grid view */
   #main { flex:1; min-width:0; display:flex; flex-direction:column; }
-  #top { flex:none; display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--line); min-height:46px; }
-  #top .tblock { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
-  #top .tline { display:flex; align-items:center; gap:6px; min-width:0; }
-  #top .ttl { font-size:16px; font-weight:600; line-height:1.25; min-width:0; cursor:text; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  #top .ttl.small { font-size:13px; }
+  #top { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; gap:4px; }
+  #top .ttl { font-size:13.5px; font-weight:600; color:var(--text); min-width:0; cursor:text; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   #top .ttl.auto { font-style:italic; font-weight:500; color:#c4c8d0; }
-  #top .ttlin { font-size:15px; width:360px; }
+  #top .ttlin { font-size:13px; width:min(360px, 100%); padding:1px 6px; }
   #top .pen { padding:0 6px; font-size:12px; background:none; border-color:transparent; color:var(--dim); }
-  #top .meta { color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  #top .meta a { cursor:pointer; }
-  #top .chip { font-size:11px; padding:1px 7px; border-radius:9px; border:1px solid var(--line); color:var(--dim); white-space:nowrap; }
-  #top .chip.running { color:var(--accent); border-color:#6a4f25; }
-  #top .chip.private { color:#d6b4ff; border-color:#4b3a63; }
-  #top button { white-space:nowrap; }
-  #top button.on { border-color:var(--accent); color:var(--accent); }
-  #top #gocmp { border-color:#6a4f25; color:var(--accent); }
+  #runacts { flex:none; display:flex; gap:8px; }
+  #runacts button { font-size:12.5px; padding:2px 10px; color:var(--text); white-space:nowrap; }
+  #foot { flex:none; display:flex; align-items:center; gap:12px; white-space:nowrap; }
+  #foot .stat { cursor:pointer; } #foot .stat:hover { color:var(--text); } #foot .stat b { color:#c9cdd4; font-weight:500; }
+  #gocmp { border-color:#6a4f25 !important; color:var(--accent); }
+  #app { margin-right:34px; } body.infoon #app { margin-right:340px; }
+  #infostrip { position:fixed; top:0; right:0; bottom:0; width:34px; z-index:44; display:flex; flex-direction:column; align-items:center; gap:10px; padding:8px 4px; background:var(--bg); border-left:1px solid var(--line); }
+  #infostrip button { padding:1px 8px; }
+  #infostrip span { writing-mode:vertical-rl; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); }
+  body.infoon #infostrip, body.cmp #infostrip, body.brk #infostrip { display:none; }
   #runprog { flex:none; display:none; align-items:center; gap:10px; padding:5px 14px; border-bottom:1px solid var(--line); font-size:12px; color:var(--dim); }
   #runprog.on { display:flex; }
   .track { width:360px; height:6px; background:var(--line); border-radius:3px; overflow:hidden; display:flex; }
@@ -83,9 +82,9 @@
   .track i.r { background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
   .track i.f { background:var(--bad); }
 
-  #gtools { flex:none; display:flex; align-items:flex-start; gap:0; padding:7px 14px 8px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
-  #gtools .tcol { flex:none; display:flex; flex-direction:column; gap:5px; padding:0 22px; border-left:1px solid var(--line); }
-  #gtools .tcol:first-child { padding-left:0; border-left:0; }
+  #gtools { flex:none; display:flex; align-items:flex-start; gap:24px; padding:7px 14px 8px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
+  #gtools .tcol { display:flex; } #tlayout, #trating { flex:1 1 0; } #tmap { flex:none; } #trating { justify-content:flex-end; }
+  #gtools .tin { flex:none; display:flex; flex-direction:column; gap:5px; }
   #gtools .gl { font-size:10.5px; line-height:12px; letter-spacing:.07em; text-transform:uppercase; color:#6d7380; }
   #gtools .trow { display:flex; gap:10px; align-items:center; height:25px; white-space:nowrap; }
   #gtools .lw { display:inline-block; width:42px; }
@@ -96,21 +95,21 @@
   #gtools label { display:inline-flex; gap:5px; align-items:center; }
   #gtools #tnames { width:190px; font-size:12.5px; padding:2px 7px; }
   #gwrap { flex:1; min-height:0; overflow:auto; padding:6px 14px 10px; background:var(--deep); }
-  #mcap { font-size:12px; color:var(--dim); margin:0 0 6px; min-height:16px; }
+  #mcap { font-size:12px; color:var(--dim); margin:0 0 6px; min-height:16px; } #mcap:empty { display:none; }
   #grid { display:grid; gap:8px; align-items:end; width:max-content; user-select:none; }
   #grid .ch { font-size:12px; line-height:1.25; color:var(--text); width:var(--cw); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
   #grid .ch .s, #grid .rh .s { color:var(--dim); display:block; font-size:11px; }
-  #grid .rh { font-size:12px; color:var(--text); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; width:100px; overflow:hidden; }
+  #grid .rh { font-size:12px; color:var(--text); text-align:right; padding-right:4px; align-self:center; white-space:nowrap; max-width:100px; overflow:hidden; }
   #grid .rh .ln { display:block; overflow:hidden; text-overflow:ellipsis; }
   #grid .rh .ln.v { white-space:normal; overflow-wrap:anywhere; }      /* a value is never cut: a long one wraps */
-  #grid .corner0 { align-self:end; font-size:11px; color:var(--dim); text-align:right; padding-right:4px; width:100px; }
+  #grid .corner0 { align-self:end; font-size:11px; color:var(--dim); text-align:right; padding-right:4px; }
   #grid.wrapped { display:flex; flex-wrap:wrap; width:auto; align-items:flex-start; }
   #gtools select { max-width:150px; }
   #axswap { padding:1px 7px; }
   #hdrtog { font-size:11px; padding:0 5px; margin-right:6px; line-height:16px; color:var(--dim); }
   #grid .corner0 #hdrtog { margin-right:0; }
   #grid.hopen .ch { display:block; -webkit-line-clamp:unset; overflow:visible; }
-  #grid.hopen .rh { white-space:normal; width:auto; min-width:100px; max-width:280px; overflow-wrap:anywhere; text-overflow:clip; }
+  #grid.hopen .rh { white-space:normal; width:auto; max-width:280px; overflow-wrap:anywhere; text-overflow:clip; }
   #gmap { width:150px; height:85px; overflow:auto; flex:none; }
   #gmapgrid { display:grid; gap:2px; width:max-content; user-select:none; }
   #gmapgrid i { display:block; width:var(--mw, 22px); height:var(--mh2, 13px); border-radius:2px; background:#3a3e47; cursor:pointer; }
@@ -284,7 +283,7 @@
   .ctrans select { padding:0 4px; font-size:12px; }
 
   /* settings and prompt: one overlay panel, both views */
-  #info { position:fixed; top:46px; right:0; bottom:0; width:340px; z-index:45; background:#141518f2; border-left:1px solid var(--line); overflow-y:auto; padding:10px 12px 14px; font-size:12.5px; display:none; }
+  #info { position:fixed; top:0; right:0; bottom:0; width:340px; z-index:45; background:#141518f2; border-left:1px solid var(--line); overflow-y:auto; padding:10px 12px 14px; font-size:12.5px; display:none; }
   #info.on { display:block; }
   body.cmp #info { position:static; flex:none; width:340px; border-left:1px solid var(--line); }
   #info .ih { display:flex; align-items:center; margin-bottom:4px; } #info .ih b { flex:1; font-size:13px; } #info .ih button { padding:0 7px; font-size:12px; }
@@ -302,7 +301,7 @@
   #info video, #info img.place { width:100%; border-radius:6px; border:1px solid var(--line); display:block; margin-bottom:6px; }
   #trouble { position:fixed; left:50%; top:6px; transform:translateX(-50%); z-index:90; display:none; background:#3a2a12; border:1px solid #6a4f25; color:var(--accent); padding:4px 12px; border-radius:6px; font-size:12.5px; }
   #trouble.on { display:block; }
-  footer { align-items:center; } #foot button { font-size:12.5px; padding:2px 10px; margin:0 8px 0 0; color:var(--text); } #foot a { color:var(--dim); }
+  footer { align-items:center; } #foot button { font-size:12.5px; padding:2px 10px; color:var(--text); } #foot a { color:var(--dim); }
   .cell.stopped .im { background:#22201a; } #top .chip.stopped { color:var(--bad); border-color:#5a2a2a; }
 
   #runprog .grow { flex:1; } #rctl { display:flex; gap:6px; } #rctl button { font-size:12px; padding:1px 8px; } #rctl button.on { border-color:var(--accent); color:var(--accent); }
@@ -342,12 +341,13 @@
     #side.collapsed { inset:6px auto auto 6px; width:auto; border:0; background:none; box-shadow:none; }
     #side.collapsed .shead { padding:0; }
     button, select { min-height:30px; }
-    #top { flex-wrap:wrap; padding:6px 10px 6px 48px; gap:6px; } #top .tblock { flex-basis:100%; } #top .meta { white-space:normal; }
+    #app, body.infoon #app { margin-right:0; } #infostrip { inset:6px 6px auto auto; width:auto; padding:0; border:0; background:none; } #infostrip span { display:none; }
+    #top { flex-basis:100%; order:-1; justify-content:flex-start; } #foot, #runacts { flex-wrap:wrap; white-space:normal; }
     #runprog { flex-wrap:wrap; } .track { width:100%; } #rctl { flex-wrap:wrap; }
-    #gtools { padding:6px 10px; flex-wrap:wrap; gap:10px 0; } #gtools .tcol { padding:0 12px; } #gtools #trating { padding-left:0; border-left:0; } #gtools #gmap { width:110px; } #gtools #tnames { width:140px; }
+    #gtools { padding:42px 10px 6px; flex-wrap:wrap; gap:10px 16px; } #tlayout, #trating { flex:none; } #trating { justify-content:flex-start; } #gtools .trow { height:auto; min-height:25px; flex-wrap:wrap; white-space:normal; } #gtools #gmap { width:110px; } #gtools #tnames { width:140px; }
     #gwrap { padding:6px 8px 10px; }
     .tbar { flex-wrap:wrap; } .tbar .scrub { flex-basis:100%; }
-    footer { flex-wrap:wrap; gap:4px 14px; } footer .keys { margin-left:0; white-space:normal; }
+    footer { flex-wrap:wrap; gap:6px 14px; }
     #ctop { flex-wrap:wrap; white-space:normal; gap:6px; } #ctop .grow { display:none; }
     #cstage { flex-direction:column; min-height:0; } .cpane { min-height:0; }
     body.cmp #side.collapsed, body.brk #side.collapsed { display:none; }
@@ -400,31 +400,31 @@
   </aside>
 
   <div id="main">
-    <header id="top"></header>
     <div id="runprog"><div class="track"></div><span></span><span class="grow"></span><span id="rctl"></span></div>
     <div id="gtools">
-      <div class="tcol" id="tlayout"><span class="gl">Layout</span>
+      <div class="tcol" id="tlayout"><div class="tin"><span class="gl">Layout</span>
         <div class="trow"><label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run."><span class="lw">Across</span> <select id="axA"></select></label>
           <button id="axswap" title="Swap across and down (G)">&#8646;</button></div>
         <div class="trow"><label title="What the rows are. Anything else that differs between the takes (other settings, the seed) splits them into more rows. Remembered for this run."><span class="lw">Down</span> <select id="axD"></select></label></div>
         <div class="trow"><button id="fitbtn" title="Make the cells as large as fit in the window">Auto-Fit</button>
           <label title="Cell size; moving it turns Auto-fit off. The mouse wheel on this slider, or Ctrl and the wheel over the grid, changes it too.">Size <input id="cw" type="range" min="110" max="720" step="10" value="240" style="width:100px"></label></div>
-      </div>
-      <div class="tcol" id="tmap"><span class="gl">Map</span>
+      </div></div>
+      <div class="tcol" id="tmap"><div class="tin"><span class="gl">Heatmap</span>
         <div class="tmapin"><div id="gmap" title="One block per take, in the grid's layout. Click a block to pick its take; double-click opens it alone."><div id="gmapgrid"></div></div>
           <div class="tstack">
             <div class="trow"><label title="What the map's colours show: the score or one of your thumbs">Heatmap Color <select id="by"></select></label></div>
             <div class="trow"><label title="Put the same colours on the clips' frames"><input type="checkbox" id="clipcol"> Heatmap on Clips</label></div>
             <div class="trow"><label title="Write each take's note in the strip under its clip"><input type="checkbox" id="notesbox"> Display Notes</label></div>
           </div></div>
-      </div>
-      <div class="tcol" id="trating"><span class="gl">Rating</span>
+      </div></div>
+      <div class="tcol" id="trating"><div class="tin"><span class="gl">Rating</span>
         <div class="trow"><label title="Up to four thumbs, named by you, separated by commas. Settings holds the ones a new run starts with.">Custom Thumbs <input id="tnames" type="text" placeholder="separate, by, comma"></label></div>
-        <div class="trow"><label title="The finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> Blind Rating</label>
-          <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket Rating</button></div>
+        <div class="trow"><span id="gocmpw"><button id="gocmp">A/B Compare</button></span>
+          <button id="bracketbtn" title="Two takes at a time, pick the better one; the winner goes on. Ends in a ranking.">Bracket Rating</button>
+          <label title="The finished takes in a shuffled order with their settings hidden, so you rate what you see. Untick to reveal."><input type="checkbox" id="blind"> Blind Rating</label></div>
         <div class="trow"><button id="copyrat" title="Copy every rated take's arm, seed, thumbs, score and note as plain text">Copy Ratings</button>
           <button id="clearrates" title="Clear every rating of this run: thumbs, 0-10 scores and the bracket's ranking. Notes and the thumbs' names stay.">Clear Ratings</button></div>
-      </div>
+      </div></div>
     </div>
     <div id="gwrap"><div id="mcap"></div><div id="gplaces"></div><div id="grid"></div></div>
     <div class="tbar" id="gbar">
@@ -439,7 +439,8 @@
     </div>
     <footer>
       <span id="foot"></span>
-      <span class="keys">Click: pick (A, then B) &middot; Shift-click: B &middot; Double-click: open alone &middot; Enter: compare &middot; Space: play all &middot; G: flip &middot; /: search</span>
+      <span id="top"></span>
+      <span id="runacts"></span>
     </footer>
   </div>
 </div>
@@ -477,6 +478,7 @@
   </div>
 </div>
 
+<div id="infostrip"><button id="infotog" title="Settings and prompt for the picked takes (I)">&lsaquo;</button><span>Info</span></div>
 <aside id="info"></aside>
 <div id="bracket"></div>
 <div id="toast"></div>
@@ -641,33 +643,14 @@ function renderHeader() {
   if (!man || $("#top .ttlin")) return;
   const r = RY.runs().find((x) => x.id === runId) || { name: man.name, what: "", id: runId };
   const title = RY.title(r), auto = !man.name;
-  const nSeeds = Math.max(0, ...man.arms.map((a) => a.takes.length));
-  let origin = "";
-  if (man.origin) {
-    const o = RY.runs().find((x) => x.id === man.origin.run), from = o ? `<a data-open="${o.id}">${esc(RY.title(o))}</a>` : "a deleted run";
-    origin = man.origin.what === "place" ? `&middot; <span title="This run was started from a place picked on the page">in a place from ${from}</span>`
-      : man.origin.what === "continue" ? `&middot; <span title="This run is the rest of a run that was stopped or paused">continues ${from}</span>`
-      : man.origin.what === "places" ? `&middot; <span title="Four more places, asked for on the page">more places after ${from}</span>`
-      : `&middot; <span title="This run started from one take of another run">${esc(man.origin.what)} of ${from} arm ${man.origin.arm}</span>`;
-  }
   const priv = isPrivate(), places = man.mode === "places only", running = man.status === "running";
-  $("#top").innerHTML = `
-    <div class="tblock"><div class="tline">
-    <span class="ttl${auto ? " auto" : ""}" title="${esc(title)}&#10;${auto ? "No name yet; these are its first words. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span>
-    <button class="pen" title="Rename this run">&#9998;</button>
-    ${running ? `<span class="chip running">running</span>` : man.status === "stopped" || man.status === "failed" ? `<span class="chip stopped" title="${esc(man.error || "")}">${man.paused ? "paused" : man.status}</span>` : ""}${priv ? `<span class="chip private" title="The prompt and storyboard were not saved with this run">words not kept</span>` : ""}</div>
-    <span class="meta">${places ? pl(man.places.length, "place") : `${pl(man.arms.length, "arm")} x ${pl(nSeeds, "seed")}`}${man.mode !== "run" ? " &middot; " + esc(man.mode) : ""} ${origin}</span></div>
-    <span title="${places ? "This run made places only; there are no takes to compare" : "Open the picked takes full window (Enter)"}"><button id="gocmp" ${places ? "disabled" : ""}>Compare (Enter)</button></span>
-    <button id="infotog" class="${$("#info").classList.contains("on") ? "on" : ""}" title="Settings and prompt for the picked takes (I)">Info (I)</button>
-    <span title="${places ? "This run made places only; there are no takes to export" : "One video of several takes side by side on one playhead, each under its settings, for posting"}"><button id="exportbtn" ${places ? "disabled" : ""}>Export</button></span>
+  $("#top").innerHTML = `<span class="ttl${auto ? " auto" : ""}" title="${esc(title)}&#10;${auto ? "No name yet; these are its first words. Double-click to name it." : "Double-click to rename"}">${esc(title)}</span><button class="pen" title="Rename this run">&#9998;</button>`;
+  $("#runacts").innerHTML = `<span title="${places ? "This run made places only; there are no takes to export" : "Several takes as one video, or several, for posting"}"><button id="exportbtn" ${places ? "disabled" : ""}>Export</button></span>
     <span title="${noOpenWhy() || "Open this run's workflow in Comfy, in a new browser tab, as a new unsaved workflow. Nothing is saved or queued, and none of your saved workflows is touched" + (priv ? ". Its words aren't kept, so the prompt and storyboard come empty" : "")}"><button id="towf" ${noOpenWhy() ? "disabled" : ""}>Load into Workflow</button></span>
     <span title="${running ? "This run is still rendering. Stop it first." : "Delete this run and its takes"}"><button id="delrun" ${running ? "disabled" : ""}>Delete Run</button></span>`;
-  fitTitle();
+  $("#gocmp").disabled = places; $("#gocmpw").title = places ? "This run made places only; there are no takes to compare" : "Open the picked takes full window (Enter)";
   $("#top .ttl").addEventListener("dblclick", startHeaderRename);
   $("#top .pen").addEventListener("click", startHeaderRename);
-  const oa = $("#top a[data-open]"); if (oa) oa.addEventListener("click", () => openRun(oa.dataset.open));
-  $("#gocmp").addEventListener("click", () => enterCompare());
-  $("#infotog").addEventListener("click", toggleInfo);
   $("#exportbtn").addEventListener("click", exportModal);
   $("#towf").addEventListener("click", () => openInComfy());
   $("#delrun").addEventListener("click", async () => {
@@ -680,6 +663,17 @@ function renderHeader() {
     removing = null;
   });
   renderProgress();
+}
+$("#gocmp").onclick = () => enterCompare();
+$("#infotog").onclick = () => toggleInfo();
+// up and down browse the runs after a click in the run list, and move through the grid after a click anywhere else
+let navIn = "grid";
+$("#side").addEventListener("pointerdown", () => { navIn = "list"; });
+$("#main").addEventListener("pointerdown", () => { navIn = "grid"; });
+function listStep(d) {
+  const ids = $$("#list .run").map((e) => e.dataset.id), n = ids[ids.indexOf(runId) + d];
+  if (!n || ids.indexOf(runId) < 0) return;
+  openRun(n).then(() => { const el = $(`#list .run[data-id="${n}"]`); if (el) el.scrollIntoView({ block: "nearest" }); });
 }
 // the run's name at full size when it fits on one line, else smaller, wrapping onto a second line past that
 function fitTitle() {
@@ -741,7 +735,7 @@ function closeRun(words) {      // the open run is gone: the next one in the lis
   man = null; runId = null; Object.assign(st, { A: null, B: null });
   const rest = RY.runs();
   if (rest.length) return openRun(rest[0].id);
-  renderList(true); $("#grid").innerHTML = ""; $("#gplaces").innerHTML = ""; $("#top").innerHTML = ""; $("#mcap").textContent = words; $("#runprog").classList.remove("on");
+  renderList(true); $("#grid").innerHTML = ""; $("#gplaces").innerHTML = ""; $("#top").innerHTML = ""; $("#runacts").innerHTML = ""; $("#mcap").textContent = words; $("#runprog").classList.remove("on");
 }
 async function openRun(id) {
   const mine = ++opening; busy = true;
@@ -1054,14 +1048,15 @@ function renderGrid() {
       M.appendChild(rh);
       for (let c = 0; c < C; c++) { const k = layout.cells[r][c]; M.appendChild(k ? makeCell(k, false) : document.createElement("div")); }
     }
-    if (hopen && fit) {      // open headers take room: fit again to what they take now
+    if (fit) {      // the row heads are as wide as their words and open headers take room: fit again to what they take now
       for (let i = 0; i < 3; i++) {
-        const hH = Math.max(40, ...[...M.querySelectorAll(".ch")].map((e) => e.offsetHeight + 10)), rW = M.querySelector(".corner0").offsetWidth + 8;
-        const c2 = cellSize(hH, rW); if (c2 >= parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cw"))) break;
+        const hH = hopen ? Math.max(40, ...[...M.querySelectorAll(".ch")].map((e) => e.offsetHeight + 10)) : 40, rW = M.querySelector(".corner0").offsetWidth + 8;
+        const c2 = cellSize(hH, rW); if (c2 === parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cw"))) break;
         document.documentElement.style.setProperty("--cw", c2 + "px"); $("#cw").value = c2;
       }
     }
   }
+  $("#mcap").textContent = blind && !layout.list.length ? "Blind: nothing has finished rendering yet." : "";
   for (const el of $$("#grid .cell")) io.observe(el);
   renderScrubs(); renderMini();
 }
@@ -1145,7 +1140,7 @@ function placeCard() {
   const r = el.getBoundingClientRect(), w = $("#gwrap").getBoundingClientRect(), c = card.el, W = c.offsetWidth, H = c.offsetHeight;
   let left = r.left; if (left + W > w.right - 4) left = r.right - W; left = Math.max(w.left + 2, left);
   let top = r.bottom - 1, above = false;
-  if (top + H > w.bottom - 2) { top = r.top - H + 1; above = true; }
+  if (top + H > w.bottom - 2) { top = Math.max(w.top + 2, r.top - H + 1); above = true; }      // never over the toolbar
   c.classList.toggle("above", above);
   Object.assign(c.style, { left: Math.round(left) + "px", top: Math.round(top) + "px" });
 }
@@ -1631,10 +1626,10 @@ $("#blind").onchange = (e) => {
 $("#bracketbtn").onclick = () => openBracket();
 
 // ------------------------------------------------------------ settings and prompt
-function toggleInfo() { const on = !$("#info").classList.contains("on"); $("#info").classList.toggle("on", on); if (view === "compare") setTimeout(fitFrames, 0); $("#cinfobtn").classList.toggle("on", on); const t = $("#infotog"); if (t) t.classList.toggle("on", on); renderInfo(); }
+function toggleInfo() { const on = !$("#info").classList.contains("on"); $("#info").classList.toggle("on", on); document.body.classList.toggle("infoon", on); if (view === "grid" && man && ((RY.pref("cw") ?? "fit") === "fit" || (layout && layout.wrapped))) setTimeout(renderGrid, 0); if (view === "compare") setTimeout(fitFrames, 0); $("#cinfobtn").classList.toggle("on", on); const t = $("#infotog"); if (t) t.classList.toggle("on", on); renderInfo(); }
 function renderInfo() {
   const I = $("#info"); if (!man || !I.classList.contains("on")) return;
-  if (blind) { I.innerHTML = `<div class="ih"><b>Settings and prompt</b><button id="infox" title="Close (i)">&times;</button></div><div class="nokeep">Blind: the settings of the takes are hidden.<br><span class="dim" style="font-style:normal">Untick blind in the grid's toolbar to see which take is which. The ratings stay.</span></div>`; $("#infox").onclick = toggleInfo; return; }
+  if (blind) { I.innerHTML = `<div class="ih"><b>Settings and prompt</b><button id="infox" title="Hide this panel (I)">&rsaquo;</button></div><div class="nokeep">Blind: the settings of the takes are hidden.<br><span class="dim" style="font-style:normal">Untick blind in the grid's toolbar to see which take is which. The ratings stay.</span></div>`; $("#infox").onclick = toggleInfo; return; }
   const base = RY.settingsLines(man.arms[0]);
   const side = (s) => {
     const x = getTake(st[s]); if (!x) return "";
@@ -1654,7 +1649,7 @@ function renderInfo() {
   }
   if (I.contains(document.activeElement) && document.activeElement.classList.contains("runnote")) return;      // a run note is being typed
   const usedPlace = man.mode !== "places only" && man.places.find((p) => p.used);
-  I.innerHTML = `<div class="ih"><b>Settings and prompt</b><button id="infox" title="Close (i)">&times;</button></div>
+  I.innerHTML = `<div class="ih"><b>Settings and prompt</b><button id="infox" title="Hide this panel (I)">&rsaquo;</button></div>
     <h3>Picked takes</h3>${!st.A && !st.B ? `<div class="ln same">${man.mode === "places only" ? `This run made places only; ${man.places.length} candidates.` : "Nothing picked yet. Click a take in the grid."}</div>` : ""}
     ${side("A")}${sameArm ? `<div class="ln same">B is the same arm on another seed.</div>` : side("B")}
     <h3>Prompt</h3>${words}
@@ -1952,10 +1947,20 @@ function copyRatings() {
   copyText(`${RY.title(r)} (${RY.when(man.started)})\nthumbs: ${names.join(", ") || "none"}; score 0-10\n` + out.join("\n"), `Copied ${pl(out.length, "rated take")}.`);
 }
 // ------------------------------------------------------------ the foot: what is kept, the cache
+const KEYS = ["Click: pick a take (A, then B)", "Shift-click: pick B", "Double-click: open a take alone", "Enter: A/B compare; Esc goes back", "Space: play or pause",
+  ", and . : one frame back or forward", "[ and ] : the previous or next join", "Arrows: move through the grid; after a click in the run list, up and down browse the runs",
+  "0-9: score the take", "+ and - : the first thumb up or down", "G: swap across and down", "S: side by side or flip in place", "F: show the other side", "L: step the other side instead",
+  "M: the map, in compare", "I: info", "/ : search the runs"];
 async function renderFoot() {
   let s; try { s = await RY.status(); } catch (err) { return; }
-  $("#foot").innerHTML = `<button id="setbtn" title="Rating, playback, what is saved and where, the cache">Settings</button><span>${s.keep_words ? "Words are kept with each run" : "Words are not kept or shown"}</span>`;
+  const gb = s.cache.bytes / 2 ** 30, cap = (+CFG.cache_gb || 0) + (+CFG.mask_cache_gb || 0), used = gb >= 10 ? Math.round(gb) : gb.toFixed(1);
+  const cache = CFG.cache_gb == null ? `${used} GB` : +CFG.cache_gb > 0 ? `${used}/${cap} GB` : "Off";
+  $("#foot").innerHTML = `<button id="setbtn" title="Rating, playback, what is saved and where, the cache">Settings</button><button id="keysbtn" title="${esc(KEYS.join("\n"))}">Keys</button>
+    <span class="stat" title="What is saved with each run. Click to change it in Settings.">Logging: <b>${s.keep_words ? "Everything" : "Settings Only"}</b></span>
+    <span class="stat" title="Rendered pieces and masks kept for reuse: used / allowed. Click to change it in Settings.">Cache: <b>${cache}</b></span>`;
   $("#setbtn").onclick = settingsModal;
+  for (const el of $$("#foot .stat")) el.onclick = settingsModal;
+  $("#keysbtn").onclick = () => modal(`<h2 class="big">Keys</h2><div class="set" style="grid-template-columns:120px 1fr;gap:6px 18px">${KEYS.map((k) => { const i = k.indexOf(":"); return `<div class="k" style="padding:0">${esc(k.slice(0, i).trim())}</div><div class="dim">${esc(k.slice(i + 1).trim())}</div>`; }).join("")}</div><div class="row"><button onclick="closeModal()">Close</button></div>`);
 }
 
 async function settingsModal() {
@@ -1973,7 +1978,6 @@ async function settingsModal() {
     ${row("Play the Grid by Itself", `<input type="checkbox" id="setauto" ${RY.pref("gridAutoplay") !== false ? "checked" : ""}>`, "Off: the grid's takes play on hover or with Play All. Kept in this browser.")}
     <h4>What Is Saved</h4>
     ${tick("keep_words", "Keep Words", "Off: no prompt, storyboard or arm words are saved anywhere, and runs already saved show without their words.")}
-    ${tick("keep_transcripts", "Keep Dialogue Transcripts", "The Rolling box's. Off: each one is made again when needed.")}
     ${row("Runs Folder", `<input type="text" data-k="runs_dir" value="${esc(v.runs_dir)}" placeholder="Comfy's output folder">`, `New runs are saved here; now ${esc(got.runs_path || "")}. Runs already in Comfy's output folder stay there and stay in the list. Deleting a run on the page removes its folder.`)}
     <h4>Cache</h4>
     ${row("Cache Folder", `<input type="text" data-k="cache_dir" value="${esc(v.cache_dir)}" placeholder="Comfy's user folder">`, `Now ${esc(got.cache_path || "")}. A new folder starts empty: what is cached now stays where it is, and those pieces render again.`)}
@@ -1986,7 +1990,7 @@ async function settingsModal() {
   $("#setcancel").onclick = closeModal;
   $("#cclear").onclick = async () => {
     if (!confirm(`Empty the cache (${pl(s.cache.files, "file")})? Every piece renders again the next time it is needed.`)) return;
-    try { await RY.clearCache(); toast("The cache is empty."); if ($("#cheld")) { $("#cheld").textContent = "0 MB"; $("#cclear").disabled = true; } } catch (err) { toast(`The cache couldn't be emptied: ${esc(err.message)}`); }
+    try { await RY.clearCache(); toast("The cache is empty."); renderFoot(); if ($("#cheld")) { $("#cheld").textContent = "0 MB"; $("#cclear").disabled = true; } } catch (err) { toast(`The cache couldn't be emptied: ${esc(err.message)}`); }
   };
   $("#setsave").onclick = async () => {
     RY.pref("gridAutoplay", $("#setauto").checked);
@@ -2023,8 +2027,8 @@ document.addEventListener("keydown", (e) => {
   else if (k === " ") { handled(); togglePlay(); }
   else if (k === "ArrowLeft") { handled(); step(-1, 0); }
   else if (k === "ArrowRight") { handled(); step(1, 0); }
-  else if (k === "ArrowUp") { handled(); step(0, -1); }
-  else if (k === "ArrowDown") { handled(); step(0, 1); }
+  else if (k === "ArrowUp") { handled(); if (navIn === "list" && view === "grid") listStep(-1); else step(0, -1); }
+  else if (k === "ArrowDown") { handled(); if (navIn === "list" && view === "grid") listStep(1); else step(0, 1); }
   else if (k === "s" || k === "S") { handled(); toggleMode(); }
   else if (k === "f" || k === "F") { handled(); showOther(); }
   else if (k === "l" || k === "L") { handled(); swapLock(); }
@@ -2082,8 +2086,7 @@ const wanted = new URLSearchParams(location.search).get("run");
 (function start() {
   if (RY.pref("sideCollapsed") ?? narrow()) { $("#side").classList.add("collapsed"); $("#sidetog").innerHTML = "&rsaquo;"; }
   RY.onTrouble((msg) => { $("#trouble").textContent = msg || ""; $("#trouble").classList.toggle("on", !!msg); });
-  RY.settings().then((g) => { CFG = g.settings || {}; }).catch(() => {}).then(() => RY.start());
-  renderFoot();
+  RY.settings().then((g) => { CFG = g.settings || {}; }).catch(() => {}).then(() => { RY.start(); renderFoot(); });
   if (location.hash === "#settings") settingsModal();   // Comfy's first-run note opens the page here
 })();
 // a note still being typed when the page is closed is saved on the way out

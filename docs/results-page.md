@@ -36,14 +36,17 @@ What you can do with it:
 Down the left: every run, newest first, with a still, its name, when it started, its arms and seeds, and its state (done, running with a count, paused, stopped, failed).
 
 - **Search** (`/`) looks at names, prompts, storyboards, dates, arm settings, statuses and notes.
-- A run with no name is listed by its first words. Double-click a name, or use the pencil, to rename it. A run whose name is already taken gets a number added.
+- A run with no name is listed by its first words. Double-click a name to rename it. A run whose name is already taken gets a number added.
 - A new run shows up by itself, marked NEW.
+- After a click in the run list, the up and down arrows browse the runs; after a click in the grid they move through the grid again.
 
-## The top of a run
+## Where a run's buttons are
+
+There is no bar across the top. The toolbar has three blocks: Layout at the left, Heatmap (with the map) in the middle, Rating at the right. The run's name and the buttons that act on the run are in the bar at the bottom.
 
 ```
-Compare (Enter)         open the picked takes full window
-Info (I)                the settings and prompt panel described below
+A/B Compare             in Rating: open the picked takes full window (Enter)
+Info (I)                the strip at the right edge: opens the settings and prompt panel described below, beside the grid
 Export                  several takes as one video, or several
 Load into Workflow      open this run in Comfy as a new unsaved workflow
 Delete Run              the run and its takes; not while it is rendering
@@ -136,7 +139,6 @@ https://github.com/user-attachments/assets/455d8be7-5d01-4341-8939-7c8f1c53cf64
 - A combination that wasn't rendered is left empty; nothing is drawn for it.
 - On an axis, off, none and a setting the baseline doesn't have come first, then numbers in order.
 - A run with one row of more than six takes wraps it to fit; each cell then says its value.
-- The line under the toolbar says what is across and what the rows are split by.
 - The layout is remembered for the run, in this browser.
 
 ### 4. Colour the map by a judgement
@@ -183,7 +185,7 @@ What I mostly do with Copy ratings is paste it into a chat with an assistant and
 
 ## Compare
 
-Enter, or the Compare button, opens the picked takes full window. One take alone, or two.
+Enter, or A/B Compare in the toolbar, opens the picked takes full window. One take alone, or two.
 
 https://github.com/user-attachments/assets/ae1175cc-4ec1-40c9-9682-415f15778a5c
 
@@ -265,7 +267,9 @@ Sound     the first take's, or none
 
 ## The foot of the page
 
-- Whether words are kept with each run.
+- **Keys** lists the keys.
+- **Logging** says what is saved with each run: Everything, or Settings Only when words are not kept. **Cache** says how much is used of what is allowed, or Off. A click on either opens Settings.
+- In the middle, the open run's name (double-click, or the pencil, renames it). At the right, the three buttons that act on the run.
 - **Settings**, saved to `h3_royale.json` in Comfy's user folder; they count from the next thing that runs:
 
 ```
@@ -273,7 +277,6 @@ Default Thumbs             the thumbs a run starts with (up to four); Custom Thu
 Start New Runs Blind       runs started from then on open blind
 Play the Grid by Itself    kept in this browser
 Keep Words                 off: nothing typed is saved or shown
-Keep Dialogue Transcripts  the Rolling box's
 Runs Folder                where new runs are saved; runs already in Comfy's output folder stay there and stay in the list
 Cache Folder               where rendered pieces, masks and places are kept
 Rendered Pieces, Masks     the size of each cache in GB; 0 turns it off
