@@ -284,8 +284,6 @@ Keep Places                days; 0 turns it off
 Clear Cache                empties the cache, so every piece renders again the next time it is needed
 ```
 
-The old page is still at `/h3royale/old`.
-
 A run made with words not kept shows its settings and takes but not its prompt, storyboard or what its pieces were sent, and cannot be upscaled, continued or re-run from the page. Load into workflow still opens it, with the prompt and storyboard empty.
 
 ## Keys

@@ -375,8 +375,6 @@ def apply_change(S, key, value, unets, loras, slots):
         raise ValueError(f"\"{key}\" isn't a setting an arm can change")
 
 
-ATTENTIONS = ("default", "comfy kitchen")
-STACK_PICTURES = ("every 4th", "all")
 
 
 def _stack_pictures(value):

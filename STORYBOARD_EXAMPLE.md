@@ -1,6 +1,6 @@
 # A full storyboard, with every control in use
 
-This is one scene written out for the **H3 Rolling Timeline** node, using every setting the storyboard box has, with the reason for each choice. It is meant to be read top to bottom by a person, or handed whole to an agent that is going to write storyboards.
+This is one scene written out for the **H3 Royale** box, using every setting the storyboard box has, with the reason for each choice. It is meant to be read top to bottom by a person, or handed whole to an agent that is going to write storyboards.
 
 The two boxes are also in this repo as plain files you can paste: [`examples/classroom_prompt.txt`](examples/classroom_prompt.txt) and [`examples/classroom_storyboard.txt`](examples/classroom_storyboard.txt).
 

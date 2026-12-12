@@ -137,24 +137,6 @@ def cache_dir(sub=""):
     return d
 
 
-def trim(folder, gigabytes, suffix=""):
-    """Oldest-used files out until the folder is under its size. Files only, not folders inside it."""
-    try:
-        files = [(e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(folder)
-                 if e.is_file() and e.name.endswith(suffix)]
-    except OSError:
-        return
-    total, budget = sum(s for _, s, _ in files), float(gigabytes) * 2**30
-    for _, size, p in sorted(files):
-        if total <= budget:
-            break
-        try:
-            os.remove(p)
-            total -= size
-        except OSError:
-            pass
-
-
 def trim_days(folder, days):
     try:
         old = time.time() - float(days) * 86400

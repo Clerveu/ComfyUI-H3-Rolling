@@ -2,7 +2,6 @@
 
   GET  /h3royale                      the page (royale_page/index.html, read from disk on every request)
   GET  /h3royale/page/<file>          the page's own .js and .css files
-  GET  /h3royale/old                  the page as it was before v2 (royale_page/old.html)
   GET  /h3royale/runs                 every v2 run in output/h3_royale, newest first, one row each (a run whose
                                       name an older run already has is given a number, kept in its page.json):
                                       id, name, started, finished, status, arms, seeds, takes, done, failed, mode,
@@ -28,7 +27,6 @@
                                       it in Comfy's queue
   GET  /h3royale/status               {keep_words, cache: {files, bytes}}
   POST /h3royale/cache/clear          empties the piece, mask and place caches
-  POST /h3royale/run/<id>/votes       the old page's ratings (votes.json)
   GET  /h3royale/where                {root, sep}: the folder the runs are saved in, for the pages' Copy path
 """
 import asyncio
@@ -466,7 +464,6 @@ def register(routes):
         return handler
 
     routes.get("/h3royale")(static("index.html", "text/html"))
-    routes.get("/h3royale/old")(static("old.html", "text/html"))
 
     @routes.get("/h3royale/page/{file}")
     async def page_file(request):
@@ -607,7 +604,7 @@ def register(routes):
                 return _fail("keep_words is off, so a run's saved job isn't shown", 403)
             data = _read_json(path)
             if data is None:
-                if name in ("votes.json", "ratings.json"):
+                if name == "ratings.json":
                     return _json({})
                 raise web.HTTPNotFound()
             return _json(data)
@@ -844,36 +841,3 @@ def register(routes):
             return fail("Comfy answered the queue request with something that isn't a job receipt", 502)
         return web.json_response({"ok": True, "prompt_id": data.get("prompt_id"), "number": data.get("number"),
                                   "node_id": str(job["node_id"])})
-
-    @routes.post("/h3royale/run/{run}/votes")
-    async def votes(request):
-        d = _run_dir(request)
-        try:
-            data = await request.json()
-        except (ValueError, RecursionError):
-            return web.json_response({"error": "the ratings weren't readable JSON"}, status=400)
-        if not isinstance(data, dict) or len(json.dumps(data)) > 200000:
-            return web.json_response({"error": "the ratings have to be one JSON object under 200 KB"}, status=400)
-        tmp = os.path.join(d, f"votes.json.{os.getpid()}.{id(request)}.tmp")  # its own name: two saves at once don't share one
-        landed = False
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=1)
-            for _ in range(40):
-                try:
-                    os.replace(tmp, os.path.join(d, "votes.json"))
-                    landed = True
-                    break
-                except PermissionError:
-                    await asyncio.sleep(0.05)
-        except OSError:
-            pass
-        finally:
-            if not landed:  # nothing half-written is left in the run folder
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
-        if not landed:
-            return web.json_response({"error": "couldn't save the ratings (votes.json is held open or the folder can't be written)"}, status=503)
-        return web.json_response({"ok": True})

@@ -1,8 +1,5 @@
 __pycache__/
 mask_cache/
-lab.json
-*.pre-*
-transcript_cache/
 piece_cache/
 royale_timing.json
 royale_debug.json

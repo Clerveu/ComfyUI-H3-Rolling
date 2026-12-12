@@ -56,7 +56,7 @@ What that means when you write:
 - Give each piece one action, and a length that fits it. Too short and the action is rushed; too long and H3 pads it.
 
 ## Without a storyboard
-- `shots` on the node: leave the storyboard empty and set this to 3, and the prompt is sent as it is to three shots with a bridge between each pair. Good for one repeating action held for a long time
+- `shots` on the node: at 0 with a reference video picked, as many shots as it takes to fill that video, the last one cut to fit. Or leave the storyboard empty and set this to 3, and the prompt is sent as it is to three shots with a bridge between each pair. Good for one repeating action held for a long time
 
 ## Tuning one piece
 Settings go right after the marker, in lowercase, before the words.

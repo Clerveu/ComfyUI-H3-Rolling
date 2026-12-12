@@ -1074,36 +1074,6 @@ def model_id(model):
     return h.hexdigest()
 
 
-def wired_id(graph, node_id, name):
-    """A fingerprint of everything wired into one input of a node, read off the job as queued: every node upstream
-    of it, by its kind and its own values (never by its number in the graph). The model's own fingerprint can't see
-    a setting that lives inside a patch (a wrapper's strength, an attention override's numbers); what was typed
-    into the nodes that made the model always shows here. None when the job or the wire isn't there."""
-    try:
-        link = graph[str(node_id)]["inputs"][name]
-    except (KeyError, TypeError):
-        return None
-    if not (isinstance(link, list) and len(link) == 2 and str(link[0]) in graph):
-        return None
-    done = {}
-
-    def walk(nid):
-        nid = str(nid)
-        if nid not in done:
-            done[nid] = "loop"
-            n = graph.get(nid) or {}
-            ins = {}
-            for k, v in (n.get("inputs") or {}).items():
-                if isinstance(v, list) and len(v) == 2 and str(v[0]) in graph:
-                    ins[k] = ["wire", walk(v[0]), v[1]]
-                else:
-                    ins[k] = v
-            done[nid] = _fp(n.get("class_type"), ins)
-        return done[nid]
-
-    return [walk(link[0]), link[1]]
-
-
 def sampler_id(sampler, sampler_name):
     import hashlib
     h = hashlib.sha1()
