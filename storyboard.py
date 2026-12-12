@@ -360,7 +360,46 @@ def compose(prompt, beat, have, images, where, notes):
     return text.strip()
 
 
-def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), beat="", pins=None):
+MAX_LEN = 362  # the longest piece asked of H3 here: 15 seconds on its 17k+5 grid
+
+
+def fill_shots(n, shot, bridge, hold=5, drop=0):
+    """shots = 0: the pieces that fill a video of n frames. Shots of `shot` frames with a bridge of `bridge`
+    frames between each pair (a bridge shares `hold` frames with each neighbour and re-makes the last `drop` of
+    the shot before it), for as long as whole ones fit. What is left of the video then goes to one more bridge
+    and a shorter last shot, or, when that shot would be too short to make, onto the end of the last shot. The
+    take is never longer than the video, so the video never loops.
+    -> ([{"kind", "frames"}, ...], the take's frames)."""
+    def down(f):  # the longest length H3 can make that fits in f frames
+        return 17 * ((int(f) - 5) // 17) + 5
+
+    shot, bridge = nearest_length(shot), nearest_length(bridge)
+    if n < shot:
+        first = max(MIN_LEN, down(n))
+        return [{"kind": "shot", "frames": first}], first
+    gap = bridge - 2 * hold - drop   # what a bridge adds to the take
+    lens, total = [shot], shot
+    if gap > 0:
+        while total + gap + shot <= n:
+            lens.append(shot)
+            total += gap + shot
+        last = down(n - total - gap)
+        if last >= max(MIN_LEN, 2 * hold + drop):
+            lens.append(last)
+            total += gap + last
+    if lens[-1] == shot and total < n:
+        longer = min(MAX_LEN, down(shot + n - total))
+        total += longer - shot
+        lens[-1] = longer
+    pieces = []
+    for k, f in enumerate(lens):
+        if k:
+            pieces.append({"kind": "bridge", "frames": bridge})
+        pieces.append({"kind": "shot", "frames": f})
+    return pieces, total
+
+
+def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), beat="", pins=None, fill=None):
     """Everything the node was given -> {"pieces": timeline pieces, "solo": piece index or None, "notes": [...]}.
     loaded = the picture slot numbers (1-9) that have a picture plugged in.
     audios = the media names of the sounds every piece is handed as references (rolling_timeline.sound_media).
@@ -369,6 +408,13 @@ def build(storyboard, prompt, shots, seed, loaded, has_video=False, audios=(), b
     sb = parse(storyboard)
     notes, images = sb["notes"], sb["images"]
     raw = sb["pieces"]
+    if not raw and int(shots) < 1 and fill:  # shots = 0 and a video to fill: as many as it takes
+        made, total = fill_shots(fill["frames"], fill["shot"], fill["bridge"], fill.get("hold", 5), fill.get("drop", 0))
+        raw = [dict(p, add=[], remove=[], text="") for p in made]
+        n_made = sum(p["kind"] == "shot" for p in made)
+        notes.append(f"shots = 0: {n_made} shot{'s' if n_made != 1 else ''} to fill the video ({fill['frames'] / FPS:.2f}s); the take is "
+                     f"{total / FPS:.2f}s" + (f", the last shot {made[-1]['frames'] / FPS:.2f}s" if made[-1]["frames"] != nearest_length(fill["shot"]) else "")
+                     + (f", and the video's last {fill['frames'] - total} frames are left out" if fill["frames"] > total else ""))
     if not raw:  # no pieces typed: the same words for every piece
         raw = []
         for k in range(max(1, int(shots))):

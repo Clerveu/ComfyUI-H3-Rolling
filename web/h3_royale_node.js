@@ -374,6 +374,33 @@ function makePanel(node, panel) {
     wrap.redraw = draw; draw(); return wrap;
   }
 
+  // the window a picked video is cut in: a player to scrub, and the playhead sets its start and end
+  function cutWindow(pick, title, done) {
+    const i = pick.file.lastIndexOf("/"), name = i >= 0 ? pick.file.slice(i + 1) : pick.file, sub = i >= 0 ? pick.file.slice(0, i) : "";
+    const back = el("div", "h3r-cut"), box = el("div", "box"), v = el("video"), bar = el("div", "bar"), read = el("div", "read");
+    v.controls = true; v.preload = "metadata"; v.src = api.apiURL(`/view?filename=${encodeURIComponent(name)}&type=input&subfolder=${encodeURIComponent(sub)}`);
+    const r2d = (t) => Math.round(t * 100) / 100, len = () => (Number.isFinite(v.duration) ? v.duration : 0);
+    let ranging = false;
+    const show = () => { const end = pick.end > 0 ? pick.end : len();
+      read.textContent = `in ${(+pick.start).toFixed(2)}s   out ${pick.end > 0 ? (+pick.end).toFixed(2) + "s" : "the end"}   length ${Math.max(0, end - pick.start).toFixed(2)}s   playhead ${v.currentTime.toFixed(2)}s`; };
+    const set = (k, t) => { pick[k] = t; if (pick.end > 0 && pick.end <= pick.start) pick.end = 0; show(); done(); };
+    const close = () => { v.pause(); v.removeAttribute("src"); v.load(); back.remove(); };
+    const btn = (label, tip, fn) => { const b = el("button", "", label); b.title = tip; b.onclick = (e) => { e.preventDefault(); fn(); }; bar.appendChild(b); return b; };
+    btn("⇤ Set in", "The clip starts where the playhead is", () => set("start", r2d(v.currentTime)));
+    btn("Set out ⇥", "The clip ends where the playhead is", () => set("end", r2d(v.currentTime)));
+    btn("▶ Play in to out", "Play the stretch between in and out", () => { v.currentTime = pick.start || 0; ranging = true; v.play(); });
+    btn("Whole video", "In at the start, out at the end", () => { pick.start = 0; set("end", 0); });
+    btn("Done", "Close this window (Esc)", close).classList.add("done");
+    v.addEventListener("timeupdate", () => { if (ranging && pick.end > 0 && v.currentTime >= pick.end) { v.pause(); ranging = false; } show(); });
+    for (const ev of ["loadedmetadata", "seeked"]) v.addEventListener(ev, show);
+    v.addEventListener("pause", () => { ranging = false; });
+    box.append(el("div", "head", `${esc(title)}: ${esc(pick.file)}`), v, bar, read); back.appendChild(box);
+    back.addEventListener("pointerdown", (e) => { if (e.target === back) close(); });
+    for (const ev of ["keydown", "keyup", "keypress", "wheel", "pointerdown", "mousedown", "dblclick", "contextmenu"]) box.addEventListener(ev, (e) => {
+      if (ev === "keydown" && e.key === "Escape") close(); e.stopPropagation(); });
+    document.body.appendChild(back); box.tabIndex = -1; box.focus(); show();
+  }
+
   // a video picked here instead of wired: file (from the input folder, or uploaded), start and end in seconds
   function video(key) {
     const f = F[key], wrap = el("div"); wrap.title = f.tip;
@@ -404,6 +431,8 @@ function makePanel(node, panel) {
       for (const [k, ph, tip] of [["start", "0", "seconds into the file it starts at"], ["end", "0", "seconds into the file it ends at; 0 is the file's end"]]) {
         const b = numBox(() => S[key][k], (x) => (S[key][k] = x === "" ? 0 : x), { t: "optnum", step: 0.1, min: 0, ph }); b.title = tip; b.addEventListener("input", put);
         r2.append(el("span", "lab", k), b); }
+      const cut = el("button", "after", "Set in / out…"); cut.title = "Open the video in a window: scrub it and set where it starts and ends";
+      cut.onclick = (e) => { e.preventDefault(); cutWindow(S[key], f.lab, () => { draw2(); put(); }); }; r2.append(cut);
     };
     draw2(); r.classList.toggle("changed", !!S[key].file);
     return wrap;

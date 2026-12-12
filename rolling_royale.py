@@ -87,7 +87,7 @@ import statistics
 import time
 
 from . import rolling_core, rolling_refmods, rolling_timeline, royale_config, royale_proxy
-from .royale_fields import ASPECTS, BRIDGE_HOLDS
+from .royale_fields import ASPECTS, ASPECT_VIDEO, BRIDGE_HOLDS
 from . import storyboard as storyboard_mod
 
 TAG = "[H3 Rolling Royale]"
@@ -98,15 +98,23 @@ HOLDS = {v[0]: v for v in BRIDGE_HOLDS.values()}
 SIZE_MULTIPLE = 32
 
 
-def size_for(aspect, megapixels, multiple=SIZE_MULTIPLE):
-    wr, hr = ASPECTS[aspect]
+def size_for(aspect, megapixels, multiple=SIZE_MULTIPLE, video=None):
+    """video: (width, height) of the video the take goes by, for the aspect that follows it."""
+    wr, hr = (video or ASPECTS["16:9 (Widescreen)"]) if aspect == ASPECT_VIDEO else ASPECTS[aspect]
     scale = math.sqrt(megapixels * 1024 * 1024 / (wr * hr))
     return max(multiple, round(wr * scale / multiple) * multiple), max(multiple, round(hr * scale / multiple) * multiple)
 
 
+_VIDEO = [None]  # (width, height) of the run's reference video, else its source video: what "Same as the video" follows
+
+
+def aspect_word(aspect):
+    return "the video's shape" if aspect == ASPECT_VIDEO else aspect.split(" ")[0]
+
+
 def resolve_size(S):
     """Fill in S['width'] and S['height']: the exact size if one was given, else from aspect and megapixels."""
-    S["width"], S["height"] = S["exact"] if S.get("exact") else size_for(S["aspect"], S["mp"])
+    S["width"], S["height"] = S["exact"] if S.get("exact") else size_for(S["aspect"], S["mp"], video=_VIDEO[0])
 SEED_STEP = 1000      # take k of an arm uses seed + 1000 * k: far enough apart that a storyboard's shots (seed + N) never meet
 PLACE_CANDIDATES = 4  # mode = places only: this many places, on place_seed and the seeds after it
 BASE_PIXELS = 864 * 480
@@ -290,7 +298,7 @@ def apply_change(S, key, value, unets, loras, slots):
     elif key in ("mp", "megapixels"):
         S["mp"], S["exact"] = float(value), None
     elif key in ("aspect", "aspect ratio"):
-        S["aspect"], S["exact"] = _match(value, list(ASPECTS), "aspect ratio"), None
+        S["aspect"], S["exact"] = _match(value, [ASPECT_VIDEO] + list(ASPECTS), "aspect ratio"), None
     elif key in ("shot seconds", "shot"):
         S["shot_seconds"] = float(value.rstrip("s"))
     elif key in ("bridge seconds", "bridge"):
@@ -881,7 +889,7 @@ def diff_lines(S, base):
             out.append(f"{S['width']}x{S['height']}")
     else:
         if S["aspect"] != base["aspect"] or base.get("exact"):
-            out.append(S["aspect"].split(" ")[0])
+            out.append(aspect_word(S["aspect"]))
         if S["mp"] != base["mp"] or base.get("exact"):
             out.append(f"{S['mp']:g} MP ({S['width']}x{S['height']})")
     if S["upscale"] != base["upscale"]:
@@ -1129,6 +1137,8 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         settle_dials(base)
     except ValueError as e:
         raise ValueError(f"the node's own settings: {e}")
+    shaped = ref_video if ref_video is not None else source_video
+    _VIDEO[0] = (int(shaped.shape[2]), int(shaped.shape[1])) if shaped is not None else None
     resolve_size(base)
     base.update({"slots": dict(slots), "seeds_set": False})
     base["refmod_pictures"] = _stack_pictures(base.get("refmod_pictures") or "every 4th")
@@ -1235,7 +1245,10 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         if s_text[:1] in ("[", "{"):  # a timeline as data: the engine puts the pins on its shots
             return s_text, p_text, None, [], S["pins"]
         built = storyboard_mod.build(s_text, p_text, shots, take_seed, loaded, ref_video is not None,
-                                     rolling_timeline.sound_media(roles_of(S)), "", pins=S["pins"])
+                                     rolling_timeline.sound_media(roles_of(S)), "", pins=S["pins"],
+                                     fill=rolling_timeline.fill_of(ref_video, source_video, source_mask, S["source"],
+                                                                   S["shot_seconds"], S["bridge_seconds"],
+                                                                   HOLDS[S["hold"]], S["bridge_method"]))
         return {"pieces": built["pieces"]}, p_text, built["solo"], built["notes"], None
 
     k, k_n = _k()
@@ -1321,7 +1334,7 @@ def run_royale(clip, vae, audio_vae, prompt, storyboard, arms_text, base, shots,
         first_of.setdefault(c[0], i)
     for ch in sorted(chains, key=lambda c: (first_of[c[0]], chains.index(c))):
         order += sorted([a for a in arms[1:] if a["chain"] == ch], key=lambda a: a["S"].get("encoder", ""))
-    plan = (f"baseline {base['width']}x{base['height']}" + ("" if base.get("exact") else f" ({base['aspect'].split(' ')[0]}, {base['mp']:g} MP)") + "\n"
+    plan = (f"baseline {base['width']}x{base['height']}" + ("" if base.get("exact") else f" ({aspect_word(base['aspect'])}, {base['mp']:g} MP)") + "\n"
             f"{len(arms)} arms, {takes_total} takes, {len(chains)} model chain(s). Rough ceiling ~{_hms(est_total)} "
             f"({'from ' + str(k_n) + ' earlier takes here' if k_n else 'from the October bench numbers; it tunes itself after the first run'}; "
             f"pieces two arms share render once, so the real time is usually less).\n" + "\n".join(rows))

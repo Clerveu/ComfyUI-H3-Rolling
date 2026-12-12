@@ -56,8 +56,10 @@ Needs the H3 Modality LoRA Loader pack.
 ## Size and length
 - `mp = 0.5 | 0.8` megapixels
 - `aspect = 9:16`
+- `aspect = video` the shape of the reference video (the source video if there is no reference video). On the node: Same as the video
 - `size = 1024x576` an exact size, in place of mp and aspect
 - `shot seconds = 5 | 10` snaps to the nearest length H3 can make
+- `shots = 0` on the node: as many shots as it takes to fill the reference video from its in to its out, shot seconds each, a bridge between each pair. The last shot is cut to fit. Any other number is that many shots
 
 ## Upscale
 Needs the Minimax H3 Latent Upscaler pack.
@@ -112,6 +114,7 @@ Needs the Minimax H3 Latent Upscaler pack.
 
 ## A source video: carry on from it, or edit it
 - `source video file` / `reference video file` on the box: a video from the input folder (Upload adds one), start and end in seconds (end 0 = its end). Read a stretch at a time, so a long video doesn't fill the RAM. Its sound goes into the first sound input nothing is wired into. Picked and wired at once is refused
+- `Set in / out…` beside start and end: opens the video in a window. Scrub it, then Set in and Set out put the playhead's time into start and end
 - `source = off | pins | continue | edit` what the video wired into source_video is for. (ref_video is something else: a video the prompt points at.)
   - `continue` the take carries on from it: its last 22 frames are held at the start
   - `continue 5` that many frames instead: 5, 22, 39, 56

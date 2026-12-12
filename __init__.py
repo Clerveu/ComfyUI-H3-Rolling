@@ -444,7 +444,11 @@ class H3RollingTimeline:
         else:
             loaded = [i for i in range(1, 10) if pictures.get(f"picture_{i}") is not None]
             built = storyboard_mod.build(box, prompt, st["shots"], st["seed"], loaded, ref_video is not None,
-                                         rolling_timeline.sound_media(roles), beat, pins=pins)
+                                         rolling_timeline.sound_media(roles), beat, pins=pins,
+                                         fill=rolling_timeline.fill_of(
+                                             ref_video, source_video, source_mask, said(st["source"]), st["shot_seconds"],
+                                             st["bridge_seconds"], BRIDGE_HOLDS.get(st["bridge_hold"], (5, 0)),
+                                             pin_mode or st["bridge_method"]))
             tl, solo, notes, pins = {"pieces": built["pieces"]}, built["solo"], built["notes"], None
             if royale_config.keep_words():
                 for k, p in enumerate(built["pieces"]):

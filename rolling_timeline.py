@@ -280,6 +280,21 @@ def set_holds(pieces, hold, pin_mode):
     return hold, drop, pin_mode
 
 
+def fill_of(ref_video, source_video, source_mask, source, shot_seconds, bridge_seconds, hold, pin_mode):
+    """What shots = 0 fills (storyboard.fill_shots): the reference video, or under an edit the source video,
+    with the run's lengths and how much a bridge shares. None when there is no such video."""
+    video = ref_video
+    if video is None and source_video is not None:
+        mode = str(source or "").split()[:1]
+        if mode == ["edit"] or (not mode and source_mask is not None):
+            video = source_video
+    if video is None:
+        return None
+    h, d = (int(hold[0]), int(hold[1])) if pin_mode == "mask" else (PIN, 0)
+    return {"frames": int(video.shape[0]), "shot": round(float(shot_seconds) * FPS),
+            "bridge": round(float(bridge_seconds) * FPS), "hold": h, "drop": d}
+
+
 def keystone_clash(pieces, runup):
     """With no run-up, frame 0 of a shot that gets the keystone is the keystone's: a pin there is refused.
     pieces: after plan_pins and set_keystone. A piece's place in the whole timeline is its "gi" (a solo run) or

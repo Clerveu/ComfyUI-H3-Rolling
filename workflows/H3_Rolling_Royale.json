@@ -334,6 +334,16 @@
      "audio_2": "auto",
      "sound": true,
      "volume": "off",
+     "source_file": {
+      "file": "",
+      "start": 0.0,
+      "end": 0.0
+     },
+     "ref_file": {
+      "file": "",
+      "start": 0.0,
+      "end": 0.0
+     },
      "source": "",
      "lock": "",
      "shots": 1,

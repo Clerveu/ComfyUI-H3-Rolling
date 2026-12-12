@@ -11,6 +11,7 @@ No Comfy imports here, so it can be read and tested on its own.
 import json
 
 FPS = 24
+ASPECT_VIDEO = "Same as the video"   # the shape of the reference video (else the source video); 16:9 with neither
 ASPECTS = {"1:1 (Square)": (1, 1), "2:3 (Portrait Photo)": (2, 3), "3:2 (Photo)": (3, 2), "3:4 (Portrait Standard)": (3, 4),
            "4:3 (Standard)": (4, 3), "9:16 (Portrait Widescreen)": (9, 16), "16:9 (Widescreen)": (16, 9),
            "21:9 (Ultrawide)": (21, 9)}
@@ -51,7 +52,8 @@ FIELDS = [
     _f("seed", "int", "seed", 0, "every",
        "Every arm uses this seed. With more seeds per arm, take 2 uses seed + 1000, take 3 seed + 2000.",
        min=0, max=SEED_MAX, timeline=True),
-    _f("aspect_ratio", "combo", "aspect_ratio", "16:9 (Widescreen)", "size", "The shape of the picture.", opts=list(ASPECTS)),
+    _f("aspect_ratio", "combo", "aspect_ratio", "16:9 (Widescreen)", "size", "The shape of the picture. Same as the video: the reference video's own shape (the source video's when "
+       "there is no reference video), at the megapixels below; with no video it is 16:9.", opts=[ASPECT_VIDEO] + list(ASPECTS)),
     _f("megapixels", "num", "megapixels", 0.4, "size",
        "How big. 0.4 at 16:9 is 864x480, 0.6 is 1056x608; the plan shows the exact size (snapped to 32).",
        min=0.1, max=4.0, step=0.1),
@@ -154,8 +156,10 @@ FIELDS = [
        "scene, framing and camera follow the source and the person is drawn freely. strength 0 to 10; start and end "
        "are the share of the steps it is on for; track says who (person if empty); grow widens the blank; people "
        "is how many. Needs the Fun ControlNet Union patch in models/model_patches.", timeline=True),
-    _f("shots", "int", "shots", 1, "long", "How many shots when the storyboard has no pieces in it (one bridge between each pair).",
-       min=1, max=500, timeline=True),
+    _f("shots", "int", "shots", 0, "long", "How many shots when the storyboard has no pieces in it (one bridge between each pair). "
+       "0: as many as it takes to fill the reference video (under an edit, the source video) from its start to its "
+       "end, at shot_seconds each; the last shot is cut to fit, so the take ends where the video does. With no "
+       "video, 0 is one shot.", min=0, max=500, timeline=True),
     _f("bridge_seconds", "num", "bridge_seconds", 5.0, "long",
        "Length of a bridge that doesn't give its own, including the frames it shares with the shot on each side. "
        "Snapped to the nearest length H3 can make.",

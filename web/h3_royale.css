@@ -77,6 +77,13 @@
 .h3r .row.missing, .h3r .list .li.missing { outline:1px solid #ef6b6b; } .h3r .list .li.missing { border-radius:5px; }
 .h3r .row.missing > .lab::before, .h3r .list .li.missing .num::before { content:"missing "; color:#ef6b6b; }
 .h3r .list .li.missing .num { width:auto; }
+.h3r-cut { position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; font:12px Arial, Helvetica, sans-serif; color:#ddd; }
+.h3r-cut .box { background:#222; border:1px solid #555; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.5); padding:10px; display:flex; flex-direction:column; gap:8px; width:min(900px, 90vw); max-height:90vh; outline:0; }
+.h3r-cut .head { color:#aaa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.h3r-cut video { width:100%; max-height:65vh; background:#000; border-radius:4px; object-fit:contain; }
+.h3r-cut .bar { display:flex; gap:6px; flex-wrap:wrap; }
+.h3r-cut button { padding:3px 10px; cursor:pointer; border-radius:4px; border:1px solid #555; background:#2a2a2a; color:#ddd; font:inherit; } .h3r-cut button:hover { background:#3a3a3a; } .h3r-cut button.done { margin-left:auto; }
+.h3r-cut .read { font:12px monospace; color:#9ab; }
 .h3r-pick { position:fixed; z-index:10000; display:flex; flex-direction:column; background:#222; border:1px solid #555; border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,.5); font:12px Arial, Helvetica, sans-serif; color:#ddd; overflow:hidden; }
 .h3r-pick input { background:#2c2c2c; border:0; border-bottom:1px solid #444; color:#ddd; font:inherit; padding:5px 8px; outline:0; }
 .h3r-pick .items { overflow-y:auto; padding:3px 0; }
