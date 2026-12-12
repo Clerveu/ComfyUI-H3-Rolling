@@ -218,8 +218,9 @@ cached and reviewed exactly as in Part 1; this part is what is added.
 
 ## Asking for it
 - **No storyboard.** `"shots": N` in `settings` sends the prompt to N shots with a bridge between each pair.
-  `"shots": 0` (the default) makes as many as it takes to fill the reference video (under an edit, the source video)
-  at `shot_seconds` each, the last shot cut to fit; with no video it is one shot. `"aspect_ratio": "Same as the video"`
+  `"shots": 0` (the default) makes as many as it takes to fill the reference video (with none, under an edit, the
+  source video) at `shot_seconds` each, the last shot made shorter or longer to fit. The take is never longer than
+  the video; the plan says how many shots and any frames left out. With no video it is one shot. `"aspect_ratio": "Same as the video"`
   gives the take that video's shape at `megapixels`.
 - **A storyboard** (the `storyboard` string of `H3RoyaleWords`). Each `>` starts a shot and each `~` starts a bridge;
   the text up to the next marker is that piece's words. They are put where `{beat}` is in the prompt, or on the end of
@@ -252,14 +253,15 @@ bridge_color    true                       a bridge's colours are eased onto its
 ## What each piece is sent
 - `<Picture N>` typed by socket number is rewritten, per piece, to the number H3 knows that picture by in that piece.
 - Slots are filled, `{place}` becomes its picture's tag, and `image N:` descriptions add their lines.
-- A whole line that says `{still}` is left out of shot 1's words (the still doesn't exist yet).
+- Any line with `{still}` in it is left out of shot 1's words (the still doesn't exist yet).
 - What each piece was actually sent is in `royale.json` under `arms[].takes[].pieces[].sent`, and a plan-only run prints
   shot 1's exact words. A tag for a picture a piece isn't handed is left as typed and named in the plan.
 
 ## Holding a place across shots
 Each shot is drawn fresh and has not seen the others, so a place that only exists in words is drawn again each time.
 - A picture of the place, wired in and named in the prompt.
-- `{still}` in the prompt: a frame from the middle of shot 1 is handed to every later piece as one more picture.
+- `{still}` in the words: the middle frame of shot 1 is handed, as one more picture, to every later piece whose words
+  say `{still}`.
   `{still N}`: `picture_N` stands in for it in shot 1 and is not handed over after that.
 - `keystone` (`settings`, or `keystone on` / `off` on one shot's line): shot 1's first frame is locked into the hidden
   start of every later shot. It needs `lead_in` on to stay hidden.
@@ -271,17 +273,18 @@ Each shot is drawn fresh and has not seen the others, so a place that only exist
   in that place, and `{"what": "places"}` draws four more.
 
 ## Seeds
-Shot N renders on the take's seed + N − 1 and bridge N on the take's seed + 50000 + N − 1, unless `same_seed` is on
-(every piece on the take's seed). `take N` on a storyboard line is that piece's seed + 7919 × (N − 1); `seed N` is
+Shot N renders on the take's seed + N − 1. A bridge renders on the take's seed + 50000 + M − 1, where shot M is the
+shot before it, so turning a bridge into a hard cut (or back) leaves every other piece on its seed. `same_seed` on
+puts every piece on the take's seed. `take N` on a storyboard line is that piece's seed + 7919 × (N − 1); `seed N` is
 that exact seed.
 
 ## The cache is per piece
 - A shot is found again when its own inputs are the same; a bridge when its inputs and its two shots are. Changing one
   line of a storyboard and queueing again renders that piece and the bridges touching it.
 - With `{still}` or the keystone in use, every later piece depends on shot 1: changing shot 1 renders them all again.
-- `solo` on a line renders only that piece (a bridge brings its two shots). It renders what the full run would, so the
-  full run finds it in the cache. A solo piece is rendered without the still, and without the keystone unless shot 1
-  is part of it.
+- `solo` on a line renders only that piece (a bridge brings its two shots). A solo piece is rendered without the
+  still, and without the keystone unless shot 1 is part of it; apart from that it renders what the full run would,
+  so the full run finds it in the cache.
 
 ---
 
