@@ -117,6 +117,30 @@ start: image 1, image 2
 - `video 1:` and `audio 2:` lines describe a loader video or sound the same way, with `<Video>` / `<Audio>` for its tag. A `keep:` under one is written into retention_analysis as typed (`keep: fully_copy - reused 1:1 as the complete audio track`); without one, no retention line is written for it
 - A picture with no description is just handed over.
 
+## Videos and sounds from the media loader
+The loader's videos and sounds work the way its pictures do: any number loaded, each shot handed the ones it needs, by the numbers the loader shows on its slots. Each is handed to H3 whole, and the prompt says what it is for.
+
+```
+video 1: <Video> is the source video for the target video edit.
+audio 1: <Audio> is the synchronized audio track of <Video 1>.
+  keep: fully_copy - <Audio> is reused 1:1 as the complete final audio track
+audio 3: <Audio> is the voice-timbre reference for <Subject 1> (S1).
+  keep: reference - its timbre guides the delivery without copying the signal
+start: image 1, video 1, audio 3
+
+> 8s
+The target video is an edited version of <Video 1>. She turns to the window.
+> 8s -video 1 video 2 audio 4
+She walks out, paced like <Video 2>, over the music of <Audio 4>.
+```
+- `video 2` hand video 2 to this piece and every piece after it, with its paired soundtrack if it has one. `-video 2` stop
+- `audio 4` the same for a sound. `-audio 1` on a paired soundtrack drops the sound and keeps the video
+- `<Video 2>`, `<Audio 4>` typed as the loader numbers them. Each piece gets them rewritten to what H3 calls them there
+- The loader counts sounds in this order: the soundtracks of videos set to `paired`, then the sounds on their own (a video set to `alone` gives one)
+- H3 takes 3 videos and 3 sounds on their own in a piece. More is refused, with the lines to type
+- No `keep:` under a video or a sound, no retention line: copy or reference, edit or structure are yours to say
+- A copied sound or an edited video isn't fitted to the shot: make the clip the length the shot needs
+
 ## Lengths and joins
 Settings on the node. Each is also something an arm line can change.
 - `shot seconds = 5` a shot's length when its line doesn't give one

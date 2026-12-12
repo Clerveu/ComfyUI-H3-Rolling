@@ -155,6 +155,11 @@ renders nothing.
 ```
 
 - No turbo LoRA: leave `loras` out, set `"steps": 18` and make the arm `steps = 24`.
+- The same picture through the pack's usual loader (any number of pictures, videos and sounds; AGENTS.md, "Pictures,
+  videos and sounds"): in place of node 20 and `picture_1`, add
+  `"20": {"class_type": "MiniMaxH3MediaLoader", "inputs": {"media_state": "[{\"kind\": \"picture\", \"file\": \"<the picture's name>\", \"name\": \"<the picture's name>\"}]"}}`
+  and `"references": ["20", 0]` on node 50. `GET <comfy>/h3royale/loader` should answer `"ok": true`; if it doesn't,
+  its `told` says what to tell the person (the loader is then limited to 9 pictures, 3 videos and 3 sounds).
 - The model is an image-to-video or text-to-video checkpoint, not Reference to Video: add `"model_kind": "image"`,
   take `<Picture 1>` out of the prompt, and leave `picture_1` unwired.
 

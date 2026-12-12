@@ -90,8 +90,11 @@ seeds, and any slot letter.
 
 BRIDGE_HOLDS = royale_fields.BRIDGE_HOLDS
 WIRE_TIPS = {
-    "ref_video": "Reference video frames at 24 fps (2-15s): <Video 1> in the prompt.",
-    "ref_audio": "A sound: a voice to imitate (<Audio 1> in the prompt), the take's own sound, or a video's soundtrack. What it is for is `audio`.",
+    "ref_video": ("A reference video that runs along the take: each piece is handed the stretch that goes with its place "
+                  "in the take, and a short one loops. <Video 1> in the prompt, or the number after the media loader's "
+                  "videos. A video to be handed to H3 whole goes in the media loader."),
+    "ref_audio": ("A sound: a voice to imitate (<Audio 1> in the prompt), the take's own sound, or a video's soundtrack. "
+                  "What it is for is `audio`. Numbered after the media loader's sounds when it has any."),
     "ref_audio_2": ("A second sound, so a voice to imitate can ride beside a video's own sound or beside a sound that is "
                     "copied. What it is for is `audio 2`. With both as references, ref_audio is <Audio 1> and this one "
                     "<Audio 2>; a reference video's own soundtrack always comes first."),

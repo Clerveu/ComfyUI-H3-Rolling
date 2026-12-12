@@ -41,9 +41,24 @@ Each take is saved as its own video, and the [results page](results-page.md) sho
 
 <img src="media/royale-box.png" alt="The H3 Royale box with its panel open: every setting for the render on the left, what to compare on the right" width="720">
 
-The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack, which has to be installed for that workflow. The Royale box itself takes ordinary picture, video and audio wires from any box.
+The starter workflow is `workflows/H3_Rolling_Royale.json`. It loads its pictures, videos and sounds through the Fantastic H3 Prompt Builder pack's media loader, which has to be installed for that workflow; the loader's one wire, `references`, goes into the Royale box. The Royale box itself also takes ordinary picture, video and audio wires from any box.
+
+### Pictures, videos and sounds
 
 Pictures, videos and sounds come from the media loader on one wire, `references`: everything switched on in the loader, any number of each, numbered as the loader shows them (`<Picture 1>`, `<Video 1>`, `<Audio 1>`). Videos and sounds are handed to H3 whole, the way its own box takes them, and the prompt says what each is for. H3 takes 9 pictures, 3 videos and 3 sounds at a time, so with more loaded the storyboard says which each shot gets. Wired into a Royale box, the loader always shows one free slot of each kind and grows as you fill it.
+
+```
+<Picture 3>  <Video 2>  <Audio 4>          typed as the loader numbers them; rewritten per shot to what H3 calls them there
+paired / alone / off                       a video's switch in the loader: its soundtrack with it, as a sound of its own, or none
+start: image 1, video 1, audio 2           in the storyboard: what the take starts with
+image 12   -video 1   audio 4              on a shot's line: hand over / stop, from that shot on
+```
+
+What H3 does with a video or a sound is said in the prompt, in H3's own wording: `The target video is an edited version of <Video 1>`, `<Audio 2>: fully_copy`, `<Audio 3>: reference`. Nothing is fitted for you: a sound to be copied onto a shot should be as long as the shot.
+
+The box's own `ref_video`, `ref_audio` and `ref_audio_2` sockets are separate from all of this. `ref_video` (or `reference video file` on the box) is the video for a [long take re-made piece by piece](long-scenes.md): each piece gets its own stretch of it. The two sound sockets are what the `audio` settings are about, including `audio = copy`, which puts a recording into the take before H3 renders. Their tags are numbered after the loader's.
+
+The loader is the Fantastic pack's own, unchanged on disk; the Royale lifts its limits while Comfy runs. If an update of that pack changes how the loader works, it goes back to 9 pictures, 3 videos and 3 sounds, and a popup says what happened and how to get more back.
 
 Pictures from any other box go into `picture_1` to `picture_9`; `picture_1` is `<Picture 1>` in the prompt. A new socket shows when the last one is wired.
 
@@ -264,5 +279,5 @@ With `keep_words` off, a run's page shows its settings and takes but not its wor
 ## What it needs
 
 - ffmpeg on PATH: every take is written with it. A run is refused with a message if it is missing.
-- The Fantastic H3 Prompt Builder pack for the starter workflow and for RefMods.
+- The Fantastic H3 Prompt Builder pack for the starter workflow (its media loader) and for RefMods. Any number of pictures, videos and sounds was last checked with its version 1.8.3.
 - Optional: the Minimax H3 Latent Upscaler pack for the upscale pass, and the H3 Modality LoRA Loader pack for a LoRA's picture / sound / words numbers. Without one, a run that asks for it is refused before anything renders, with the pack named.

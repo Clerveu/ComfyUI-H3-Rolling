@@ -89,9 +89,20 @@ Needs the Minimax H3 Latent Upscaler pack.
   - `reference` ref2va: the prompt points at pictures, a video and sounds by tag
   - `image` fl2va: text or image to video. A picture pinned on the first or last frame is that frame. Reference pictures, videos, sounds and RefMods are left out, and a Picture tag in the words is refused
 
+## Pictures, videos and sounds: the media loader
+- `references` the loader's one wire into the Royale box: everything switched on in the loader, any number of each. Wired in, the loader shows one free slot of each kind and grows as you fill it
+- `<Picture 3>` `<Video 2>` `<Audio 4>` typed as the loader numbers them on its slots. For each shot they are rewritten to what H3 calls them there
+- Videos and sounds are handed to H3 whole, the way its own box takes them. What H3 does with one is the prompt's business:
+  - `The target video is an edited version of <Video 1>.` an edit; `<Video 1> (cut and pacing structure): weak_reference - ...` its rhythm only
+  - `<Audio 2>: fully_copy - <Audio 2> is reused 1:1 as the complete final audio track.` the sound itself
+  - `<Audio 3>: reference - its timbre guides the delivery without copying the signal.` a voice to imitate
+- A video's switch in the loader: `paired` its soundtrack goes with it, as an `<Audio N>` of its own; `alone` its sound is a sound on its own; `off` no sound
+- H3 takes 9 pictures, 3 videos and 3 sounds on their own in one shot or bridge. More is refused before rendering, with what to type
+- With nothing said in the storyboard, every piece gets everything loaded. `start: image 1, video 1, audio 2`, then `image 12`, `-video 1`, `audio 4` on a shot's line, say which (see the storyboard cheat sheet)
+- A long video to be re-made piece by piece is something else: `reference video file` on the box, below
+- If the loader pack changes and this stops working, the loader goes back to 9, 3 and 3 and a popup says what to do
+
 ## Pictures and RefMods
-- `references` the media loader's output, one wire: every picture, video and sound switched on in the loader, any number of them, numbered as the loader shows them (`<Picture 1>`, `<Video 1>`, `<Audio 1>`). Videos and sounds are handed to H3 whole, as its own box takes them; what H3 does with one is the prompt's business. H3 takes 9 pictures, 3 videos and 3 sounds at a time: with more loaded, the storyboard says which each shot gets (`start: image 1, video 1, audio 2`, then `image 12`, `-video 1`, `audio 4` on a shot's line)
-- `ref_video`, `ref_audio`, `ref_audio_2` the box's own sockets are separate from the loader: the reference video that runs along a long take, and the two sounds the `audio` settings are about. Their tags come after the loader's
 - `picture_1` the sockets, up to nine, for pictures from any other box: picture_1 is `<Picture 1>`. A new socket shows when the last one is wired. Any node that outputs an image works
 - `pictures = match | max` how big reference pictures are handed over: match scales them down to the take's size, max leaves them large
 - `refmod 1 look = 0.6 | 1.0` needs a Fantastic H3 RefMod Stack wired into mods. By place in the stack, or by name
@@ -104,7 +115,7 @@ Needs the Minimax H3 Latent Upscaler pack.
 ## Sound
 - `audio = generate | copy | reference | source` what the sound wired into ref_audio is for
   - `generate` H3 makes the sound. The wired one isn't used
-  - `copy` the wired sound is the take's sound, from the first frame, and the picture is drawn to fit it. If it is shorter than the video, H3 makes the rest
+  - `copy` the wired sound is the take's sound, from the first frame, and the picture is drawn to fit it. If it is shorter than the video, H3 makes the rest. The recording is put in before H3 renders, so H3 cannot change it. (For a sound from the loader, copying is prompt wording: `fully_copy`)
   - `reference` a voice to imitate. Not copied
   - `source` a video's own soundtrack: it goes with the source video if one is wired, otherwise with the reference video
 - `audio 2 = off | copy | reference | source` the same for ref_audio_2. One copy and one source at most between the two
@@ -112,12 +123,13 @@ Needs the Minimax H3 Latent Upscaler pack.
 - `volume = off | level | match` the saved file's volume. Renders nothing new
   - `level` rides the volume so every shot sits at one level, like a livestream, then sets the file to online loudness (-14). Applause comes up to the voice's level
   - `match` one gain for the whole file to -14. Loud and quiet parts keep their distance
-- Audio tags count in this order: the video's own sound, then reference and copied sounds (ref_audio before ref_audio_2), then RefMod voices. The plan says which is which.
+- These settings are about the two sound sockets on the box. A sound from the media loader is a plain reference, and its tag is the loader's number
+- Audio tags count in this order: the media loader's sounds as it numbers them, then the reference video's own sound, then reference and copied sounds (ref_audio before ref_audio_2), then RefMod voices. The plan says which is which.
 
 ## A source video: carry on from it, or edit it
 - `source video file` / `reference video file` on the box: a video from the input folder (Upload adds one), start and end in seconds (end 0 = its end). Read a stretch at a time, so a long video doesn't fill the RAM. Its sound goes into the first sound input nothing is wired into. Picked and wired at once is refused
 - `Set in / out…` beside start and end: opens the video in a window. Scrub it, then Set in and Set out put the playhead's time into start and end
-- `source = off | pins | continue | edit` what the video wired into source_video is for. (ref_video is something else: a video the prompt points at.)
+- `source = off | pins | continue | edit` what the video wired into source_video is for. (ref_video is something else: a video the prompt points at, a stretch for each piece along the take. A video for H3 to take whole goes in the media loader.)
   - `continue` the take carries on from it: its last 22 frames are held at the start
   - `continue 5` that many frames instead: 5, 22, 39, 56
   - `edit` video to video. Needs source_mask: white is made again, the rest is held

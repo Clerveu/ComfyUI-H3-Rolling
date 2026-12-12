@@ -226,7 +226,7 @@ Take off the screen      unpick it
 The panel (I) shows, for the picked takes:
 
 - **Picked takes**: each side's arm and seed, what it differs from the baseline in, every setting with the differing ones marked, how long it took and how many of its pieces came from the cache.
-- **Pieces**: for each piece of the take, the exact words it was sent, small copies of the pictures it was handed under the tag its words call them by (a place or the still included), whether it got the reference video and sounds, how many frames it was rendered as and how many of those are a hidden lead-in, and what was locked into it. Above them, each join as a pair of frames: the last frame of one piece and the first shown frame of the next. Click one to go there.
+- **Pieces**: for each piece of the take, the exact words it was sent, small copies of the pictures it was handed under the tag its words call them by (a place or the still included), whether it got the reference video and sounds, which of the media loader's videos and sounds it was handed (by the loader's numbers), how many frames it was rendered as and how many of those are a hidden lead-in, and what was locked into it. Above them, each join as a pair of frames: the last frame of one piece and the first shown frame of the next. Click one to go there.
 - **Prompt** and **Storyboard**, with the slots marked and the words each picked arm uses for them.
 - **The plan** as the box printed it.
 - **Place**: the picture every take of the run happens in, when the place is on.

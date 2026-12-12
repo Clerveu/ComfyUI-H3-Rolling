@@ -259,6 +259,7 @@ Does nothing at all, by design:
 
 ## Not shown here
 
-- **`ref_video` and `ref_audio`.** If you plug either in, every piece gets it as `<Video 1>` / `<Audio 1>`, and a short reference video is looped along the whole timeline. Use `<Video 1>` in the prompt the way you would in any H3 prompt.
+- **Videos and sounds from the media loader.** Any number of them, handed to H3 whole and swapped per shot with `video 2`, `-audio 1` the way `image 2` swaps a picture. See "Videos and sounds from the media loader" in the storyboard guide.
+- **`ref_video` and `ref_audio` on the box's own sockets.** If you plug either in, every piece gets it as `<Video 1>` / `<Audio 1>` (numbered after the loader's, when it has any), and a short reference video is looped along the whole timeline. Use `<Video 1>` in the prompt the way you would in any H3 prompt.
 - **Running without a storyboard.** Leave the storyboard box empty, put a prompt with no `{beat}` in the prompt box, and set `shots`. Every piece gets the same prompt.
 - **A line of dialogue that crosses from one piece into the next.** Untested. Keep each spoken line inside one shot.

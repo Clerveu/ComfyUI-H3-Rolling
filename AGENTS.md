@@ -79,9 +79,37 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
 - **`arms`** is text, one arm per line, in the cheat sheet's grammar. A file name may be any unique part of the name.
   An arm that comes out the same as the baseline or an earlier arm is left out, and the plan says so.
 - **Slots.** `{a: some words}` in the prompt or storyboard is a spot an arm can fill (`a = other words`).
-- **Other inputs** on the Royale node, all optional wires: `references` (the Fantastic media loader's output: all its pictures, videos and sounds, any number, each handed to H3 whole), `picture_1` to `picture_9` (IMAGE), `ref_video` (IMAGE),
+- **Other inputs** on the Royale node, all optional wires: `references` (H3_REFS, the Fantastic media loader's
+  output; see "Pictures, videos and sounds" below), `picture_1` to `picture_9` (IMAGE), `ref_video` (IMAGE),
   `ref_audio`, `ref_audio_2` (AUDIO), `source_video` (IMAGE), `source_mask` (MASK), `control_video` (IMAGE), `mods` (a
   Fantastic H3 RefMod Stack). `prompt` and `storyboard` may also be plain strings.
+- **Pictures, videos and sounds.** Two ways in, and they are different things:
+  - *The media loader* (`MiniMaxH3MediaLoader` wired into `references`): any number of pictures, videos and sounds.
+    Each video and sound is handed to H3 **whole**, as its own Reference to Video node takes it (`ref_video_N`, the
+    paired `ref_video_audio_N`, `ref_audio_N`), and the prompt says what it is for. Each piece is handed at most 9
+    pictures, 3 videos and 3 sounds on their own; the storyboard says which (Part 2). With nothing said every piece
+    gets everything, and a piece over the limit is refused before rendering.
+  - *The node's own sockets*: `picture_N` for pictures from any other node (not together with pictures in the loader);
+    `ref_video` (or `ref_file`), a reference video cut into a stretch per piece along the take, looping if short;
+    `ref_audio` / `ref_audio_2`, the two sounds the `audio` / `audio_2` settings are about (`copy` writes the
+    recording into the take's audio latent and locks it before sampling).
+  - The loader as a job node: `{"class_type": "MiniMaxH3MediaLoader", "inputs": {"media_state": "<JSON text>"}}`,
+    the JSON a list of `{"kind": "picture" | "video" | "audio", "file": "<name in Comfy's input folder>", "name": "…",
+    "has_audio": true, "audio_mode": "paired" | "standalone" | "off", "enabled": true}` (`audio_mode` and `has_audio`
+    matter on a video: paired = its soundtrack goes with it, standalone = its sound is a sound on its own). The
+    loader's own options (`trim`, `crop`, `mirror`, `rotate`, `resize`) ride along in the same entries.
+  - **Numbers.** `<Picture N>`, `<Video N>`, `<Audio N>` are typed as the loader numbers them: pictures, videos and
+    sounds each from 1 in the loader's order; for sounds, the soundtracks of paired videos first (in the videos'
+    order), then the sounds on their own. The node's own `ref_video` is the next `<Video>`, its sounds the next
+    `<Audio>`s, RefMods after those. For each piece every tag is rewritten to what H3 calls that thing among what the
+    piece is handed; the plan lists the loader's numbering and the pieces' `sent.words` show the result.
+  - One of the loader's own videos or sounds also wired into `ref_video` / `ref_audio` / `ref_audio_2` (through the
+    pack's Reference Splitter) is refused: it would reach H3 twice.
+  - The loader is the Fantastic pack's, untouched on disk: `royale_loader.py` wraps its `load` and its check when
+    Comfy runs, and `web/h3_royale_loader.js` lifts the panel's limits for a loader wired into a Royale node.
+    `GET /h3royale/loader` answers `{"ok", "why", "version", "checked", "told"}`: whether that took, the pack's
+    version, the last version it was checked with, and the words a user is shown when it didn't. When it didn't, the
+    loader is at 9 / 3 / 3 and a job that needs more is refused with those words.
 - **Videos picked on the box.** `ref_file` and `source_file` in `settings` stand in for the `ref_video` and
   `source_video` wires: `{"file": "<a video in Comfy's input folder>", "start": 0, "end": 0}` (seconds; end 0 = to its
   end). Each piece reads only its own stretch, so a long video doesn't fill the RAM. The video's sound goes into the
@@ -112,7 +140,7 @@ job.json             the job as it was queued
 canvas.json          the workflow as it was queued, if one was sent
 armNN_seedK.mp4      one file per take (x264 + aac); armNN_seedK.proxy.mp4, a small copy for the grid;
                      armNN_seedK.jpg, its middle frame
-picture_<slot>.jpg   small copies of the pictures the run was handed
+picture_<slot>.jpg   small copies of the pictures the run was handed (any number of them)
 lock_preview_N.mp4   the structure lock's tracking preview, if a lock was drawn
 place_<seed>.png     a place the model drew (Part 2); place2_<seed>.png … for a second place
 ratings.json         thumbs, scores and notes made on the page
@@ -161,6 +189,8 @@ POST /h3royale/run/<id>/export            {"takes": ["0-0", "1-0"], "labels": [<
                                           those takes (12 at most) laid out as one mp4; answers {"file"}
 POST /h3royale/run/<id>/delete            removes the run folder (refused while it renders)
 GET  /h3royale/status                     {"keep_words", "cache": {"files", "bytes"}}
+GET  /h3royale/loader                     {"ok", "why", "version", "checked", "told"}: can the media loader hand over more
+                                          than 9 pictures, 3 videos and 3 sounds
 POST /h3royale/cache/clear                empties the caches
 GET  /h3royale/where                      {"root", "sep"}: the folder the runs are in, on the Comfy machine
 GET  /h3royale/settings                   {"settings", "defaults", "cache_path", "runs_path"}: the config file (below)
@@ -226,10 +256,18 @@ cached and reviewed exactly as in Part 1; this part is what is added.
   the text up to the next marker is that piece's words. They are put where `{beat}` is in the prompt, or on the end of
   the prompt if it has no `{beat}`.
 - **Per-piece settings** are bare lowercase words right after the marker: a length (`7s`, `158f`), `image N` /
-  `-image N` (start / stop handing over `picture_N`, from this piece on), `take N`, `seed N`, `solo`, `hold 5` /
+  `-image N` (start / stop handing over `picture_N`, from this piece on), `video N` / `-video N` and `audio N` /
+  `-audio N` (the same for the media loader's videos and sounds, by its numbers; a video brings its paired
+  soundtrack, and `-audio N` on a paired soundtrack drops only the sound), `take N`, `seed N`, `solo`, `hold 5` /
   `hold 22` and `hold start` / `hold end` (hold one shot only, a hard cut on the other side) on a bridge, `keystone on` / `keystone off` on a shot after the first, and on a shot, pins
   (`pin image 3 first`, `pin source first`, `pin audio frame 48`). Optional `image N: …` descriptions above the first
-  piece let the node write each piece's subject and retention lines from the pictures that piece has.
+  piece let the node write each piece's subject and retention lines from the pictures that piece has; `video N: …`
+  and `audio N: …` do the same for the loader's videos and sounds (`<Video>` / `<Audio>` stand for the tag; a
+  retention line is written only from a `keep:` typed under one). `start: image 1, video 1, audio 2` says what the
+  first piece has; left off, everything loaded.
+- **A storyboard as data** (a JSON list of pieces): a piece's `media` may name `picture_N`, `video`, `audio`,
+  `audio_2`, and for the loader's `clip_N` (video N), `track_N` (video N's paired soundtrack, only with `clip_N`)
+  and `sound_N` (the Nth sound on its own). Left out or `"all"`: everything.
   `STORYBOARD_GUIDE.md` lists every one; `storyboard.py`'s docstring is the grammar itself; `STORYBOARD_EXAMPLE.md` and
   `examples/` are a full worked scene.
 
@@ -252,9 +290,11 @@ bridge_color    true                       a bridge's colours are eased onto its
 
 ## What each piece is sent
 - `<Picture N>` typed by socket number is rewritten, per piece, to the number H3 knows that picture by in that piece.
+  `<Video N>` and `<Audio N>` likewise, from the media loader's numbers (Part 1, "Pictures, videos and sounds").
 - Slots are filled, `{place}` becomes its picture's tag, and `image N:` descriptions add their lines.
 - Any line with `{still}` in it is left out of shot 1's words (the still doesn't exist yet).
-- What each piece was actually sent is in `royale.json` under `arms[].takes[].pieces[].sent`, and a plan-only run prints
+- What each piece was actually sent is in `royale.json` under `arms[].takes[].pieces[].sent` (`words`, `pictures`,
+  `loader_videos` and `loader_sounds` by the loader's numbers, `video`, `sounds`), and a plan-only run prints
   shot 1's exact words. A tag for a picture a piece isn't handed is left as typed and named in the plan.
 
 ## Holding a place across shots
@@ -266,8 +306,9 @@ Each shot is drawn fresh and has not seen the others, so a place that only exist
 - `keystone` (`settings`, or `keystone on` / `off` on one shot's line): shot 1's first frame is locked into the hidden
   start of every later shot. It needs `lead_in` on to stay hidden.
 - **A place the model draws.** `"place": true` with `place_prompt` (and `place_seed`, `more_places`): before any take,
-  the place is drawn from those words alone and handed to every piece of every arm as one more picture, in the first
-  free picture socket. `{place}`, `{place 2}` … in the words are its tag. `"mode": "places only"` draws four candidates
+  the place is drawn from those words alone and handed to every piece of every arm as one more picture, in a free
+  picture socket or a new slot after the last picture (a place is drawn with every loaded picture, so a run with a
+  place has nine pictures at most). `{place}`, `{place 2}` … in the words are its tag. `"mode": "places only"` draws four candidates
   on `place_seed` and the next three seeds and stops; they are in `royale.json` under `places[]`
   (`seed`, `file`). Then `POST /h3royale/run/<id>/queue {"what": "place", "seed": <one of them>}` queues the full run
   in that place, and `{"what": "places"}` draws four more.

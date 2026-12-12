@@ -62,7 +62,7 @@ No storyboard at all. Type a prompt into the **H3 Royale Words** box, wire your 
 
 **A long video, re-made piece by piece.** Pick the video on the Royale box as the `reference video file` (the `Set in / out…` button opens it in a window to scrub and set where it starts and ends), point at it in the prompt as `<Video 1>`, and leave **shots** at 0. The box makes as many shots as it takes to fill the video from its in to its out, `shot_seconds` each with a bridge between each pair, and cuts the last shot to fit. Every shot and bridge is handed its own stretch of the video, and of its sound with `audio = source`. Set `aspect_ratio` to `Same as the video` for the video's own shape.
 
-`<Picture 1>` in the prompt is the first picture in the media loader (or whatever is wired into `picture_1`). A run can have any number of pictures; each shot and bridge is handed up to nine of them.
+`<Picture 1>` in the prompt is the first picture in the media loader (or whatever is wired into `picture_1`). A run can have any number of pictures, and of videos and sounds from the loader; each shot and bridge is handed up to nine pictures, three videos and three sounds. A loader video or sound is handed to H3 whole, and the prompt says what it is for. That is a different thing from the long video above, which is cut into a stretch for each piece.
 
 ## Writing a storyboard
 
@@ -111,6 +111,8 @@ hold start                on a bridge: it holds the shot before only, and ends o
 hold end                  on a bridge: a hard cut in from the shot before; it holds the shot after only
 image 2                   start handing picture_2 over, from this piece on
 -image 1                  stop handing picture_1 over, from this piece on
+video 2 / -video 2        the same for a video in the media loader (it brings its paired soundtrack)
+audio 4 / -audio 4        the same for a sound in the media loader, by the loader's number
 keystone on / off         on a shot: open the way shot 1 opened, or not
 pin image 3 first         on a shot: lock picture_3 onto its first frame (also last, or frame 48)
 ```
@@ -169,7 +171,7 @@ place_seed = -1     the run's seed; any other number is that seed
 ```
 
 - Because it is drawn once, ahead of the takes, every shot of every arm is handed the identical picture.
-- The place takes the first free picture socket, so one has to be free.
+- The place takes a free picture socket, or a new slot after the last picture. It is drawn with every loaded picture, so with a place on a run can have nine pictures at most.
 - **Choosing one.** `mode = places only` draws four candidates, on `place_seed` and the next three seeds, and stops. On the [results page](results-page.md#a-places-run), **Use this place** starts the run in one of them and **Four more** draws the next four.
 - **Several places.** Each further place is a picture like any other: a storyboard line hands it over or not with `image 4` / `-image 4`, by its socket. The plan says which socket each place took.
 - With the switch off, `{place}` is sent as typed and the plan says so.

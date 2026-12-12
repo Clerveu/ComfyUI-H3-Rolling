@@ -49,6 +49,12 @@ And the part about nothing building up, as one run: 16 clips and the 15 stretche
 
 [Read more: long scenes and storyboards](docs/long-scenes.md)
 
+### As many references as the scene needs
+
+H3 takes nine pictures, three videos and three sounds at a time. A run doesn't have to stop there: load as many as you like in the media loader, and the storyboard hands each shot the ones it needs, up to H3's limit per shot. Videos and sounds go to H3 whole, exactly as its own box takes them, so everything H3's prompting guide describes (editing or continuing a video, copying a soundtrack, a voice to imitate) is said in the prompt and works per shot.
+
+[Read more: pictures, videos and sounds](docs/royale.md#pictures-videos-and-sounds)
+
 ### How they fit together
 
 They are one tool, not three. A long scene is something the Royale renders: any take can be a single clip or a whole storyboard, so everything about long scenes can be trialled and compared like any other setting, and reviewed on the same page.
@@ -84,7 +90,7 @@ There is a second list, about writing long scenes, on [that page](docs/long-scen
 ## Install
 
 1. Clone or download this folder into `ComfyUI/custom_nodes/`.
-2. Install the [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) pack: the starter workflow loads its pictures, videos and sounds through it.
+2. Install the [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) pack: the starter workflow loads its pictures, videos and sounds through its media loader.
 3. Restart ComfyUI.
 
 The boxes show up under **MiniMax H3/rolling**. The starter workflow is `workflows/H3_Rolling_Royale.json`. The results page is at `/h3royale` on your ComfyUI's address, for example `http://127.0.0.1:8188/h3royale`.
@@ -97,7 +103,7 @@ The boxes show up under **MiniMax H3/rolling**. The starter workflow is `workflo
 
 | Pack | Needed for |
 |---|---|
-| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) | The starter workflow's loaders, and RefMods: saved characters, pictures and a voice, whose look and voice an arm can turn up, down or off. The Royale box itself takes ordinary picture, video and audio wires from any box. |
+| [Fantastic H3 Prompt Builder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder) | The starter workflow's media loader, and RefMods: saved characters, pictures and a voice, whose look and voice an arm can turn up, down or off. Wired into the Royale box, the loader holds any number of pictures, videos and sounds. The Royale box itself also takes ordinary picture, video and audio wires from any box. |
 | [Minimax H3 Latent Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) (optional) | The upscale pass. Its [model files](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) go in `models/latent_upscale_models`. |
 | [H3 Modality LoRA Loader](https://github.com/Dantemss/ComfyUI-H3-Modality-Lora-Loader) (optional) | Setting how much of a LoRA reaches the picture, the sound and the words, each on its own number. A style LoRA can stay off the voice. |
 
