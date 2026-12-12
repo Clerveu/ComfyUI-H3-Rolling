@@ -42,7 +42,7 @@ Down the left: every run, newest first, with a still, its name, when it started,
 
 ## Where a run's buttons are
 
-There is no bar across the top. The toolbar has three blocks: Layout at the left, Heatmap (with the map) in the middle, Rating at the right. The run's name and the buttons that act on the run are in the bar at the bottom.
+There is no bar across the top. The toolbar folds away to a thin strip marked Controls (the small arrow at its left), as the run list and Info do at the sides. It has three blocks: Layout at the left, Heatmap (with the map) in the middle, Rating at the right. The run's name and the buttons that act on the run are in the bar at the bottom.
 
 ```
 A/B Compare             in Rating: open the picked takes full window (Enter)

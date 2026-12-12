@@ -54,7 +54,7 @@
   #side.collapsed { width:34px; }
   #side.collapsed > :not(.shead) { display:none; }
   #side.collapsed .shead { flex-direction:column; padding:8px 4px; }
-  #side.collapsed .shead b { display:none; }
+  #side.collapsed .shead b { order:2; flex:none; writing-mode:vertical-rl; font-size:11px; font-weight:400; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); margin-top:4px; }
   #side .newdot { display:none; }
   #side.collapsed .newdot.on { display:block; width:8px; height:8px; border-radius:4px; background:var(--b); }
 
@@ -82,7 +82,10 @@
   .track i.r { background:var(--accent); animation:pulse 1.2s ease-in-out infinite; }
   .track i.f { background:var(--bad); }
 
-  #gtools { flex:none; display:flex; align-items:flex-start; gap:24px; padding:7px 14px 8px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
+  #gtools { flex:none; position:relative; display:flex; align-items:flex-start; gap:24px; padding:7px 46px 8px; font-size:12.5px; color:var(--dim); border-bottom:1px solid var(--line); }
+  #gtools #tooltog { position:absolute; left:12px; top:6px; padding:0 7px; font-size:11px; line-height:18px; }
+  #gtools .tl { display:none; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); line-height:18px; }
+  #gtools.collapsed { padding-top:6px; padding-bottom:6px; } #gtools.collapsed .tcol { display:none; } #gtools.collapsed .tl { display:block; }
   #gtools .tcol { display:flex; } #tlayout, #trating { flex:1 1 0; } #tmap { flex:none; } #trating { justify-content:flex-end; }
   #gtools .tin { flex:none; display:flex; flex-direction:column; gap:5px; }
   #gtools .gl { font-size:10.5px; line-height:12px; letter-spacing:.07em; text-transform:uppercase; color:#6d7380; }
@@ -339,12 +342,12 @@
     #app { height:100dvh; }
     #side { position:fixed; inset:0 auto 0 0; z-index:50; width:min(88vw, 340px); box-shadow:0 0 30px #000; }
     #side.collapsed { inset:6px auto auto 6px; width:auto; border:0; background:none; box-shadow:none; }
-    #side.collapsed .shead { padding:0; }
+    #side.collapsed .shead { padding:0; } #side.collapsed .shead b { display:none; }
     button, select { min-height:30px; }
     #app, body.infoon #app { margin-right:0; } #infostrip { inset:6px 6px auto auto; width:auto; padding:0; border:0; background:none; } #infostrip span { display:none; }
     #top { flex-basis:100%; order:-1; justify-content:flex-start; } #foot, #runacts { flex-wrap:wrap; white-space:normal; }
     #runprog { flex-wrap:wrap; } .track { width:100%; } #rctl { flex-wrap:wrap; }
-    #gtools { padding:42px 10px 6px; flex-wrap:wrap; gap:10px 16px; } #tlayout, #trating { flex:none; } #trating { justify-content:flex-start; } #gtools .trow { height:auto; min-height:25px; flex-wrap:wrap; white-space:normal; } #gtools #gmap { width:110px; } #gtools #tnames { width:140px; }
+    #gtools { padding:42px 10px 6px; flex-wrap:wrap; gap:10px 16px; } #gtools #tooltog { left:54px; top:8px; } #gtools.collapsed { padding:12px 10px 12px 100px; } #tlayout, #trating { flex:none; } #trating { justify-content:flex-start; } #gtools .trow { height:auto; min-height:25px; flex-wrap:wrap; white-space:normal; } #gtools #gmap { width:110px; } #gtools #tnames { width:140px; }
     #gwrap { padding:6px 8px 10px; }
     .tbar { flex-wrap:wrap; } .tbar .scrub { flex-basis:100%; }
     footer { flex-wrap:wrap; gap:6px 14px; }
@@ -402,6 +405,7 @@
   <div id="main">
     <div id="runprog"><div class="track"></div><span></span><span class="grow"></span><span id="rctl"></span></div>
     <div id="gtools">
+      <button id="tooltog" title="Hide the controls">&#9652;</button><span class="tl">Controls</span>
       <div class="tcol" id="tlayout"><div class="tin"><span class="gl">Layout</span>
         <div class="trow"><label title="What the columns are: one of the settings that differ between this run's arms. Remembered for this run."><span class="lw">Across</span> <select id="axA"></select></label>
           <button id="axswap" title="Swap across and down (G)">&#8646;</button></div>
@@ -665,6 +669,10 @@ function renderHeader() {
   renderProgress();
 }
 $("#gocmp").onclick = () => enterCompare();
+// the controls above the grid fold away to a thin strip; kept in this browser
+function setTools(c) { $("#gtools").classList.toggle("collapsed", c); $("#tooltog").innerHTML = c ? "&#9662;" : "&#9652;"; $("#tooltog").title = c ? "Show the controls" : "Hide the controls"; }
+$("#tooltog").onclick = () => { const c = !$("#gtools").classList.contains("collapsed"); RY.pref("toolsCollapsed", c); setTools(c); if (man) { renderMini(); if ((RY.pref("cw") ?? "fit") === "fit" || (layout && layout.wrapped)) renderGrid(); } };
+if (RY.pref("toolsCollapsed")) setTools(true);
 $("#infotog").onclick = () => toggleInfo();
 // up and down browse the runs after a click in the run list, and move through the grid after a click anywhere else
 let navIn = "grid";
