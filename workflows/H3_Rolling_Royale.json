@@ -346,7 +346,7 @@
      },
      "source": "",
      "lock": "",
-     "shots": 1,
+     "shots": 0,
      "bridge_seconds": 5.0,
      "bridge_hold": "5 frames",
      "keystone": false,
