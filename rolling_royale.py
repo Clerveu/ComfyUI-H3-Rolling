@@ -109,7 +109,9 @@ _VIDEO = [None]  # (width, height) of the run's reference video, else its source
 
 
 def aspect_word(aspect):
-    return "the video's shape" if aspect == ASPECT_VIDEO else aspect.split(" ")[0]
+    if aspect == ASPECT_VIDEO:
+        return "the video's shape" if _VIDEO[0] else "16:9, no video to follow"
+    return aspect.split(" ")[0]
 
 
 def resolve_size(S):
