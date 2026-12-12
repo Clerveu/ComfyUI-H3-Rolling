@@ -784,7 +784,7 @@ def check_edit(pieces, sv, mask, runup, total, roles=()):
 #                   run-up included, the way an edit's source video does; each piece is patched with its own stretch
 #   the lock        with no control video wired, `lock = on` draws one from the source video: SAM3 tracks who is
 #                   being replaced, the rest of the frame becomes a Canny edge drawing and the tracked person's
-#                   grown silhouette is blanked out of it (rolling_core._build_control, the old node's). The scene,
+#                   grown silhouette is blanked out of it (rolling_core._build_control). The scene,
 #                   the framing and the camera follow the source; the person is drawn freely
 #   lock            off | on, then any of: strength 0.8, start 0.1, end 0.7 (the control net's own three numbers);
 #                   and for a drawn lock: track "woman in red", grow 40, people 2

@@ -20,7 +20,8 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
   baseline (arm 0); each line of its `arms` text is one more arm that says only what differs. Every take is written to a
   run folder, and a results page compares them. A take is one shot, or a storyboard of many (Part 2).
 - **H3 Royale Words** (`H3RoyaleWords`): the prompt and the storyboard, wired into the Royale.
-- `H3RollingRef2VA` / `H3RollingSource` / `H3RollingPicture`: an older video-to-video set. Not covered here.
+- `H3RollingSource` / `H3RollingPicture`: two helper boxes. A video file cut to a time range, as frames and sound
+  for any video or sound input; and a picture slot that may be left empty. Not covered here.
 - `H3RollingTimeline`: retired. It is still registered and still runs, but it is not maintained and nothing documents
   it. Everything it did is a Royale take. Do not use it or point anyone to it.
 
@@ -173,7 +174,7 @@ baseline rendered again with the cache off: it shows how far two identical rende
 The caches and the one config file live in Comfy's user folder, outside the pack:
 ```
 <Comfy user folder>/h3_royale.json        keep_words, cache_dir, cache_gb, mask_cache_gb, places_keep_days
-<Comfy user folder>/h3_royale_cache/      pieces, places, masks, transcripts
+<Comfy user folder>/h3_royale_cache/      pieces, places, masks
 <Comfy user folder>/h3_royale_templates.json     settings templates saved from the node
 ```
 
@@ -200,6 +201,9 @@ cached and reviewed exactly as in Part 1; this part is what is added.
 
 ## Asking for it
 - **No storyboard.** `"shots": N` in `settings` sends the prompt to N shots with a bridge between each pair.
+  `"shots": 0` (the default) makes as many as it takes to fill the reference video (under an edit, the source video)
+  at `shot_seconds` each, the last shot cut to fit; with no video it is one shot. `"aspect_ratio": "Same as the video"`
+  gives the take that video's shape at `megapixels`.
 - **A storyboard** (the `storyboard` string of `H3RoyaleWords`). Each `>` starts a shot and each `~` starts a bridge;
   the text up to the next marker is that piece's words. They are put where `{beat}` is in the prompt, or on the end of
   the prompt if it has no `{beat}`.

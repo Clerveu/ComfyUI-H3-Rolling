@@ -6,7 +6,6 @@
     cache_gb          8        rendered pieces; the oldest go first. 0 = off: nothing is kept, every piece renders fresh
     mask_cache_gb     4        0 = off
     places_keep_days  30       0 = off: a place is kept only in its run folder
-    keep_transcripts  true     the Rolling box's dialogue transcripts
     runs_dir          ""       where new runs are saved; empty = <Comfy's output folder>/h3_royale. Runs already in
                                the output folder stay there and stay in the page's list
     default_thumbs    ""       the thumbs a run starts with on the results page, separated by commas, four at most
@@ -18,7 +17,7 @@ import os
 import time
 
 DEFAULTS = {"keep_words": True, "cache_dir": "", "cache_gb": 8, "mask_cache_gb": 4, "places_keep_days": 30,
-            "keep_transcripts": True, "told_cache": False, "runs_dir": "", "default_thumbs": "", "blind_new": False,
+            "told_cache": False, "runs_dir": "", "default_thumbs": "", "blind_new": False,
             "blind_new_at": 0}
 _state = {"at": 0.0, "cfg": None}
 
@@ -59,7 +58,7 @@ def save(values):
     for k, v in (values or {}).items():
         if k not in DEFAULTS or k == "blind_new_at":
             continue
-        if k in ("keep_words", "keep_transcripts", "told_cache"):
+        if k in ("keep_words", "told_cache"):
             v = bool(v)
         elif k == "blind_new":
             v = bool(v)

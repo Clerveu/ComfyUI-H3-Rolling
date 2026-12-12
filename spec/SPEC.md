@@ -233,7 +233,7 @@ keystone                  left off in an edit (every shot is already held to the
 what it is                Comfy's Apply MiniMax H3 Fun ControlNet: a model patch shown a control video (edges, a pose, depth).
                           The control video steers the take; the prompt and the references draw it
 control_video             a socket: frames made anywhere. Wired = the lock is on at strength 1 unless lock = off
-lock = on, none wired     the node draws the control video from the source video (the old Ref2VA node's lock): SAM3 tracks who is
+lock = on, none wired     the node draws the control video from the source video: SAM3 tracks who is
                           being replaced, the rest of the frame becomes a Canny edge drawing, the tracked person's grown
                           silhouette is blanked out of it. Needs source_video; a reference video alone is refused
 both                      a wired control video is the one used, and nothing is drawn. track / grow / people said with one

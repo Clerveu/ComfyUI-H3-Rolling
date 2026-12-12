@@ -27,7 +27,7 @@
                                       {what: places}: builds a job from the run's job.json (royale_jobs.py) and puts
                                       it in Comfy's queue
   GET  /h3royale/status               {keep_words, cache: {files, bytes}}
-  POST /h3royale/cache/clear          empties the piece, mask, place and transcript caches
+  POST /h3royale/cache/clear          empties the piece, mask and place caches
   POST /h3royale/run/<id>/votes       the old page's ratings (votes.json)
   GET  /h3royale/where                {root, sep}: the folder the runs are saved in, for the pages' Copy path
 """
@@ -52,7 +52,7 @@ RUN_ID = re.compile(r"^[0-9]{8}_[0-9]{6}$")
 FILE = re.compile(r"^[A-Za-z0-9_.-]+\.(json|mp4|png|jpg)$")
 PAGE_FILE = re.compile(r"^[a-z0-9_.-]+\.(js|css)$")
 BOOT = time.time()
-CACHES = ("pieces", "masks", "places", "transcripts")
+CACHES = ("pieces", "masks", "places")
 
 _index = {}                 # run id -> {sig, man, row, hay, body, etag}; man None = not a v2 run
 _state = {"rev": 0, "listed": 0.0, "ids": []}

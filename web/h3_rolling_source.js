@@ -56,7 +56,6 @@ function setupScrubber(node) {
   });
   button("Reset", () => { setVal("start_seconds", 0); setVal("end_seconds", 0); });
   button("Upload…", () => fileInput.click());
-  button("Queue batch", () => queueBatch());
 
   root.append(video, bar, readout, fileInput);
 
@@ -67,54 +66,6 @@ function setupScrubber(node) {
     w.callback?.(v);
     app.graph.setDirtyCanvas(true, true);
     update();
-  }
-
-  // Queue batch: split the selected range into slices of the Rolling node's
-  // chunk_seconds and queue one job per slice. Each job is a single chunk, so no bridges or stitching.
-  let batching = false;
-  async function queueBatch() {
-    if (batching) return;
-    const s0 = Number(W("start_seconds")?.value ?? 0);
-    const e0 = Number(W("end_seconds")?.value ?? 0);
-    const dur = isFinite(video.duration) ? video.duration : 0;
-    const end = e0 > 0 ? e0 : dur;
-    if (!(end > s0)) {
-      readout.textContent = "Queue batch: set an end point (or let the video finish loading)";
-      return;
-    }
-    const rolling = app.graph._nodes.filter((n) => n.type === "H3RollingRef2VA" && n.mode === 0);
-    if (rolling.length !== 1) {
-      readout.textContent = `Queue batch: need exactly one active H3 Rolling Ref2VA node (found ${rolling.length})`;
-      return;
-    }
-    const chunk = Number(rolling[0].widgets?.find((w) => w.name === "chunk_seconds")?.value ?? 15);
-    // full chunk_seconds slices, then whatever's left as a shorter last job
-    // (a leftover under 5 frames is too short for H3 and gets dropped)
-    const cuts = [round(s0)];
-    while (end - cuts[cuts.length - 1] > chunk + 1e-6) cuts.push(round(cuts[cuts.length - 1] + chunk));
-    cuts.push(round(end));
-    let dropped = 0;
-    if (cuts.length > 2 && cuts[cuts.length - 1] - cuts[cuts.length - 2] < 5 / 24) {
-      dropped = cuts[cuts.length - 1] - cuts[cuts.length - 2];
-      cuts.pop();
-    }
-    const n = cuts.length - 1;
-    batching = true;
-    try {
-      for (let k = 0; k < n; k++) {
-        setVal("start_seconds", cuts[k]);
-        setVal("end_seconds", cuts[k + 1]);
-        readout.textContent = `queueing ${k + 1}/${n}: ${cuts[k].toFixed(2)}s → ${cuts[k + 1].toFixed(2)}s`;
-        await app.queuePrompt(0, 1);
-      }
-    } finally {
-      setVal("start_seconds", s0);
-      setVal("end_seconds", e0);
-      batching = false;
-    }
-    readout.textContent = `queued ${n} job(s): ` +
-      cuts.slice(0, -1).map((c, k) => `${c.toFixed(2)}–${cuts[k + 1].toFixed(2)}`).join(", ") +
-      (dropped ? `  (dropped the last ${dropped.toFixed(2)}s, under 5 frames)` : "");
   }
 
   function load() {

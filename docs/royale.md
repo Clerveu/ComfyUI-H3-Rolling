@@ -118,7 +118,7 @@ Size and length.
 
 ```
 mp = 0.5 | 0.8                          megapixels
-aspect = 9:16
+aspect = 9:16 | video                   video: the reference video's own shape (else the source video's)
 size = 1024x576                         an exact size, in place of mp and aspect
 shot seconds = 5 | 10
 bridge seconds = 3 | 5
@@ -253,7 +253,6 @@ cache_dir         ""       where rendered pieces, masks and places are kept; emp
 cache_gb          8        rendered pieces; the oldest go first; 0 = off, every piece renders fresh
 mask_cache_gb     4        0 = off
 places_keep_days  30       0 = a place is kept only in its run folder
-keep_transcripts  true     the Rolling box's dialogue transcripts
 ```
 
 A run writes nothing outside its own folder and the cache: deleting it on the results page removes everything it made.

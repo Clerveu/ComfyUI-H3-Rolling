@@ -137,7 +137,6 @@ All of it is changed under **settings** at the bottom of the results page: each 
 - [Cheat sheet](ROYALE_CHEATSHEET.md): every line an arm can take, with an example for each
 - [Storyboard cheat sheet](STORYBOARD_GUIDE.md) and [a full storyboard, explained](STORYBOARD_EXAMPLE.md)
 - For agents: [installing and a first test](AGENTSinstall.md), and [driving the pack through ComfyUI's API](AGENTS.md)
-- [The older video-to-video boxes](docs/ref2va.md), still in the pack, unchanged
 
 ## Credits and related work
 

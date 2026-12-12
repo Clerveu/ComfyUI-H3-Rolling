@@ -60,6 +60,8 @@ Two things H3 does at a join, and what the pack does about each:
 
 No storyboard at all. Type a prompt into the **H3 Royale Words** box, wire your pictures into the Royale box, and set **shots** to 3 under "Long scenes". The prompt goes to three shots as typed, with a bridge between each pair.
 
+**A long video, re-made piece by piece.** Pick the video on the Royale box as the `reference video file` (the `Set in / out…` button opens it in a window to scrub and set where it starts and ends), point at it in the prompt as `<Video 1>`, and leave **shots** at 0. The box makes as many shots as it takes to fill the video from its in to its out, `shot_seconds` each with a bridge between each pair, and cuts the last shot to fit. Every shot and bridge is handed its own stretch of the video, and of its sound with `audio = source`. Set `aspect_ratio` to `Same as the video` for the video's own shape.
+
 `<Picture 1>` in the prompt is whatever is wired into `picture_1`, up to nine pictures.
 
 ## Writing a storyboard
@@ -196,7 +198,7 @@ Held frames come out of what a piece adds to the video. With 22, a 5 second brid
 Under "Long scenes" in the Royale panel, with the line an arm uses to change each.
 
 ```
-shots                     how many shots, when the storyboard has no pieces (1)
+shots                     how many shots, when the storyboard has no pieces (0: one shot, or with a reference video as many as fill it)
 bridge_seconds            a bridge's length when its line doesn't give one (5)       arm: bridge seconds = 3 | 5
 bridge_hold               5 frames / 22 frames                                       arm: hold = 5 | 22
 keystone                  off / on                                                   arm: keystone = on | off
