@@ -1106,8 +1106,6 @@ def wired_id(graph, node_id, name):
 
 def sampler_id(sampler, sampler_name):
     import hashlib
-    if sampler is None:
-        return sampler_name
     h = hashlib.sha1()
     _feed(h, [getattr(sampler, "sampler_function", None), getattr(sampler, "extra_options", None),
               getattr(sampler, "inpaint_options", None)])
@@ -1391,16 +1389,15 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
                  steps, sampler_name, scheduler, seed, ref_image_size, pin_mode="mask", audio="generate",
                  audio_2=None, ref_audio_2=None, sound=None, volume=None,
                  upscale_pass=False, upscale_megapixels=1.5, upscale_steps=2, upscale_denoise=0.4,
-                 frame_labels=False, pictures=(), ref_video=None, ref_audio=None, sampler=None, sigmas=None,
+                 frame_labels=False, pictures=(), ref_video=None, ref_audio=None,
                  solo=None, extra_notes=(), hold=(PIN, 0), piece_cache=None, stream_to=None, report=None,
                  keystone=False, mods=None, stack_pictures="every 4th", cond_tag=None, progress=None,
                  same_seed=False, frame_pins=None, source_video=None, source_mask=None, source=None,
                  model_kind=None, eta=None, s_noise=None, pin_hold=None, pin_hold_sound=None, upscaler=None,
-                 control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True, keep_still=True,
+                 control_video=None, lock=None, upscale_model=None, runup=17, bridge_color=True,
                  names_only=False):
     # runup: frames every shot after the first renders ahead of the ones that are shown (0 or a multiple of 17).
     # bridge_color: ease each bridge's free frames onto the colours of its two shots, after decoding.
-    # keep_still: also save the still cut from shot 1 as a picture in output/h3_rolling (the Royale doesn't).
     # pin_mode: how a bridge holds its shots, mask or keyframe (read_bridge_method).
     # control_video, lock: a control video for Comfy's Fun ControlNet, and its setting. See "the structure lock" above.
     # eta, s_noise, pin_hold, pin_hold_sound, upscaler: see "the dials" above. None = nothing said.
@@ -1428,7 +1425,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     # Keystone, here on fresh shots). That frame sits in the shot's run-up, so it is never shown. It gives a
     # shot rendered on its own the place and framing of shot 1 without another reference picture.
     # piece_cache: None = on, False = render everything fresh and save nothing.
-    # stream_to: write the finished video straight to this mp4 (the node then returns the small proxy).
+    # stream_to: write the finished video straight to this mp4 (what comes back is then the small proxy).
     # report: a dict that is filled with what was made (frames, size, file, pieces, what came from the cache).
     # names_only: render nothing, return each piece's cache names: {"upscale", "cache": on or off, "pieces": [{"name",
     # "kind", "frames", "render", "lo", "hi"}]}. What it costs is what a take does before its first piece renders.
@@ -1459,9 +1456,6 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
     kind = read_kind(model_kind)
     image = kind == "image"
     dials = sampler_dials(sampler_name, eta, s_noise)
-    if dials and sampler is not None:
-        raise ValueError("eta and s noise are set on the sampler, and a sampler is wired in: set them on that node, "
-                         "or unplug it and the node builds the sampler from sampler_name")
     holds = read_holds(pin_hold, pin_hold_sound)
     up_kind = read_upscaler(upscaler)
     had_video, had_mods, wired_roles = ref_video is not None, bool(mods), roles
@@ -1733,10 +1727,8 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         print(f"{tag} {plan}")
 
     model_sampling = model.get_model_object("model_sampling")
-    if sigmas is None:
-        sigmas = comfy.samplers.calculate_sigmas(model_sampling, scheduler, steps).cpu()
-    if sampler is None:
-        sampler = dialed_sampler(sampler_name, dials)
+    sigmas = comfy.samplers.calculate_sigmas(model_sampling, scheduler, steps).cpu()
+    sampler = dialed_sampler(sampler_name, dials)
     up_sigmas = None
     if upscaler:
         total = max(upscale_steps, int(upscale_steps / max(upscale_denoise, 1e-3)))
@@ -2393,19 +2385,7 @@ def run_timeline(model, clip, vae, audio_vae, timeline, prompt, beat, shot_frame
         mid = src.shape[0] // 2
         still = src[mid:mid + 1].clone()
         del src
-        try:
-            if not keep_still:
-                raise StopIteration
-            from PIL import Image
-            d = os.path.join(folder_paths.get_output_directory(), "h3_rolling")
-            os.makedirs(d, exist_ok=True)
-            path = os.path.join(d, time.strftime("timeline_%Y%m%d_%H%M%S_still.png"))
-            Image.fromarray((still[0].clamp(0, 1) * 255).round().byte().numpy()).save(path)
-            plan += f"\n  the still = frame {mid} of shot 1, saved as {path}"
-        except StopIteration:
-            plan += f"\n  the still = frame {mid} of shot 1"
-        except Exception as e:
-            print(f"{tag} couldn't save the still ({e})")
+        plan += f"\n  the still = frame {mid} of shot 1"
     place(0, prev, dec0)
     del dec0
 
@@ -2495,7 +2475,7 @@ PLACE_FRAMES = 73  # 3 seconds
 
 def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sampler_name, scheduler, seed,
                 ref_image_size, pictures=(), mods=None, stack_pictures="every 4th", cond_tag=None,
-                sampler=None, sigmas=None, frames=PLACE_FRAMES, model_kind=None, eta=None, s_noise=None,
+                frames=PLACE_FRAMES, model_kind=None, eta=None, s_noise=None,
                 pin_hold=None, pin_hold_sound=None):
     """One picture of a place, made by H3 from words: a short clip rendered with the same model, pictures and
     RefMods as the scene it is for, and its middle frame. The caller puts that frame in a picture slot, and from
@@ -2516,8 +2496,8 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
     pics = [p for p in pictures if p is not None]
     try:
         key = _fp("place", CACHE_VERSION, model_id(model), weights_id(clip), weights_id(vae), weights_id(audio_vae),
-                  w, h, ref_image_size, sampler_id(sampler, sampler_name),
-                  [steps, scheduler] if sigmas is None else [round(float(x), 6) for x in sigmas], words, frames, int(seed),
+                  w, h, ref_image_size, sampler_name,
+                  [steps, scheduler], words, frames, int(seed),
                   [_tensor_id(p) for p in pics],
                   [[_tensor_id(m.latent), m.kind, round(float(x), 4)] for m, x in mods] if mods is not None else None,
                   stack_pictures, cond_tag, *(["kind", "image"] if read_kind(model_kind) == "image" else []),
@@ -2535,7 +2515,7 @@ def place_frame(model, clip, vae, audio_vae, words, width, height, steps, sample
         out, _, _ = run_timeline(
             model, clip, vae, audio_vae, {"pieces": [{"kind": "shot", "frames": frames, "prompt": words}]}, words, "",
             frames, frames, w, h, steps, sampler_name, scheduler, int(seed), ref_image_size, sound=False,
-            pictures=list(pictures), sampler=sampler, sigmas=sigmas, keystone=False, mods=mods,
+            pictures=list(pictures), keystone=False, mods=mods,
             stack_pictures=stack_pictures, cond_tag=cond_tag, model_kind=model_kind, eta=eta, s_noise=s_noise,
             pin_hold=pin_hold, pin_hold_sound=pin_hold_sound)
         if out.shape[0] != frames:

@@ -20,8 +20,6 @@ Installing the pack and proving it works is in `AGENTSinstall.md`; this file ass
   baseline (arm 0); each line of its `arms` text is one more arm that says only what differs. Every take is written to a
   run folder, and a results page compares them. A take is one shot, or a storyboard of many (Part 2).
 - **H3 Royale Words** (`H3RoyaleWords`): the prompt and the storyboard, wired into the Royale.
-- `H3RollingSource` / `H3RollingPicture`: two helper boxes. A video file cut to a time range, as frames and sound
-  for any video or sound input; and a picture slot that may be left empty. Not covered here.
 
 ## Before you render anything
 - One GPU, one job at a time. `GET <comfy>/queue` and look at `queue_running` and `queue_pending` before you queue;

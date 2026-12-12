@@ -4,9 +4,6 @@
                         page at /h3royale. Its settings are one input, drawn as a panel by web/h3_royale_node.js
                                                                rolling_royale.py, royale_server.py, royale_page/
   H3 Royale Words       the prompt and the storyboard, wired into H3 Royale
-  H3 Rolling Source     a video file cut to a time range, as frames and sound for any video or sound input
-  H3 Rolling Picture    a picture slot that may be left empty
-  H3 Notes              a text box kept in Comfy's user folder, not in the workflow
 
 royale_fields.py is the one list of settings (the panel and saved jobs both come from it). royale_config.py reads h3_royale.json in Comfy's user folder: keep_words, and where the caches are and how big.
 
@@ -23,7 +20,6 @@ import folder_paths
 from . import rolling_core, rolling_refmods, rolling_royale, rolling_timeline, royale_config, royale_fields
 
 VIDEO_EXTS = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v")
-IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff")
 
 
 
@@ -35,122 +31,6 @@ def _video_files():
             if f.lower().endswith(VIDEO_EXTS):
                 found.append(os.path.relpath(os.path.join(dirpath, f), root).replace("\\", "/"))
     return sorted(found)
-
-
-def _image_files():
-    """Every picture in the input folder, subfolders included (cast/zara.png)."""
-    root = folder_paths.get_input_directory()
-    found = []
-    for dirpath, _, files in os.walk(root):
-        for f in files:
-            if f.lower().endswith(IMAGE_EXTS):
-                found.append(os.path.relpath(os.path.join(dirpath, f), root).replace("\\", "/"))
-    return sorted(found)
-
-
-EMPTY_PICTURE = "(empty).png"
-
-
-def _ensure_empty_picture():
-    """The empty slot is a real file in the input folder, so the picture widget has something to show
-    instead of 'Image failed to load'. The node never loads it."""
-    path = os.path.join(folder_paths.get_input_directory(), EMPTY_PICTURE)
-    if os.path.exists(path):
-        return
-    try:
-        from PIL import Image, ImageDraw
-        im = Image.new("RGB", (512, 512), (21, 23, 28))
-        d = ImageDraw.Draw(im)
-        d.rectangle([24, 24, 487, 487], outline=(58, 63, 75), width=3)
-        d.line([24, 24, 487, 487], fill=(40, 44, 54), width=2)
-        d.line([24, 487, 487, 24], fill=(40, 44, 54), width=2)
-        im.save(path)
-    except Exception as e:
-        print(f"[H3 Rolling] couldn't write {EMPTY_PICTURE}: {e}")
-
-
-def _is_empty(image):
-    return not image or image in ("none", EMPTY_PICTURE)
-
-
-class H3RollingPicture:
-    """A picture slot that can be left empty. '(empty).png' hands nothing on, so the node it feeds treats the slot as
-    not plugged in; core Load Image always needs a file and stops the run without one."""
-
-    CATEGORY = "MiniMax H3/rolling"
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
-    FUNCTION = "load"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {"required": {
-            "image": ([EMPTY_PICTURE] + [f for f in _image_files() if f != EMPTY_PICTURE],
-                      {"default": EMPTY_PICTURE, "image_upload": True,
-                       "tooltip": "(empty).png = this slot is empty and is ignored. Pictures in subfolders of the input folder are listed too."}),
-        }}
-
-    @classmethod
-    def IS_CHANGED(cls, image):
-        if _is_empty(image):
-            return "none"
-        try:
-            return f"{image}|{os.path.getmtime(folder_paths.get_annotated_filepath(image))}"
-        except Exception:
-            return image
-
-    @classmethod
-    def VALIDATE_INPUTS(cls, image):
-        if _is_empty(image):
-            return True
-        if not folder_paths.exists_annotated_filepath(image):
-            return f"Picture not found in the input folder: {image}"
-        return True
-
-    def load(self, image):
-        if _is_empty(image):
-            return (None,)
-        import nodes
-        return (nodes.LoadImage().load_image(image)[0],)
-
-
-class H3RollingSource:
-    """A video file cut to a time range: scrub to set start/end, frames come out at 24 fps with the sound."""
-
-    CATEGORY = "MiniMax H3/rolling"
-    RETURN_TYPES = ("IMAGE", "AUDIO", "STRING")
-    RETURN_NAMES = ("frames", "audio", "info")
-    FUNCTION = "load"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {"required": {
-            "video": (_video_files() or [""], {"tooltip": "Any video in ComfyUI's input folder (use Upload in the player below to add one). Any frame rate; it's resampled to 24 fps."}),
-            "start_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 86400.0, "step": 0.01}),
-            "end_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 86400.0, "step": 0.01,
-                                      "tooltip": "0 = play to the end of the file"}),
-            "short_edge": ("INT", {"default": 480, "min": 0, "max": 4096, "step": 16,
-                                   "tooltip": "Shrink the video so its short edge is this many pixels (0 = keep). As a reference for motion, about 480 is plenty."}),
-        }}
-
-    @classmethod
-    def IS_CHANGED(cls, video, start_seconds, end_seconds, short_edge):
-        try:
-            mtime = os.path.getmtime(folder_paths.get_annotated_filepath(video))
-        except Exception:
-            mtime = 0
-        return f"{video}|{mtime}|{start_seconds}|{end_seconds}|{short_edge}"
-
-    @classmethod
-    def VALIDATE_INPUTS(cls, video, **kwargs):
-        if not video or not folder_paths.exists_annotated_filepath(video):
-            return f"Video not found in input folder: {video}"
-        return True
-
-    def load(self, video, start_seconds, end_seconds, short_edge):
-        importlib.reload(rolling_core)
-        return rolling_core.load_source(folder_paths.get_annotated_filepath(video),
-                                        start_seconds, end_seconds, short_edge)
 
 
 STORYBOARD_TIP = """Optional. Empty = the prompt above, for every piece ('shots' of them).
@@ -390,24 +270,6 @@ class H3RollingRoyale:
         return {"ui": {"text": [report]}, "result": (report, folder)}
 
 
-class H3Notes:
-    """A plain text box for notes. Its words are kept in a file in Comfy's user folder (h3_notes.txt) by
-    web/h3_notes.js, not in the workflow, so they are the same in every workflow and survive one being rebuilt
-    or never saved. Does nothing when a job runs."""
-
-    CATEGORY = "MiniMax H3/rolling"
-    RETURN_TYPES = ()
-    FUNCTION = "run"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {"required": {"notes": ("STRING", {"multiline": True, "default": "",
-                                                   "tooltip": "Kept outside the workflow: the same notes wherever this node is, saved as you type."})}}
-
-    def run(self, notes=""):
-        return ()
-
-
 class H3RoyaleHowTo:
     """Shows the pack's cheat sheet (ROYALE_CHEATSHEET.md) as it is on disk; web/h3_royale_boxes.js reads it
     every time a workflow with this box opens. Nothing is kept in the workflow. Does nothing when a job runs."""
@@ -433,26 +295,19 @@ class H3StoryboardHowTo(H3RoyaleHowTo):
 
 
 NODE_CLASS_MAPPINGS = {
-    "H3Notes": H3Notes,
     "H3RoyaleHowTo": H3RoyaleHowTo,
     "H3StoryboardHowTo": H3StoryboardHowTo,
-    "H3RollingSource": H3RollingSource,
-    "H3RollingPicture": H3RollingPicture,
     "H3RollingRoyale": H3RollingRoyale,
     "H3RoyaleWords": H3RoyaleWords,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "H3Notes": "H3 Notes (kept outside the workflow)",
     "H3RoyaleHowTo": "H3 Royale How To (the cheat sheet)",
     "H3StoryboardHowTo": "H3 Storyboard How To (several shots in one take)",
-    "H3RollingSource": "H3 Rolling Source (scrub)",
-    "H3RollingPicture": "H3 Rolling Picture (may be empty)",
     "H3RollingRoyale": "H3 Royale",
     "H3RoyaleWords": "H3 Royale Words",
 }
 WEB_DIRECTORY = "./web"
 
-_ensure_empty_picture()
 
 # The Royale results page: http://<this Comfy>:8188/h3royale
 try:

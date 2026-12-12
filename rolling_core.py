@@ -2,7 +2,6 @@
 edits apply without a restart.
 
   FPS, align    24 fps; frame counts snap up to 17k+5. video_latent_t: frames -> latent frames.
-  load_source   decode a video to 24 fps frames (+ soundtrack) between two timestamps (the H3 Rolling Source node).
   VideoFile     a video picked on the Royale box, read a stretch at a time.
   FrameSink     frames written straight to an mp4 as they settle, so a long video never sits in memory whole
                 (_stream_path picks the file).
@@ -29,83 +28,10 @@ def align(n):
 
 # ---------------------------------------------------------------- source
 
-def load_source(path, start, end, short_edge):
-    import av
-
-    start = max(0.0, float(start or 0.0))
-    with av.open(path) as c:
-        vs = c.streams.video[0]
-        vs.thread_type = "AUTO"
-        dur = None
-        if c.duration:
-            dur = c.duration / av.time_base
-        elif vs.duration and vs.time_base:
-            dur = float(vs.duration * vs.time_base)
-        end_t = float(end) if end and end > start else dur
-        src_w, src_h = vs.codec_context.width, vs.codec_context.height
-        if short_edge and min(src_w, src_h) > short_edge:
-            s = short_edge / min(src_w, src_h)
-            w, h = max(2, round(src_w * s / 2) * 2), max(2, round(src_h * s / 2) * 2)
-        else:
-            w, h = src_w - src_w % 2, src_h - src_h % 2
-        n_slots = math.floor((end_t - start) * FPS + 1e-6) if end_t is not None else None
-        if start > 0:
-            c.seek(int(start * av.time_base), backward=True, any_frame=False)
-
-        def rgb(frame):
-            try:
-                f = frame.reformat(width=w, height=h, format="rgb24", interpolation="AREA")
-            except TypeError:
-                f = frame.reformat(width=w, height=h, format="rgb24")
-            return f.to_ndarray()
-
-        out = []
-        prev, prev_rgb, pending = None, None, 0
-        gi = 0
-        done = False
-        for frame in c.decode(vs):
-            ft = frame.time
-            if ft is None:
-                continue
-            # sample-and-hold: every grid slot before this frame shows the previous frame
-            while (n_slots is None or gi < n_slots) and start + gi / FPS < ft - 1e-6:
-                if prev is None:
-                    pending += 1
-                else:
-                    if prev_rgb is None:
-                        prev_rgb = rgb(prev)
-                    out.append(prev_rgb)
-                gi += 1
-            if n_slots is not None and gi >= n_slots:
-                done = True
-                break
-            prev, prev_rgb = frame, None
-            if pending:
-                prev_rgb = rgb(prev)
-                out.extend([prev_rgb] * pending)
-                pending = 0
-        if prev is not None and not done:
-            # video ended before `end`: hold the last frame for the remaining slots
-            last = prev_rgb if prev_rgb is not None else rgb(prev)
-            remaining = (n_slots - gi) if n_slots is not None else 1
-            out.extend([last] * max(0, remaining))
-
-    if len(out) < 5:
-        raise ValueError(f"H3 Rolling Source: only {len(out)} frames between {start}s and {end_t}s")
-    frames = torch.from_numpy(np.stack(out)).float().div_(255.0)
-
-    audio = _load_audio(path, start, len(out) / FPS)
-    info = (f"{len(out)} frames @ {FPS} fps = {len(out) / FPS:.2f}s, {w}x{h} (source {src_w}x{src_h}), "
-            f"{start:.2f}s -> {start + len(out) / FPS:.2f}s, "
-            f"{'with' if audio else 'no'} audio")
-    print(f"[H3 Rolling Source] {info}")
-    return frames, audio, info
-
-
 class VideoFile:
     """A video picked on the Royale box, read a stretch at a time. It answers what a take asks of a wired video
-    (its shape, [a:b], [a:b, ..., :3], a list of frame numbers) with the frames load_source gives for the same file,
-    start and end at full size, and only the stretch asked for is ever decoded into RAM. file_id stands in for a
+    (its shape, [a:b], [a:b, ..., :3], a list of frame numbers) with the file's frames on a 24 fps grid (any frame rate is resampled by sample-and-hold)
+    at full size, and only the stretch asked for is ever decoded into RAM. file_id stands in for a
     hash of every frame in the fingerprints: the file's name, size and time, and the stretch."""
 
     def __init__(self, path, start=0.0, end=0.0):
@@ -160,7 +86,7 @@ class VideoFile:
         return torch.cat(runs) if runs else torch.zeros((0, self.h, self.w, 3))
 
     def _read(self, a, b):
-        """Frames a..b-1 of the 24 fps grid, by load_source's own sample-and-hold, from a seek just before frame a."""
+        """Frames a..b-1 of the 24 fps grid, by sample-and-hold, from a seek just before frame a."""
         import av
 
         w, h = self.w, self.h
@@ -205,7 +131,7 @@ class VideoFile:
                         out.extend([prev_rgb] * pending)
                         pending = 0
                 if not late:
-                    if gi < b and prev is not None:  # the file ends first: its last frame is held, as load_source does
+                    if gi < b and prev is not None:  # the file ends first: its last frame is held
                         last = prev_rgb if prev_rgb is not None else rgb(prev)
                         out.extend([last] * (b - gi))
                     break
